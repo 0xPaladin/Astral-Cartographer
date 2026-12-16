@@ -12,7 +12,9 @@ import { distributeSystemEconomy, usesSystemEconomy } from "@/model/system/syste
 import {
   generateSystemOrganizations,
   migrateLegacySystemFactions,
-  resolveAnchorNodeId
+  reconcileSectorOrgsForSystem,
+  resolveAnchorNodeId,
+  resolveMainWorldAnchor
 } from "@/model/system/system-organizations";
 import {
   allocateShares,
@@ -51,6 +53,7 @@ import {
 import { reconcileSystemOffworldEconomy, type SystemOffworldEconomy } from "@/model/system/wildland-economy";
 import type { OrogenRegionRaster, RegionDetail, WorldRegionMap } from "@/model/system/world-regions";
 import type { SystemDevelopment } from "@/types/development";
+import type { Faction } from "@/types/factions";
 import type { SystemDowntimeState, SystemOrgAnchor } from "@/types/pathfinder-downtime";
 import type { OriginBurgEconomy, PlanetaryArchetype, SystemOriginContext } from "@/types/planetary";
 import { hashOrogenSpec, type OrogenQuality } from "../orogen-spec";
@@ -205,6 +208,10 @@ export interface AdoptSystemOptions {
   originContext?: SystemOriginContext;
   /** the burg economy snapshot; defaults to `originContext.economy` */
   originEconomy?: OriginBurgEconomy;
+  /** sector burg id when adopted from a sector star system, used for Sector Org auto-population */
+  sectorBurgId?: number;
+  /** sector organizations snapshot used to mirror active HQ/outpost entries on the Main World */
+  sectorFactions?: readonly Faction[];
   isSolPreset?: boolean;
 }
 
@@ -533,7 +540,11 @@ function rebuildModelSociety(
     | "routesOverride"
     | "organizationsOverride"
     | "charactersOverride"
-  > & { factionsOverride?: AdoptSystemOptions["factionsOverride"] }
+  > & {
+    factionsOverride?: AdoptSystemOptions["factionsOverride"];
+    sectorBurgId?: AdoptSystemOptions["sectorBurgId"];
+    sectorFactions?: AdoptSystemOptions["sectorFactions"];
+  }
 ): {
   bodies: CelestialBody[];
   society: SystemSociety;
@@ -630,6 +641,19 @@ function rebuildModelSociety(
         };
   } else {
     organizations = generatedOrgs;
+  }
+
+  if (opts.sectorBurgId && opts.sectorFactions) {
+    const mainWorldAnchor = resolveMainWorldAnchor({ homeworldId, society });
+    const mainBodyId = resolveAnchorNodeId(mainWorldAnchor);
+    const patronPolityId = society.bodies[mainBodyId]?.polities[0]?.id;
+    organizations = reconcileSectorOrgsForSystem(organizations, {
+      burgId: opts.sectorBurgId,
+      sectorFactions: opts.sectorFactions,
+      mainWorldAnchor,
+      patronPolityId,
+      settingId: society.settingId
+    });
   }
 
   const generatedCharacters = generateSystemCharacters({
@@ -800,7 +824,9 @@ export function adoptSystem(homeworldSurface: Surface, options: AdoptSystemOptio
     routesOverride: options.routesOverride,
     organizationsOverride: options.organizationsOverride,
     factionsOverride: options.factionsOverride,
-    charactersOverride: options.charactersOverride
+    charactersOverride: options.charactersOverride,
+    ...(options.sectorBurgId !== undefined ? { sectorBurgId: options.sectorBurgId } : {}),
+    ...(options.sectorFactions !== undefined ? { sectorFactions: options.sectorFactions } : {})
   });
   return {
     systemSeed,
@@ -1414,6 +1440,28 @@ export function syncModelDockedVessels(model: SystemModel, dockedVessels: Sector
     ...(society ? { society } : {}),
     ...(dockedVessels.length ? { dockedVessels: [...dockedVessels] } : {})
   };
+}
+
+/** Reconcile active Sector Organizations onto a system model's Main World entries without disturbing locked/split rows. */
+export function syncModelSectorOrgs(
+  model: SystemModel,
+  burgId: number,
+  sectorFactions: readonly Faction[]
+): SystemModel {
+  if (!burgId) return model;
+  const cur: SystemDowntimeState = model.organizations ?? { organizations: [], buildings: [] };
+  const mainWorldAnchor = resolveMainWorldAnchor({ homeworldId: model.homeworldId, society: model.society });
+  const mainBodyId = resolveAnchorNodeId(mainWorldAnchor);
+  const patronPolityId = model.society?.bodies[mainBodyId]?.polities[0]?.id;
+  const next = reconcileSectorOrgsForSystem(cur, {
+    burgId,
+    sectorFactions,
+    mainWorldAnchor,
+    patronPolityId,
+    settingId: model.sectorSetting
+  });
+  if (JSON.stringify(next) === JSON.stringify(cur)) return model;
+  return { ...model, organizations: next };
 }
 
 /** Update polities/claims on system bodies, belts, or structures and keep culture shares & lanes aligned. */

@@ -269,4 +269,41 @@ describe("FactionsEditor", () => {
     headerScale.dispatchEvent(new Event("change", { bubbles: true }));
     expect(faction.scale).toBe(1000);
   });
+
+  it("uses equal-width data columns in org tables and keeps base team size in parentheses", () => {
+    const faction = Factions.add({
+      name: "Equalized Order",
+      category: "martial",
+      type: "mercenary_company",
+      scale: 100,
+      hq: {
+        cell: 1,
+        burgId: 1,
+        fortified: false,
+        secrecy: 0,
+        teams: [{ id: "t1", teamId: "guards", targetCapital: "gp", count: 1 }]
+      }
+    });
+
+    openOutpostsDialog(faction.i, "crews");
+    expect(document.querySelector<HTMLElement>("#outpostsTable")?.style.getPropertyValue("--table-columns")).toContain(
+      "repeat(5, minmax(8em, 1fr))"
+    );
+    expect(document.querySelector<HTMLElement>("#pfTeamsTable")?.style.getPropertyValue("--table-columns")).toContain(
+      "repeat(6, minmax(7.5em, 1fr))"
+    );
+    expect(
+      document.querySelector<HTMLElement>("#pfBuildingsTable")?.style.getPropertyValue("--table-columns")
+    ).toContain("repeat(5, minmax(8em, 1fr))");
+
+    const guardsOption = document.querySelector<HTMLOptionElement>('.pfTeamTypeSelect option[value="guards"]')!;
+    expect(guardsOption.textContent).toContain("(5)");
+    expect(guardsOption.textContent).not.toContain("(500)");
+
+    const addOption = document.querySelector<HTMLOptionElement>('#pfAddTeamSelect option[value="guards"]')!;
+    expect(addOption.textContent).toContain("(5)");
+
+    const staffCell = document.querySelector<HTMLElement>('#pfTeamsTable [data-team-id="t1"] [data-col="size"]')!;
+    expect(staffCell.textContent?.trim()).toBe("500");
+  });
 });

@@ -32,19 +32,31 @@ import {
   organizationCreateCost,
   zeroCapitalPool
 } from "@/model/political/downtime-engine";
+import { defaultFactionScale, normalizeFactionScale } from "@/model/political/faction-scale";
+import { nodeBuildings } from "@/model/political/factions-generator";
 import {
+  applySectorOrgSplit,
   collectSystemAnchorOptions,
+  computeSplitShares,
   descendantOrgIds,
   describeSystemAnchor,
   parseSystemAnchor,
+  remergeSectorOrgSplit,
+  removeSystemOrgSlice,
   resolveAnchorNodeId,
+  resolveMainWorldAnchor,
+  type SectorOrgSplitRow,
+  sectorOrgAllocationStatus,
+  sectorSiteForBurg,
+  sectorSiteTeamTargets,
   serializeSystemAnchor,
-  systemOrganizationMetrics
+  systemOrganizationMetrics,
+  validateSectorOrgSplit
 } from "@/model/system/system-organizations";
 import { getMoneySymbol } from "@/model/units";
 import { Csv } from "@/services/io/csv";
 import type { AstralShellController } from "@/shell/shell-state";
-import type { FactionAllegiance, FactionRelation } from "@/types/factions";
+import type { Faction, FactionAllegiance, FactionRelation } from "@/types/factions";
 import type {
   BurgManagerAssignment,
   BurgVehicleStatus,
@@ -78,6 +90,7 @@ export interface EditorPanelMount {
 
 const dialogId = "systemFactionsEditor" as const;
 const detailsId = "systemFactionDetailsDialog" as const;
+const splitDialogId = "systemFactionSplitDialog" as const;
 const DIALOG_POSITION = { my: "right top", at: "right-10 top+10", of: window } as const;
 
 const ALLEGIANCES: readonly FactionAllegiance[] = ["state_arm", "chartered", "autonomous", "clandestine", "hostile"];
@@ -114,12 +127,33 @@ const columns: EditorColumn<SystemOrganization>[] = [
     sortBy: o => (o.parentOrgId ? "Branch" : "HQ"),
     sortType: "alpha"
   },
-  { key: "headcount", label: "Staff (10×)", width: "6em" },
+  {
+    key: "sectorOrg",
+    label: "Sector Org",
+    width: "10em",
+    sortBy: o => o.sectorFactionId ?? -1,
+    sortType: "number"
+  },
+  { key: "headcount", label: "Staff", width: "6em" },
   { key: "facilities", label: "Facilities", width: "5em" },
   { key: "income", label: "Net / d", width: "6em" },
   { key: "lock", label: "Lock", width: "3em" },
-  { key: "actions", label: "", width: "4em", permanent: true }
+  { key: "actions", label: "", width: "5.5em", permanent: true }
 ];
+
+function activeBurgIdOf(controller: AstralShellController): number | undefined {
+  const st = controller.getState();
+  return st.activeSystemBurgId ?? st.system?.originContext?.burgId ?? undefined;
+}
+
+function sectorFactionsOf(controller: AstralShellController): readonly Faction[] {
+  return controller.getSectorFactions?.() ?? [];
+}
+
+function factionLookup(factions: readonly Faction[], id: number | undefined): Faction | undefined {
+  if (id === undefined) return undefined;
+  return factions.find(f => f.i === id && !f.removed);
+}
 
 function moneyStr(value: number): string {
   return `${getMoneySymbol()} ${rn(value, 1)}`;
@@ -187,6 +221,7 @@ export function mountSystemOrganizationsEditorPanel(
   controller: AstralShellController,
   container: HTMLElement
 ): EditorPanelMount {
+  controller.syncSystemSectorOrgs?.();
   let anchorFilter: AnchorFilter = "all";
 
   const currentSystemState = (): SystemDowntimeState => {
@@ -267,9 +302,13 @@ export function mountSystemOrganizationsEditorPanel(
       return;
     }
 
+    const sectorFactions = sectorFactionsOf(controller);
+    const burgId = activeBurgIdOf(controller);
+
     rowsHost.innerHTML = items
       .map(org => {
         const { breakdown, rollup } = systemOrganizationMetrics(state, org.id);
+        const orgScale = org.scale ?? SCALE;
         const template = org.templateId ? getPfOrganization(org.templateId) : undefined;
         const typeLabel = template ? organizationName(template.id, template.name, sId) : t("Custom");
         const anchorText = describeSystemAnchor(org.anchor, model);
@@ -279,6 +318,20 @@ export function mountSystemOrganizationsEditorPanel(
         const tierHtml = parentOrg
           ? `<span class="boBadge" title="${escapeHtml(t("Branch of {{name}}", { name: parentOrg.name }))}">↳ ${escapeHtml(t("Branch"))}</span>`
           : `<span class="boBadge good">HQ${rollup.branchCount ? ` (+${rollup.branchCount})` : ""}</span>`;
+        const linkedFaction = factionLookup(sectorFactions, org.sectorFactionId);
+        const linkedSite = linkedFaction && burgId ? sectorSiteForBurg(linkedFaction, burgId) : undefined;
+        const allocStatus =
+          linkedFaction && linkedSite ? sectorOrgAllocationStatus(state, linkedFaction, linkedSite.node) : undefined;
+        const sectorColHtml =
+          org.sectorFactionId !== undefined
+            ? `<span title="${escapeHtml(linkedFaction?.name ?? `Sector #${org.sectorFactionId}`)}">${escapeHtml(linkedFaction?.name ?? `#${org.sectorFactionId}`)} <strong>${rn(org.sectorShare ?? 100, 1)}%</strong>${
+                allocStatus
+                  ? allocStatus.valid
+                    ? ` <span class="boBadge good" title="${escapeHtml(t("Allocation balanced"))}">✓</span>`
+                    : ` <span class="boBadge warn" title="${escapeHtml(t("Split mismatch: {{a}}/{{r}} staff · {{ba}}/{{br}} facilities", { a: allocStatus.allocatedStaff, r: allocStatus.requiredStaff, ba: allocStatus.allocatedBuildings, br: allocStatus.requiredBuildings }))}">⚠</span>`
+                  : ""
+              }</span>`
+            : `<span class="boMuted">—</span>`;
         const swatch = org.color ?? "#38bdf8";
         return /* html */ `<div class="states boOrgRow" data-org-id="${escapeHtml(org.id)}">
           <span class="stateName" data-col="name" style="display:flex;align-items:center;gap:6px;">
@@ -288,11 +341,13 @@ export function mountSystemOrganizationsEditorPanel(
           <span data-col="template">${escapeHtml(typeLabel)}</span>
           <span data-col="anchor" title="${escapeHtml(anchorText)}">${escapeHtml(anchorText)}</span>
           <span data-col="hierarchy">${tierHtml}</span>
-          <span data-col="headcount" title="${rollup.branchCount ? t("Includes {{n}} branch orgs", { n: rollup.branchCount }) : ""}">${rollup.headcount || breakdown.headcount}</span>
+          <span data-col="sectorOrg">${sectorColHtml}</span>
+          <span data-col="headcount" title="${rollup.branchCount ? t("Includes {{n}} branch orgs", { n: rollup.branchCount }) : ""}">${rollup.headcount || breakdown.headcount}${orgScale !== SCALE ? ` <span class="boMuted">(${orgScale}×)</span>` : ""}</span>
           <span data-col="facilities">${org.buildingIds.length}</span>
           <span data-col="income">${moneyStr(breakdown.netTake10GpPerDay)}</span>
           <span data-col="lock"><input type="checkbox" class="native" data-sys-org-lock="${escapeHtml(org.id)}" ${org.lock ? "checked" : ""} /></span>
-          <span data-col="actions" style="display:flex;gap:4px;">
+          <span data-col="actions" style="display:flex;gap:4px;align-items:center;">
+            ${linkedSite ? `<button type="button" class="boTogglePill" data-sys-org-split="${linkedFaction!.i}" title="${t("Split across locations")}">${t("Split")}</button>` : ""}
             <button type="button" class="icon-pencil" data-sys-org-open="${escapeHtml(org.id)}" title="${t("Edit organization & facilities")}"></button>
             <button type="button" class="icon-trash" data-sys-org-remove="${escapeHtml(org.id)}" title="${t("Remove")}"></button>
           </span>
@@ -384,7 +439,7 @@ export function mountSystemOrganizationsEditorPanel(
     if (target.closest("[data-sys-org-export]")) {
       const model = controller.getState().system;
       const state = currentSystemState();
-      const rows = getRows().map(o => {
+      const csvRows = getRows().map(o => {
         const m = systemOrganizationMetrics(state, o.id);
         return [
           o.id,
@@ -392,16 +447,36 @@ export function mountSystemOrganizationsEditorPanel(
           o.templateId ?? "custom",
           model ? describeSystemAnchor(o.anchor, model) : serializeSystemAnchor(o.anchor),
           o.parentOrgId ?? "",
-          m.breakdown.headcount,
-          o.buildingIds.length,
-          rn(m.breakdown.netTake10GpPerDay, 2)
-        ].join(",");
+          o.sectorFactionId !== undefined ? String(o.sectorFactionId) : "",
+          o.sectorFactionId !== undefined ? String(rn(o.sectorShare ?? 100, 1)) : "",
+          String(m.breakdown.headcount),
+          String(o.buildingIds.length),
+          String(rn(m.breakdown.netTake10GpPerDay, 2))
+        ];
       });
       Csv.download(
         "system-organizations.csv",
-        ["Id", "Name", "Template", "Anchor", "Parent", "Headcount", "Facilities", "NetPerDay"],
-        rows.map(row => row.split(","))
+        [
+          "Id",
+          "Name",
+          "Template",
+          "Anchor",
+          "Parent",
+          "SectorFactionId",
+          "SplitPct",
+          "Headcount",
+          "Facilities",
+          "NetPerDay"
+        ],
+        csvRows
       );
+      return;
+    }
+
+    const splitBtn = target.closest<HTMLElement>("[data-sys-org-split]");
+    if (splitBtn?.dataset.sysOrgSplit) {
+      const fid = Number(splitBtn.dataset.sysOrgSplit);
+      if (Number.isFinite(fid)) openSplitSectorOrgDialog(controller, fid);
       return;
     }
 
@@ -414,17 +489,13 @@ export function mountSystemOrganizationsEditorPanel(
     const delBtn = target.closest<HTMLElement>("[data-sys-org-remove]");
     if (delBtn?.dataset.sysOrgRemove) {
       const orgId = delBtn.dataset.sysOrgRemove;
+      const model = controller.getState().system;
       const state = currentSystemState();
-      commitState({
-        ...state,
-        organizations: state.organizations.map(o =>
-          o.id === orgId
-            ? { ...o, removed: true, lock: true }
-            : o.parentOrgId === orgId
-              ? { ...o, parentOrgId: undefined }
-              : o
-        )
-      });
+      const targetOrg = state.organizations.find(o => o.id === orgId);
+      const mainWorldAnchor = model
+        ? resolveMainWorldAnchor({ homeworldId: model.homeworldId, society: model.society })
+        : (targetOrg?.anchor ?? { kind: "node" as const, nodeId: "" });
+      commitState(removeSystemOrgSlice(state, orgId, mainWorldAnchor));
       if (Dialog.isOpen(detailsId)) Dialog.close(detailsId);
       table.refresh();
     }
@@ -488,7 +559,26 @@ export function openSystemOrganizationDetails(
     const draft: SystemDowntimeState = structuredClone(cur);
     const target = draft.organizations.find(o => o.id === orgId);
     if (target) target.lock = true;
+    const prevFid = target?.sectorFactionId;
     fn(draft);
+    for (const gid of new Set([prevFid, target?.sectorFactionId])) {
+      if (gid === undefined) continue;
+      const group = draft.organizations.filter(x => !x.removed && x.sectorFactionId === gid);
+      if (!group.length) continue;
+      const shares = computeSplitShares(
+        group.map(x => {
+          const xScale = x.scale ?? SCALE;
+          const staff = x.teams.reduce((sum, tm) => {
+            const td = getPfTeam(tm.teamId);
+            return sum + (td ? td.sizePeople * xScale * (tm.count ?? 1) : 0);
+          }, 0);
+          return { staff, buildingCount: x.buildingIds.length };
+        })
+      );
+      group.forEach((x, idx) => {
+        x.sectorShare = shares[idx] ?? 100;
+      });
+    }
     controller.setSystemOrganizations(draft);
     render();
     // Keep overview table synced if open
@@ -506,10 +596,17 @@ export function openSystemOrganizationDetails(
       return;
     }
     const s = sId();
+    const orgScale = curOrg.scale ?? SCALE;
     const { breakdown, rollup } = systemOrganizationMetrics(curState, orgId);
     const activeOrgs = curState.organizations.filter(o => !o.removed);
     const descendants = descendantOrgIds(activeOrgs, orgId);
     const parentChoices = activeOrgs.filter(o => o.id !== orgId && !descendants.has(o.id));
+    const sectorFactions = sectorFactionsOf(controller);
+    const burgId = activeBurgIdOf(controller);
+    const linkedFaction = factionLookup(sectorFactions, curOrg.sectorFactionId);
+    const linkedSite = linkedFaction && burgId ? sectorSiteForBurg(linkedFaction, burgId) : undefined;
+    const allocStatus =
+      linkedFaction && linkedSite ? sectorOrgAllocationStatus(curState, linkedFaction, linkedSite.node) : undefined;
     const characters = (curModel.characters ?? []).filter(c => !c.removed && c.death === undefined);
     const facilityWord = scaleLabel("building_10", t("Facility"), s);
     const facilitiesWord = scaleLabel("buildings_10", t("Facilities"), s);
@@ -542,7 +639,7 @@ export function openSystemOrganizationDetails(
         return `<tr>
         <td><select data-mgr-id="${escapeHtml(mgr.id)}" data-mgr-field="managerId">${MANAGERS.map(
           m =>
-            `<option value="${m.id}" ${m.id === mgr.managerId ? "selected" : ""}>${escapeHtml(managerName(m.id, m.name, s))} (${moneyStr(m.wageGp * SCALE)}/${t("d")})</option>`
+            `<option value="${m.id}" ${m.id === mgr.managerId ? "selected" : ""}>${escapeHtml(managerName(m.id, m.name, s))} (${moneyStr(m.wageGp * orgScale)}/${t("d")})</option>`
         ).join("")}</select></td>
         <td><select data-mgr-id="${escapeHtml(mgr.id)}" data-mgr-field="characterId">${charOpts}</select></td>
         <td><input type="text" data-mgr-id="${escapeHtml(mgr.id)}" data-mgr-field="customName" value="${escapeHtml(mgr.customName ?? "")}" placeholder="${escapeHtml(def ? managerName(def.id, def.name, s) : "")}" /></td>
@@ -571,13 +668,16 @@ export function openSystemOrganizationDetails(
           .map(uid => {
             const u = getPfTeam(uid);
             if (!u) return "";
-            const delta = computeUpgradeDelta(def.createCost, u.createCost, def.timeDays, u.timeDays, SCALE);
+            const delta = computeUpgradeDelta(def.createCost, u.createCost, def.timeDays, u.timeDays, orgScale);
             return `<option value="${u.id}">${escapeHtml(teamName(u.id, u.name, s))} (${formatCostStr(delta.createCost, s)})</option>`;
           })
           .join("");
+        const teamCount = team.count ?? 1;
+        const staffCount = Math.round(def.sizePeople * orgScale * teamCount);
+        const baseCount = Math.round(def.sizePeople * teamCount * 10) / 10;
         return `<tr>
         <td>${escapeHtml(team.customName?.trim() || teamName(def.id, def.name, s))}</td>
-        <td>${def.sizePeople * SCALE} (${def.sizePeople}×10)</td>
+        <td>${staffCount} (${baseCount})</td>
         <td><select data-team-id="${escapeHtml(team.id)}" data-team-field="output">${outOpts}</select></td>
         <td>${eff}</td>
         <td><select data-team-id="${escapeHtml(team.id)}" data-team-field="upgrade" ${upgOpts ? "" : "disabled"}><option value="">—</option>${upgOpts}</select></td>
@@ -595,8 +695,8 @@ export function openSystemOrganizationDetails(
     const facilitiesHtml = linkedBuildings
       .map(b => {
         const bldTemplate = b.templateId ? getPfBuilding(b.templateId) : undefined;
-        const bCost = buildingCreateCost(b, SCALE);
-        const bBreak = computeBuildingBreakdown(activeOrgs, curState.buildings, b.id, SCALE);
+        const bCost = buildingCreateCost(b, orgScale);
+        const bBreak = computeBuildingBreakdown(activeOrgs, curState.buildings, b.id, orgScale);
         const shipIcon = isSciFi ? "🚀" : "🚢";
         const caravanIcon = isSciFi ? "🚚" : "🛞";
         const vehicleBadge = b.vehicle
@@ -619,7 +719,7 @@ export function openSystemOrganizationDetails(
               .map(uid => {
                 const u = getPfRoom(uid);
                 if (!u) return "";
-                const d = computeUpgradeDelta(rd.createCost, u.createCost, rd.timeDays, u.timeDays, SCALE);
+                const d = computeUpgradeDelta(rd.createCost, u.createCost, rd.timeDays, u.timeDays, orgScale);
                 return `<option value="${u.id}">${escapeHtml(roomName(u.id, u.name, s))} (${formatCostStr(d.createCost, s)})</option>`;
               })
               .join("");
@@ -688,16 +788,23 @@ export function openSystemOrganizationDetails(
       list
         .map(
           b =>
-            `<option value="${b.id}">${escapeHtml(buildingName(b.id, b.name, s))} · ${moneyStr(b.referenceCost.gp * SCALE)}</option>`
+            `<option value="${b.id}">${escapeHtml(buildingName(b.id, b.name, s))} · ${moneyStr(b.referenceCost.gp * orgScale)}</option>`
         )
         .join("");
 
     const rivals = activeOrgs.filter(o => o.id !== orgId && !o.parentOrgId);
 
+    const sectorOptionsHtml = [
+      `<option value="">${t("None (System Local)")}</option>`,
+      ...sectorFactions.map(
+        f => `<option value="${f.i}" ${curOrg.sectorFactionId === f.i ? "selected" : ""}>${escapeHtml(f.name)}</option>`
+      )
+    ].join("");
+
     root.innerHTML = /* html */ `
       <div class="boSummary">
         <strong>${escapeHtml(curOrg.name)}</strong>
-        <div>${t("10× Scale")} · ${breakdown.headcount} ${t("staff")}${rollup.branchCount ? ` · <strong>${rollup.headcount}</strong> ${t("total across {{n}} branches", { n: rollup.branchCount })}` : ""}</div>
+        <div>${t("{{scale}}× Scale", { scale: orgScale })} · ${breakdown.headcount} ${t("staff")}${rollup.branchCount ? ` · <strong>${rollup.headcount}</strong> ${t("total across {{n}} branches", { n: rollup.branchCount })}` : ""}</div>
         <div class="boSummaryRight"><span class="boBadge good">${moneyStr(breakdown.netTake10GpPerDay)}/${t("day")}</span></div>
       </div>
       <div class="dialogTabs">
@@ -719,12 +826,30 @@ export function openSystemOrganizationDetails(
               <label style="flex:1 1 15em;">${t("Parent HQ")} <select data-org-field="parentOrgId">${parentOptionsHtml}</select></label>
               <button type="button" class="boTogglePill private ${curOrg.private ? "active" : ""}" data-detail-action="toggle-org-private">${t("Private")}</button>
             </div>
+            <div class="boRow" style="align-items:center;">
+              <label style="flex:1 1 16em;">${t("Sector Org")} <select data-org-field="sectorFactionId">${sectorOptionsHtml}</select></label>
+              ${
+                curOrg.sectorFactionId !== undefined
+                  ? `<span class="boBadge" data-sys-org-share-badge title="${escapeHtml(t("Computed from allocated manpower & buildings"))}">${t("Split")}: ${rn(curOrg.sectorShare ?? 100, 1)}%</span>${
+                      allocStatus
+                        ? allocStatus.valid
+                          ? `<span class="boBadge good">✓ ${t("Balanced")}</span>`
+                          : `<span class="boBadge warn">⚠ ${allocStatus.allocatedStaff}/${allocStatus.requiredStaff} ${t("staff")} · ${allocStatus.allocatedBuildings}/${allocStatus.requiredBuildings} ${t("fac.")}</span>`
+                        : ""
+                    }${
+                      linkedSite
+                        ? `<button type="button" class="astral-btn" data-detail-action="open-split">${t("Split Across Locations")}</button>`
+                        : ""
+                    }`
+                  : `<span class="boMuted">${t("System-local organization")}</span>`
+              }
+            </div>
             <textarea class="boOrgNote" data-org-field="note" placeholder="${t("Organization dossier notes")}">${escapeHtml(curOrg.note ?? "")}</textarea>
-            <div class="boMuted" style="text-align:right">${t("Create Cost")}: ${formatCostStr(organizationCreateCost(curOrg, SCALE), s)}</div>
+            <div class="boMuted" style="text-align:right">${t("Create Cost")}: ${formatCostStr(organizationCreateCost(curOrg, orgScale), s)}</div>
           </div>
 
           <div class="boCard">
-            <div class="boIncomeTitle">${t("Teams (10× Personnel)")} ${breakdown.hasBuilding ? "" : `<span class="boBadge warn">${t("No linked facility — output halved")}</span>`}</div>
+            <div class="boIncomeTitle">${t("Teams ({{scale}}× Personnel)", { scale: orgScale })} ${breakdown.hasBuilding ? "" : `<span class="boBadge warn">${t("No linked facility — output halved")}</span>`}</div>
             <table class="boTable">
               <thead><tr><th>${t("Team")}</th><th>${t("Headcount")}</th><th>${t("Output")}</th><th>${t("Earnings")}</th><th>${t("Upgrade")}</th><th></th></tr></thead>
               <tbody>${teamRowsHtml || `<tr><td colspan="6" class="boMuted">${t("No teams")}</td></tr>`}</tbody>
@@ -742,7 +867,7 @@ export function openSystemOrganizationDetails(
               <tbody>${managerRowsHtml || `<tr><td colspan="5" class="boMuted">${t("No managers")}</td></tr>`}</tbody>
             </table>
             <div class="boManagerAdd">
-              <select data-add-mgr-select>${MANAGERS.map(m => `<option value="${m.id}">${escapeHtml(managerName(m.id, m.name, s))} (${moneyStr(m.wageGp * SCALE)}/${t("d")})</option>`).join("")}</select>
+              <select data-add-mgr-select>${MANAGERS.map(m => `<option value="${m.id}">${escapeHtml(managerName(m.id, m.name, s))} (${moneyStr(m.wageGp * orgScale)}/${t("d")})</option>`).join("")}</select>
               <button type="button" data-detail-action="add-mgr">${t("+ Add Manager")}</button>
             </div>
           </div>
@@ -813,7 +938,10 @@ export function openSystemOrganizationDetails(
     const teamId = act.dataset.teamId;
     const mgrId = act.dataset.mgrId;
 
-    if (action === "toggle-org-private") {
+    if (action === "open-split") {
+      const fid = controller.getState().system?.organizations?.organizations.find(x => x.id === orgId)?.sectorFactionId;
+      if (fid !== undefined) openSplitSectorOrgDialog(controller, fid);
+    } else if (action === "toggle-org-private") {
       mutate(draft => {
         const o = draft.organizations.find(x => x.id === orgId);
         if (o) o.private = !o.private;
@@ -938,7 +1066,34 @@ export function openSystemOrganizationDetails(
         else if (f === "allegiance") o.allegiance = target.value as FactionAllegiance;
         else if (f === "note") o.note = target.value.trim() || undefined;
         else if (f === "parentOrgId") o.parentOrgId = target.value || undefined;
-        else if (f === "anchor") {
+        else if (f === "sectorFactionId") {
+          const prevFid = o.sectorFactionId;
+          const nextFid = target.value ? Number(target.value) : undefined;
+          if (nextFid !== undefined && Number.isFinite(nextFid)) {
+            o.sectorFactionId = nextFid;
+          } else {
+            delete o.sectorFactionId;
+            delete o.sectorShare;
+          }
+          for (const gid of new Set([prevFid, o.sectorFactionId])) {
+            if (gid === undefined) continue;
+            const group = draft.organizations.filter(x => !x.removed && x.sectorFactionId === gid);
+            if (!group.length) continue;
+            const shares = computeSplitShares(
+              group.map(x => {
+                const xScale = x.scale ?? SCALE;
+                const staff = x.teams.reduce((sum, tm) => {
+                  const td = getPfTeam(tm.teamId);
+                  return sum + (td ? td.sizePeople * xScale * (tm.count ?? 1) : 0);
+                }, 0);
+                return { staff, buildingCount: x.buildingIds.length };
+              })
+            );
+            group.forEach((x, idx) => {
+              x.sectorShare = shares[idx] ?? 100;
+            });
+          }
+        } else if (f === "anchor") {
           const parsed = parseSystemAnchor(target.value);
           if (parsed) o.anchor = parsed;
         }
@@ -1030,6 +1185,296 @@ export function openSystemOrganizationDetails(
     height: "auto",
     position: DIALOG_POSITION,
     onClose: () => Dialog.destroy(detailsId)
+  });
+}
+
+/** Open the validated manpower + building split dialog for a Sector Organization's HQ/outpost in this system. */
+export function openSplitSectorOrgDialog(controller: AstralShellController, factionId: number): void {
+  const model = controller.getState().system;
+  const burgId = activeBurgIdOf(controller);
+  const faction = factionLookup(sectorFactionsOf(controller), factionId);
+  const site = faction && burgId ? sectorSiteForBurg(faction, burgId) : undefined;
+  if (!model || !burgId || !faction || !site) return;
+
+  const scale = normalizeFactionScale(faction.scale) ?? defaultFactionScale();
+  const targets = sectorSiteTeamTargets(site.node, scale);
+  const secBlds = nodeBuildings(site.node).map((b, idx) => ({
+    id: `sec-bld-${faction.i}-${idx + 1}`,
+    name: b.name
+  }));
+  const mainWorldAnchor = resolveMainWorldAnchor({ homeworldId: model.homeworldId, society: model.society });
+  const patronPolityId = model.society?.bodies[resolveAnchorNodeId(mainWorldAnchor)]?.polities[0]?.id;
+
+  const currentOrgs = (model.organizations?.organizations ?? []).filter(
+    o => !o.removed && o.sectorFactionId === factionId
+  );
+
+  const rows: SectorOrgSplitRow[] = currentOrgs.length
+    ? currentOrgs.map(slice => {
+        const teamStaff: Record<string, number> = {};
+        const usedTeamIndices = new Set<number>();
+        for (const target of targets) {
+          const matchIdx = slice.teams.findIndex(
+            (tm, ti) =>
+              !usedTeamIndices.has(ti) &&
+              tm.teamId === target.teamId &&
+              tm.targetCapital === target.targetCapital &&
+              Boolean(tm.private) === Boolean(target.private)
+          );
+          if (matchIdx >= 0) {
+            usedTeamIndices.add(matchIdx);
+            teamStaff[target.key] = Math.round(target.unitSize * (slice.teams[matchIdx]!.count ?? 1));
+          } else {
+            teamStaff[target.key] = 0;
+          }
+        }
+        const matchedBlds = slice.buildingIds.filter(bid => secBlds.some(sb => sb.id === bid));
+        return {
+          anchor: structuredClone(slice.anchor),
+          teamStaff,
+          buildingIds: matchedBlds
+        };
+      })
+    : [
+        {
+          anchor: structuredClone(mainWorldAnchor),
+          teamStaff: Object.fromEntries(targets.map(tg => [tg.key, tg.totalStaff])),
+          buildingIds: secBlds.map(b => b.id)
+        }
+      ];
+
+  // If existing slices had no matched sec-bld-* ids (e.g. manually relinked), seed all buildings onto row 0.
+  if (secBlds.length > 0 && rows.every(r => r.buildingIds.length === 0) && currentOrgs.length === 1) {
+    rows[0]!.buildingIds = secBlds.map(b => b.id);
+  }
+
+  Dialog.destroy(splitDialogId);
+  (findEl("dialogs") ?? document.body).insertAdjacentHTML(
+    "beforeend",
+    `<div id="${splitDialogId}" class="dialog editorDialog"></div>`
+  );
+  const root = ensureEl(splitDialogId);
+
+  const anchorOptions = () =>
+    collectSystemAnchorOptions({
+      society: model.society,
+      bodies: model.bodies,
+      belts: model.belts,
+      structures: model.structures
+    });
+
+  const validateNow = () =>
+    validateSectorOrgSplit(
+      targets,
+      secBlds.map(b => ({ id: b.id, name: b.name })),
+      rows
+    );
+
+  const syncValidationDom = () => {
+    const v = validateNow();
+    rows.forEach((_, idx) => {
+      const el = root.querySelector<HTMLElement>(`[data-split-share="${idx}"]`);
+      if (el) el.textContent = `${v.computedShares[idx] ?? 0}%`;
+    });
+    const banner = root.querySelector<HTMLElement>("[data-split-validation]");
+    if (banner) banner.innerHTML = renderValidationHtml(v);
+    const applyBtn = root.querySelector<HTMLButtonElement>('[data-split-action="apply"]');
+    if (applyBtn) applyBtn.disabled = !v.valid;
+  };
+
+  const renderValidationHtml = (v: ReturnType<typeof validateNow>) => {
+    const chips = v.teamSummary
+      .map(
+        item =>
+          `<span class="boBadge ${item.delta === 0 ? "good" : "warn"}">${escapeHtml(item.name)}: ${item.allocated}/${item.required}</span>`
+      )
+      .join(" ");
+    const bldChip = `<span class="boBadge ${v.buildingSummary.duplicates.length === 0 && v.buildingSummary.missing.length === 0 ? "good" : "warn"}">${t("Buildings")}: ${v.buildingSummary.assignedCount}/${v.buildingSummary.requiredCount}</span>`;
+    const msg = v.valid
+      ? `<div class="boBadge good">✓ ${t("Balanced — ready to apply (computed shares sum to 100%)")}</div>`
+      : `<div style="color:#fca5a5;font-size:0.9em;display:flex;flex-direction:column;gap:2px;">${v.errors
+          .map(err => `<div>⚠ ${escapeHtml(err)}</div>`)
+          .join("")}</div>`;
+    return `<div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px;">${chips} ${bldChip}</div>${msg}`;
+  };
+
+  const render = () => {
+    const v = validateNow();
+    const totalReqStaff = targets.reduce((s, tg) => s + tg.totalStaff, 0);
+    const colHeaderTeams = targets
+      .map(
+        tg =>
+          `<th>${escapeHtml(tg.name)}<div class="boMuted" style="font-weight:400;font-size:0.85em;">${t("Req")}: ${tg.totalStaff}</div></th>`
+      )
+      .join("");
+
+    const rowsHtml = rows
+      .map((row, idx) => {
+        const anchorSelect = `<select data-split-row="${idx}" data-split-anchor>${renderAnchorSelectOptions(controller, serializeSystemAnchor(row.anchor))}</select>`;
+        const teamCells = targets
+          .map(
+            tg =>
+              `<td><input type="number" min="0" step="1" data-split-row="${idx}" data-split-team="${escapeHtml(tg.key)}" value="${row.teamStaff[tg.key] ?? 0}" style="width:5.5em;" /></td>`
+          )
+          .join("");
+        const bldCell = secBlds.length
+          ? `<div style="display:flex;flex-wrap:wrap;gap:4px;">${secBlds
+              .map(b => {
+                const checked = row.buildingIds.includes(b.id);
+                return `<label class="boTogglePill ${checked ? "active" : ""}" style="display:inline-flex;align-items:center;gap:4px;cursor:pointer;"><input type="checkbox" class="native" data-split-row="${idx}" data-split-bld="${escapeHtml(b.id)}" ${checked ? "checked" : ""} />${escapeHtml(b.name)}</label>`;
+              })
+              .join("")}</div>`
+          : `<span class="boMuted">—</span>`;
+        return `<tr data-split-tr="${idx}">
+          <td>${anchorSelect}</td>
+          ${teamCells}
+          <td>${bldCell}</td>
+          <td><strong data-split-share="${idx}">${v.computedShares[idx] ?? 0}%</strong></td>
+          <td><button type="button" class="icon-trash" data-split-action="remove-row" data-split-row="${idx}" ${rows.length <= 1 ? "disabled" : ""} title="${t("Remove location")}"></button></td>
+        </tr>`;
+      })
+      .join("");
+
+    root.innerHTML = /* html */ `
+      <div class="boSummary">
+        <strong>${escapeHtml(faction.name)}</strong>
+        <div>${site.isHq ? t("HQ") : t("Outpost")} · ${t("{{scale}}× Scale", { scale })} · ${totalReqStaff} ${t("required staff")} · ${secBlds.length} ${t("buildings")}</div>
+        <div class="boSummaryRight"><span class="boMuted">${t("Split % is computed from manpower & buildings")}</span></div>
+      </div>
+      <div class="boCard" style="max-height:58vh;overflow:auto;">
+        <table class="boTable" style="width:100%;">
+          <thead>
+            <tr>
+              <th>${t("Location")}</th>
+              ${colHeaderTeams}
+              <th>${t("Buildings")}</th>
+              <th>${t("Split %")}</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>${rowsHtml}</tbody>
+        </table>
+        <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap;">
+          <button type="button" data-split-action="add-row">${t("+ Add Location")}</button>
+          <button type="button" data-split-action="balance-main">${t("Remainder → Main World")}</button>
+          <button type="button" data-split-action="remerge">${t("Re-merge to Main World")}</button>
+        </div>
+      </div>
+      <div class="boCard" data-split-validation>${renderValidationHtml(v)}</div>
+      <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:8px;">
+        <button type="button" data-split-action="cancel">${t("Cancel")}</button>
+        <button type="button" class="astral-btn astral-btn--primary" data-split-action="apply" ${v.valid ? "" : "disabled"}>${t("Apply Split")}</button>
+      </div>
+    `;
+  };
+
+  root.addEventListener("input", event => {
+    const target = event.target as HTMLInputElement;
+    if (target.dataset.splitTeam !== undefined && target.dataset.splitRow !== undefined) {
+      const rowIdx = Number(target.dataset.splitRow);
+      const key = target.dataset.splitTeam;
+      if (rows[rowIdx]) {
+        rows[rowIdx]!.teamStaff[key] = Math.max(0, Math.round(Number(target.value) || 0));
+        syncValidationDom();
+      }
+    }
+  });
+
+  root.addEventListener("change", event => {
+    const target = event.target as HTMLInputElement | HTMLSelectElement;
+    if (target.dataset.splitAnchor !== undefined && target.dataset.splitRow !== undefined) {
+      const rowIdx = Number(target.dataset.splitRow);
+      const parsed = parseSystemAnchor(target.value);
+      if (rows[rowIdx] && parsed) rows[rowIdx]!.anchor = parsed;
+      render();
+    } else if (target.dataset.splitBld !== undefined && target.dataset.splitRow !== undefined) {
+      const rowIdx = Number(target.dataset.splitRow);
+      const bid = target.dataset.splitBld;
+      const row = rows[rowIdx];
+      if (!row) return;
+      const checked = (target as HTMLInputElement).checked;
+      if (checked) {
+        if (!row.buildingIds.includes(bid)) row.buildingIds.push(bid);
+      } else {
+        row.buildingIds = row.buildingIds.filter(id => id !== bid);
+      }
+      render();
+    }
+  });
+
+  root.addEventListener("click", event => {
+    const target = event.target as HTMLElement;
+    const act = target.closest<HTMLElement>("[data-split-action]");
+    if (!act?.dataset.splitAction) return;
+    const action = act.dataset.splitAction;
+
+    if (action === "cancel") {
+      Dialog.close(splitDialogId);
+    } else if (action === "add-row") {
+      const opts = anchorOptions();
+      const used = new Set(rows.map(r => serializeSystemAnchor(r.anchor)));
+      const nextOpt = opts.find(o => !used.has(o.value));
+      rows.push({
+        anchor: nextOpt ? nextOpt.anchor : structuredClone(mainWorldAnchor),
+        teamStaff: Object.fromEntries(targets.map(tg => [tg.key, 0])),
+        buildingIds: []
+      });
+      render();
+    } else if (action === "remove-row") {
+      const rowIdx = Number(act.dataset.splitRow);
+      if (rows.length > 1 && rowIdx >= 0 && rowIdx < rows.length) {
+        rows.splice(rowIdx, 1);
+        render();
+      }
+    } else if (action === "balance-main") {
+      if (!rows.length) return;
+      for (const tg of targets) {
+        const otherSum = rows.slice(1).reduce((s, r) => s + (r.teamStaff[tg.key] ?? 0), 0);
+        rows[0]!.teamStaff[tg.key] = Math.max(0, tg.totalStaff - otherSum);
+      }
+      const otherBlds = new Set(rows.slice(1).flatMap(r => r.buildingIds));
+      rows[0]!.buildingIds = secBlds.map(b => b.id).filter(id => !otherBlds.has(id));
+      render();
+    } else if (action === "remerge") {
+      const curState = controller.getState().system?.organizations ?? { organizations: [], buildings: [] };
+      const nextState = remergeSectorOrgSplit(curState, {
+        faction,
+        node: site.node,
+        mainWorldAnchor,
+        patronPolityId,
+        settingId: model.society?.settingId
+      });
+      controller.setSystemOrganizations(nextState);
+      Dialog.close(splitDialogId);
+      findEl(dialogId)?.dispatchEvent(new CustomEvent("system:orgs-refresh"));
+      if (Dialog.isOpen(detailsId)) Dialog.close(detailsId);
+    } else if (action === "apply") {
+      const v = validateNow();
+      if (!v.valid) return;
+      const curState = controller.getState().system?.organizations ?? { organizations: [], buildings: [] };
+      const nextState = applySectorOrgSplit(curState, {
+        faction,
+        node: site.node,
+        scale,
+        rows,
+        patronPolityId,
+        settingId: model.society?.settingId
+      });
+      controller.setSystemOrganizations(nextState);
+      Dialog.close(splitDialogId);
+      findEl(dialogId)?.dispatchEvent(new CustomEvent("system:orgs-refresh"));
+      if (Dialog.isOpen(detailsId)) Dialog.close(detailsId);
+    }
+  });
+
+  render();
+  Dialog.open(splitDialogId, {
+    title: t("Split {{name}} Across Locations", { name: faction.name }),
+    width: 820,
+    minWidth: 540,
+    height: "auto",
+    position: DIALOG_POSITION,
+    onClose: () => Dialog.destroy(splitDialogId)
   });
 }
 
