@@ -1,5 +1,6 @@
 import { Controllers } from "@/controllers";
 import { ALIGNMENTS, type Alignment } from "@/data/culture-traits";
+import { getAllFactionArchetypes, getFactionArchetype } from "@/data/factions-catalog";
 import {
   getPfBuilding,
   getPfRoom,
@@ -328,6 +329,28 @@ function getFactionsData(): Faction[] {
 
 function renderDialog(): void {
   Dialog.destroy("factionsEditor");
+  const archetypes = getAllFactionArchetypes();
+  const categories: FactionCategory[] = [
+    "commercial",
+    "underworld",
+    "religious",
+    "political",
+    "adventuring",
+    "martial"
+  ];
+  const archetypeOptions = categories
+    .map(category => {
+      const options = archetypes
+        .filter(archetype => archetype.category === category)
+        .map(archetype => `<option value="${archetype.type}">${escapeHtml(archetype.name)}</option>`)
+        .join("");
+      return options ? `<optgroup label="${escapeHtml(factionCategoryLabel(category))}">${options}</optgroup>` : "";
+    })
+    .join("");
+  const hqOptions = (pack.burgs ?? [])
+    .filter(burg => burg?.i && !burg.removed)
+    .map(burg => `<option value="${burg.i}">${escapeHtml(burg.name ?? `Burg ${burg.i}`)}</option>`)
+    .join("");
   const editorHtml = /* html */ `
     <div id="factionsEditor" class="dialog stable editorDialog">
       <style>
@@ -337,6 +360,14 @@ function renderDialog(): void {
           padding: 0.15em 0.35em;
         }
       </style>
+      <div id="factionsAddRow" style="display:flex; flex-wrap:wrap; gap:6px; align-items:center; width:100%; max-width:none; margin-bottom:6px; padding-bottom:6px; border-bottom:1px solid var(--ac-border, #334155);">
+        <input id="newFactionName" type="text" placeholder="${t("Organization name")}" style="flex:1 1 11em; min-width:0;" />
+        <select id="newFactionType" style="flex:1.5 1 13em; min-width:0;">${archetypeOptions}</select>
+        <select id="newFactionHq" style="flex:1.5 1 14em; min-width:0;">
+          ${hqOptions || `<option value="">${t("No settlement")}</option>`}
+        </select>
+        <button id="createFactionButton" type="button" class="astral-btn astral-btn--primary">${t("+ Create")}</button>
+      </div>
       <div id="factionsBodySection" class="table">
         ${renderEditorHeader({ dialogId, columns })}
         <div id="factionsRows"></div>
@@ -393,7 +424,6 @@ function renderDialog(): void {
       </div>
       <div id="factionsBottom" class="editorToolbar">
         <button id="factionsRefresh" data-tip="${t("Refresh")}" class="icon-cw"></button>
-        <button id="addFactionButton" data-tip="${t("Add a new custom organization")}" class="icon-plus"></button>
         <button id="regenerateFactionsButton" data-tip="${t("Regenerate all procedural organizations")}" class="icon-retweet"></button>
         <button id="exportFactionsCsv" data-tip="${t("Save data as a CSV file")}" class="icon-download"></button>
       </div>
@@ -432,7 +462,7 @@ function renderDialog(): void {
     updateFilters();
     factionsTable.reset();
   });
-  ensureEl("addFactionButton").addEventListener("click", addNewFaction);
+  ensureEl("createFactionButton").addEventListener("click", createFactionFromForm);
   ensureEl("regenerateFactionsButton").addEventListener("click", regenerateAllFactions);
   ensureEl("exportFactionsCsv").addEventListener("click", exportCsv);
 
@@ -640,20 +670,30 @@ function zoomToFaction(faction: Faction): void {
   }
 }
 
-function addNewFaction(): void {
-  const firstBurg = pack.burgs?.find(b => b?.i && !b.removed);
-  const firstState = pack.states?.find(s => s?.i && !s.removed);
-  const defaultCell = firstBurg?.cell ?? firstState?.center ?? 0;
-  const defaultBurg = firstBurg?.i;
+function createFactionFromForm(): void {
+  const nameInput = findEl<HTMLInputElement>("newFactionName");
+  const typeSelect = findEl<HTMLSelectElement>("newFactionType");
+  const hqSelect = findEl<HTMLSelectElement>("newFactionHq");
+  const archetype = getFactionArchetype(typeSelect?.value ?? "") ?? getAllFactionArchetypes()[0];
+  const burgId = Number(hqSelect?.value) || undefined;
+  const burg = burgId ? pack.burgs?.[burgId] : undefined;
+  const fallbackCell = pack.states?.find(state => state?.i && !state.removed)?.center ?? 0;
+  const cell = burg?.cell ?? fallbackCell;
 
   const newFaction = Factions.add({
-    name: "New Organization",
-    category: "commercial",
-    type: "merchant_consortium",
-    allegiance: "autonomous",
+    name: nameInput?.value.trim() || t("New Organization"),
+    category: archetype?.category ?? "commercial",
+    type: archetype?.type ?? "merchant_consortium",
+    allegiance: archetype?.defaultAllegiance ?? "autonomous",
+    alignment: archetype?.defaultAlignment ?? "neutral",
+    values: archetype ? [...archetype.defaultValues] : ["honor"],
+    expansionScope: archetype?.defaultExpansionScope ?? "state",
+    sovereignAmbition: archetype?.sovereignAmbition ?? false,
+    stateForm: archetype?.stateForm,
+    stateRosterId: archetype?.stateRosterId,
     hq: {
-      cell: defaultCell,
-      ...(defaultBurg !== undefined ? { burgId: defaultBurg } : {}),
+      cell,
+      ...(burgId !== undefined ? { burgId } : {}),
       fortified: false,
       secrecy: 0
     },

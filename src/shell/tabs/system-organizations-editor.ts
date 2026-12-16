@@ -1,3 +1,4 @@
+import { Controllers } from "@/controllers";
 import {
   getPfBuilding,
   getPfManager,
@@ -129,7 +130,7 @@ const columns: EditorColumn<SystemOrganization>[] = [
   },
   {
     key: "sectorOrg",
-    label: "Sector Org",
+    label: "Parent",
     width: "10em",
     sortBy: o => o.sectorFactionId ?? -1,
     sortType: "number"
@@ -347,6 +348,7 @@ export function mountSystemOrganizationsEditorPanel(
           <span data-col="income">${moneyStr(breakdown.netTake10GpPerDay)}</span>
           <span data-col="lock"><input type="checkbox" class="native" data-sys-org-lock="${escapeHtml(org.id)}" ${org.lock ? "checked" : ""} /></span>
           <span data-col="actions" style="display:flex;gap:4px;align-items:center;">
+            ${org.sectorFactionId !== undefined ? `<button type="button" class="icon-sliders" data-sys-org-slice="${escapeHtml(org.id)}" title="${t("Slice settings")}"></button>` : ""}
             ${linkedSite ? `<button type="button" class="boTogglePill" data-sys-org-split="${linkedFaction!.i}" title="${t("Split across locations")}">${t("Split")}</button>` : ""}
             <button type="button" class="icon-pencil" data-sys-org-open="${escapeHtml(org.id)}" title="${t("Edit organization & facilities")}"></button>
             <button type="button" class="icon-trash" data-sys-org-remove="${escapeHtml(org.id)}" title="${t("Remove")}"></button>
@@ -480,9 +482,15 @@ export function mountSystemOrganizationsEditorPanel(
       return;
     }
 
+    const sliceBtn = target.closest<HTMLElement>("[data-sys-org-slice]");
+    if (sliceBtn?.dataset.sysOrgSlice) {
+      openSystemOrganizationDetails(controller, sliceBtn.dataset.sysOrgSlice);
+      return;
+    }
+
     const openBtn = target.closest<HTMLElement>("[data-sys-org-open]");
     if (openBtn?.dataset.sysOrgOpen) {
-      openSystemOrganizationDetails(controller, openBtn.dataset.sysOrgOpen);
+      openSystemOrganizationEditor(controller, openBtn.dataset.sysOrgOpen);
       return;
     }
 
@@ -532,6 +540,25 @@ export function mountSystemOrganizationsEditorPanel(
       container.removeEventListener("system:orgs-refresh", onRefresh);
     }
   };
+}
+
+/** Open the organization editor: linked orgs use the same Sector editor; local orgs use the slice editor. */
+export function openSystemOrganizationEditor(
+  controller: AstralShellController,
+  orgId: string,
+  initialTab: "overview" | "facilities" | "diplomacy" = "overview"
+): void {
+  const org = controller
+    .getState()
+    .system?.organizations?.organizations.find(item => item.id === orgId && !item.removed);
+  if (factionLookup(sectorFactionsOf(controller), org?.sectorFactionId)) {
+    void Controllers.FactionsEditor.openOutpostsDialog(
+      org!.sectorFactionId!,
+      initialTab === "facilities" ? "crews" : "outposts"
+    );
+    return;
+  }
+  openSystemOrganizationDetails(controller, orgId, initialTab);
 }
 
 /** Open the detailed 10x Pathfinder card dialog for one System Organization. */
@@ -827,7 +854,7 @@ export function openSystemOrganizationDetails(
               <button type="button" class="boTogglePill private ${curOrg.private ? "active" : ""}" data-detail-action="toggle-org-private">${t("Private")}</button>
             </div>
             <div class="boRow" style="align-items:center;">
-              <label style="flex:1 1 16em;">${t("Sector Org")} <select data-org-field="sectorFactionId">${sectorOptionsHtml}</select></label>
+              <label style="flex:1 1 16em;">${t("Parent")} <select data-org-field="sectorFactionId">${sectorOptionsHtml}</select></label>
               ${
                 curOrg.sectorFactionId !== undefined
                   ? `<span class="boBadge" data-sys-org-share-badge title="${escapeHtml(t("Computed from allocated manpower & buildings"))}">${t("Split")}: ${rn(curOrg.sectorShare ?? 100, 1)}%</span>${

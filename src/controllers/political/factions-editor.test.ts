@@ -165,6 +165,21 @@ describe("FactionsEditor", () => {
     expect(nodeBuildings(faction.hq).length).toBe(beforeBlds);
   });
 
+  it("creates an organization from the inline add form", () => {
+    FactionsEditor.open();
+
+    document.querySelector<HTMLInputElement>("#newFactionName")!.value = "Ashen Company";
+    document.querySelector<HTMLSelectElement>("#newFactionType")!.value = "mercenary_company";
+    document.querySelector<HTMLSelectElement>("#newFactionHq")!.value = "2";
+    document.querySelector<HTMLButtonElement>("#createFactionButton")!.click();
+
+    const created = Factions.active().find(faction => faction.name === "Ashen Company")!;
+    expect(created).toBeDefined();
+    expect(created.type).toBe("mercenary_company");
+    expect(created.category).toBe("martial");
+    expect(created.hq.burgId).toBe(2);
+  });
+
   it("filters factions by category and search", () => {
     Factions.add({
       name: "Golden Merchants",

@@ -718,6 +718,7 @@ describe("system-editors (Belts & Structures)", () => {
     openSystemFactionsEditor(controller);
     expect(document.querySelector("#systemFactionsEditor")).toBeTruthy();
     expect(document.querySelectorAll("[data-sys-org-rows] .boOrgRow").length).toBeGreaterThan(0);
+    expect(document.querySelector('#systemFactionsEditor [data-col="sectorOrg"]')?.textContent).toContain("Parent");
 
     document.querySelector<HTMLInputElement>("[data-sys-org-new-name]")!.value = "Belt Brewers";
     document.querySelector<HTMLButtonElement>("[data-sys-org-add]")!.click();
