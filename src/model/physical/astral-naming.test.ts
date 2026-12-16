@@ -198,6 +198,15 @@ describe("the star classes", () => {
     ]);
     expect(systemTraits({})).toEqual([]);
   });
+
+  it("gives every inhabited system a tiered spaceport trait", () => {
+    expect(systemTraits({ i: 1, population: 5, culture: 1 }, "station")).toEqual(["station spaceport"]);
+    expect(systemTraits({ i: 1, population: 5, culture: 1, port: 1 }, "major")).toEqual([
+      "major spaceport",
+      "shipyard"
+    ]);
+    expect(systemTraits({ i: 1, population: 0, culture: 1 })).toEqual([]);
+  });
 });
 
 describe("system population", () => {

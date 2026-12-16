@@ -4,6 +4,7 @@
 import { getSettingPack } from "@/data/settings";
 import { type SystemHookRead, systemHookFor, systemHooksMap } from "@/model/astral/system-hooks";
 import { worldTagsFor } from "@/model/story/world-tags";
+import { type SpaceportTier, spaceportTierFor } from "./astral-spaceports";
 import { createRng } from "./astral-system/rng";
 import { SPECTRAL_TABLE } from "./astral-system/stars";
 import { generateSystem } from "./astral-system/system";
@@ -268,15 +269,24 @@ export const TRAITS: Record<string, string> = {
 };
 
 /** The installations a system has, in our words */
-export function systemTraits(burg: {
-  port?: number;
-  citadel?: number;
-  plaza?: number;
-  shanty?: number;
-  temple?: number;
-  walls?: number;
-}): string[] {
+export function systemTraits(
+  burg: {
+    i?: number;
+    removed?: boolean;
+    population?: number;
+    cell?: number;
+    culture?: number;
+    port?: number;
+    citadel?: number;
+    plaza?: number;
+    shanty?: number;
+    temple?: number;
+    walls?: number;
+  },
+  spaceportTier: SpaceportTier | null | undefined = spaceportTierFor(burg)
+): string[] {
   const traits: string[] = [];
+  if (spaceportTier) traits.push(`${spaceportTier} spaceport`);
   if (burg.port) traits.push(TRAITS.port);
   if (burg.citadel) traits.push(TRAITS.citadel);
   if (burg.plaza) traits.push(TRAITS.plaza);
@@ -307,7 +317,9 @@ export interface StarSystem {
   state: number;
   culture: number;
   capital: boolean;
+  /** every inhabited system has a spaceport */
   port: boolean;
+  spaceportTier?: SpaceportTier;
   cultureRegime: string;
   cultureSet: string;
 }
@@ -319,6 +331,7 @@ export function toSystem(burg: (typeof pack.burgs)[number], resolvedHook?: Syste
   const { class: starType, name: className } = starClassFor(burg);
   const fallbackSetting = typeof options === "undefined" ? undefined : options.generation?.setting;
   const hookRead = resolvedHook === undefined ? systemHookFor(burg.i) : resolvedHook;
+  const spaceportTier = spaceportTierFor(burg);
   return {
     id: burg.i,
     name: burg.name ?? "",
@@ -327,13 +340,14 @@ export function toSystem(burg: (typeof pack.burgs)[number], resolvedHook?: Syste
     class: starType,
     className,
     population,
-    traits: systemTraits(burg),
+    traits: systemTraits(burg, spaceportTier),
     hook: hookRead ? { id: hookRead.id, name: hookRead.hook.name, icon: hookRead.hook.icon } : undefined,
     tags: worldTagsFor(burg.i)?.tags.map(tag => tag.name) ?? [],
     state: burg.state ?? 0,
     culture: burg.culture ?? 0,
     capital: !!burg.capital,
-    port: !!burg.port,
+    port: Boolean(spaceportTier),
+    ...(spaceportTier ? { spaceportTier } : {}),
     cultureRegime: meta?.requestedRegime ?? "auto",
     cultureSet: meta?.cultureSetLabel ?? getSettingPack(fallbackSetting).cultureSet ?? ""
   };

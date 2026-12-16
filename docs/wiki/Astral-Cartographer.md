@@ -120,7 +120,7 @@ A system is **top-down** only when both its **Regime** and **Core Worlds** are *
 
   A world's population is the sum of its regions, the system population is the sum of its worlds, belts and structures, and the sector burg follows that system total when you return to the sector. Population columns everywhere else, the sector total, and every **% Pop** column are calculated and read-only.
 
-The installations become the system's own: a port is a **shipyard**, a citadel a **bastion**, a plaza a **civic core**, a shanty a **drift**, a temple a **shrine**, walls are **shielding**.
+The installations become the system's own: every inhabited system has a tiered **spaceport** (outpost below development 34, station from 34, major from 78), a citadel a **bastion**, a plaza a **civic core**, a shanty a **drift**, a temple a **shrine**, walls are **shielding**. The legacy water-port flag remains a military **shipyard** (`shipyard` trait, fleet homeports and chart fact). Inhabited systems seed a `spaceport` development with the derived tier on their homeworld region; the chart tick, Star Systems overview and System Editor installation tooltip show the tier. The rule lives in `src/model/physical/astral-spaceports.ts`; see [`docs/plans/astral-spaceports.md`](../plans/astral-spaceports.md).
 
 **Developments** are the editable layer behind those installations. Open **System Level Editors → Developments**, use the **Developments** chip in the Editors tab, or click the **Developments** count in a region, belt or structure row. A development can be anchored to a region, a belt, an existing structure, a body orbit or a star orbit, and works with or without a kingdom settlement. Region, belt and structure hosts that disappear are marked with a ⚠ orphan warning.
 
@@ -169,7 +169,7 @@ _Options_ → _Tools_ → **Star Systems** lists every system on the map with it
 ### The System Editor
 
 Clicking a star on the chart opens the **System Editor** — the burg read as a system. Rename it,
-grow or shrink its population (the class and the star follow), toggle its installations — shipyard,
+grow or shrink its population (the class and the star follow), inspect its installations — spaceport,
 bastion, shielding, civic core, shrine, drift — make it an empire's capital, move it, or strike it
 from the chart. In the Astral view it is the only dialog a system has; the Burg Editor stays where
 it belongs, in Standard view. Every write is a burg write, so the world stays one world.

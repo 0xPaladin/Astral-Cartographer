@@ -1,6 +1,7 @@
 // Pure helpers for location-anchored system developments. See docs/plans/system-developments.md.
 import type { SystemModel } from "@/bridge/system/system-model";
 import { DEVELOPMENTS_BY_ID } from "@/data/developments";
+import { type SpaceportTier, spaceportTierForDevelopment } from "@/model/physical/astral-spaceports";
 import type { DevelopmentAnchor, DevelopmentStatus, DevelopmentTier, SystemDevelopment } from "@/types/development";
 
 export interface AddDevelopmentInput {
@@ -37,6 +38,7 @@ export interface InstallationSummaryEntry {
   /** Active developments behind the icon; legacy flags do not increment this. */
   count: number;
   names: string[];
+  tier?: DevelopmentTier;
 }
 
 export type InstallationSummary = Record<InstallationFeature, InstallationSummaryEntry>;
@@ -49,6 +51,14 @@ export interface LegacyInstallationBurg {
   plaza?: number;
   temple?: number;
   shanty?: number;
+  /** sector system population points; > 0 marks an inhabited system */
+  population?: number;
+  /** the spaceport tier derived from the system's development */
+  spaceportTier?: SpaceportTier;
+  /** explicit development level, when no tier is supplied */
+  development?: number;
+  /** whether the system has a spaceport regardless of the legacy port flag */
+  spaceport?: boolean;
 }
 
 export function developmentDef(id: string) {
@@ -192,14 +202,16 @@ export function resolveInstallationSummary(
   const entry = (feature: Exclude<InstallationFeature, "capital">): InstallationSummaryEntry => {
     const tag = INSTALLATION_TAGS[feature];
     const matches = active.filter(development => developmentDef(development.defId)?.tags.includes(tag));
-    const legacy = Boolean(burg[feature]);
+    const legacy = feature === "port" ? Boolean(burg.port || burg.spaceport) : Boolean(burg[feature]);
+    const tier = matches.map(development => development.tier).find((value): value is DevelopmentTier => Boolean(value));
     return {
       active: matches.length > 0 || legacy,
       legacy,
       count: matches.length,
       names: matches.map(
         development => development.name ?? developmentDef(development.defId)?.name ?? development.defId
-      )
+      ),
+      ...(tier ? { tier } : {})
     };
   };
   return {
@@ -218,19 +230,41 @@ export function resolveInstallationSummary(
   };
 }
 
+function resolveSpaceportTier(model: SystemModel, burg?: LegacyInstallationBurg): SpaceportTier | undefined {
+  if (!burg) return undefined;
+  if (burg.spaceportTier) return burg.spaceportTier;
+  if (!((burg.population ?? 0) > 0 || burg.port)) return undefined;
+  const level = burg.development ?? model.society?.profile?.development;
+  return level === undefined ? "outpost" : spaceportTierForDevelopment(level);
+}
+
+/** The homeworld's first region, or its high orbit when it has no region map. */
+function bodyInstallationAnchor(model: SystemModel): DevelopmentAnchor | null {
+  const bodyId = model.homeworldId || model.bodies[0]?.id;
+  if (!bodyId) return null;
+  const regionId = model.society?.bodies[bodyId]?.regionMap?.regions[0]?.id;
+  return regionId ? { type: "region", bodyId, regionId } : { type: "body", bodyId, zone: "high" };
+}
+
+/** The anchor for a system's spaceport: its homeworld, else a belt, else a structure. */
+function spaceportAnchor(model: SystemModel): DevelopmentAnchor | null {
+  const bodyAnchor = bodyInstallationAnchor(model);
+  if (bodyAnchor) return bodyAnchor;
+  if (model.belts[0]) return { type: "belt", beltId: model.belts[0].id };
+  if (model.structures[0]) return { type: "structure", structureId: model.structures[0].id };
+  return null;
+}
+
 /** Adopt the current legacy FMG flags as explicit development records; safe to run repeatedly. */
 export function adoptLegacyInstallations(
   model: SystemModel,
   burg: LegacyInstallationBurg,
   opts?: { lock?: boolean; source?: SystemDevelopment["source"] }
 ): SystemModel {
-  const bodyId = model.homeworldId || model.bodies[0]?.id;
-  if (!bodyId) return model;
-  const regionId = model.society?.bodies[bodyId]?.regionMap?.regions[0]?.id;
-  const anchor: DevelopmentAnchor = regionId
-    ? { type: "region", bodyId, regionId }
-    : { type: "body", bodyId, zone: "high" };
+  const anchor = bodyInstallationAnchor(model);
+  if (!anchor) return model;
   const key = developmentAnchorKey(anchor);
+  const tier = resolveSpaceportTier(model, burg);
   const links: Array<[Exclude<InstallationFeature, "capital">, string]> = [
     ["port", "spaceport"],
     ["citadel", "bastion"],
@@ -253,6 +287,7 @@ export function adoptLegacyInstallations(
       defId,
       anchor,
       status: "active",
+      ...(defId === "spaceport" && tier ? { tier } : {}),
       source,
       lock
     });
@@ -265,15 +300,26 @@ export function seedSystemDevelopments(model: SystemModel, burg?: LegacyInstalla
   if (model.developments.length > 0) return model;
   if (!model.bodies.length && !model.belts.length && !model.structures.length) return model;
 
-  const next = burg ? adoptLegacyInstallations(model, burg, { lock: false, source: "generated" }) : model;
+  const tier = resolveSpaceportTier(model, burg);
+  let next = burg ? adoptLegacyInstallations(model, burg, { lock: false, source: "generated" }) : model;
+  if (tier && !next.developments.some(development => !development.removed && development.defId === "spaceport")) {
+    const anchor = spaceportAnchor(next);
+    if (anchor) {
+      next = addDevelopment(next, {
+        defId: "spaceport",
+        anchor,
+        status: "active",
+        tier,
+        source: "generated",
+        lock: false
+      });
+    }
+  }
   if (next.developments.length > 0) return next;
 
   const primaryBody = next.bodies.find(body => body.id === next.homeworldId) ?? next.bodies[0];
   if (primaryBody) {
-    const regionId = next.society?.bodies[primaryBody.id]?.regionMap?.regions[0]?.id;
-    const anchor: DevelopmentAnchor = regionId
-      ? { type: "region", bodyId: primaryBody.id, regionId }
-      : { type: "body", bodyId: primaryBody.id, zone: "high" };
+    const anchor = bodyInstallationAnchor(next)!;
     return addDevelopment(next, {
       defId: primaryBody.id === next.homeworldId ? "habitatCluster" : "researchOutpost",
       anchor,

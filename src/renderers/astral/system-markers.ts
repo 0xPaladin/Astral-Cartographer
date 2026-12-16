@@ -3,6 +3,7 @@
 // owns what a single marker is drawn from. The system editor's preview emits the same shapes.
 
 import type { StarSystem } from "@/model/physical/astral-naming";
+import type { SpaceportTier } from "@/model/physical/astral-spaceports";
 import { rn } from "@/utils/number-utils";
 import { escapeHtml } from "@/utils/string-utils";
 
@@ -50,13 +51,19 @@ export function writeAttrs(attrs: Record<string, StyleAttr> | undefined): string
 }
 
 /** One star's shape, at its population's size: the star itself plus the accents its traits earn */
-export function starShape(population: number, capital: boolean, port: boolean, glow: boolean): string {
+export function starShape(
+  population: number,
+  capital: boolean,
+  port: boolean,
+  glow: boolean,
+  spaceportTier?: SpaceportTier
+): string {
   const radius = starRadiusEm(population);
   return [
     glow ? halo(radius) : "",
     `<circle class="star" r="${rn(radius, 3)}em"/>`,
     capital ? capitalRing(radius) : "",
-    port ? portTick(radius) : ""
+    port ? portTick(radius, spaceportTier) : ""
   ].join("");
 }
 
@@ -68,7 +75,10 @@ function capitalRing(radius: number): string {
   return `<circle class="capital" r="${rn(radius + CAPITAL_GAP_EM, 3)}em" fill="none" stroke-width="${CAPITAL_RING_EM}em"/>`;
 }
 
-function portTick(radius: number): string {
+function portTick(radius: number, tier?: SpaceportTier): string {
+  const scale = tier === "outpost" ? 0.75 : tier === "major" ? 1.4 : 1;
+  const tick = rn(PORT_TICK_EM * scale, 3);
+  const tierAttr = tier ? ` data-tier="${tier}"` : "";
   const orbit = rn((radius + PORT_ORBIT_EM) * Math.SQRT1_2, 3); // the tick hangs on a 45° orbit
-  return `<circle class="port" cx="${orbit}em" cy="-${orbit}em" r="${PORT_TICK_EM}em"/>`;
+  return `<circle class="port"${tierAttr} cx="${orbit}em" cy="-${orbit}em" r="${tick}em"/>`;
 }

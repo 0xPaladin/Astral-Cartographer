@@ -11,6 +11,7 @@ import { effectiveEconomyMode } from "@/model/economy/economy-mode";
 import { Prosperity } from "@/model/economy/prosperity";
 import { SystemEconomy } from "@/model/economy/system-economy";
 import { isCoreOrCapital, peopleOf, starClassFor } from "@/model/physical/astral-naming";
+import { spaceportTierFor, spaceportTierLabel } from "@/model/physical/astral-spaceports";
 import { type SystemDetails, systemDetailsFor } from "@/model/physical/astral-system";
 import { starTypeData } from "@/model/physical/astral-system/astrophysics";
 import { Burgs } from "@/model/political/burgs-generator";
@@ -56,7 +57,7 @@ type Feature = "capital" | "port" | "citadel" | "walls" | "plaza" | "temple" | "
 const FEATURES: Feature[] = ["capital", "port", "citadel", "walls", "plaza", "temple", "shanty"];
 const FEATURE_LABELS: Record<Feature, string> = {
   capital: "State capital",
-  port: "Shipyard",
+  port: "Spaceport",
   citadel: "Bastion",
   walls: "Shielding",
   plaza: "Civic core",
@@ -210,7 +211,7 @@ function renderDialog(): void {
               <span data-tip="The installations that make the system what it is. Click one to toggle" style="display: inline-flex; align-items: center; gap: 0.25em">
                 <span class="label">Installations:</span>
                 <span id="systemCapital" data-tip="State capital. Click to toggle" data-feature="capital" class="burgFeature icon-star"></span>
-                <span id="systemPort" data-tip="Shipyard. Click to toggle" data-feature="port" class="burgFeature icon-anchor"></span>
+                <span id="systemPort" data-tip="Spaceport. Click to open developments" data-feature="port" class="burgFeature icon-anchor"></span>
                 <span id="systemCitadel" data-tip="Bastion. Click to toggle" data-feature="citadel" class="burgFeature icon-chess-rook" style="font-size: 1.1em"></span>
                 <span id="systemWalls" data-tip="Shielding. Click to toggle" data-feature="walls" class="burgFeature icon-fort-awesome"></span>
                 <span id="systemPlaza" data-tip="Civic core. Click to toggle" data-feature="plaza" class="burgFeature icon-store"></span>
@@ -413,9 +414,10 @@ function updateSystemValues(): void {
     : "Calculated from region, belt and structure populations";
 
   const shellState = astralShell.getState();
+  const spaceportTier = spaceportTierFor(burg);
   const installationSummary = resolveInstallationSummary(
     shellState.activeSystemBurgId === burg.i ? shellState.system : null,
-    burg
+    { ...burg, spaceport: Boolean(spaceportTier) }
   );
   for (const feature of FEATURES) {
     const el = ensureEl(featureId(feature));
@@ -424,7 +426,9 @@ function updateSystemValues(): void {
     if (entry.count > 1) el.dataset.count = String(entry.count);
     else delete el.dataset.count;
     const detail = entry.names.length ? entry.names.join(", ") : entry.legacy ? "legacy flag" : "";
-    el.dataset.tip = `${FEATURE_LABELS[feature]}${detail ? ` · ${detail}` : ""}. Click to open developments`;
+    const tier = entry.tier ?? (feature === "port" ? spaceportTier : undefined);
+    const tierNote = tier ? ` · ${spaceportTierLabel(tier)} tier` : "";
+    el.dataset.tip = `${FEATURE_LABELS[feature]}${detail ? ` · ${detail}` : ""}${tierNote}. Click to open developments`;
   }
 
   const isGate = Boolean(burg.spaceGate);
@@ -472,7 +476,8 @@ function updateStar(): void {
 
   const style = styles.systems.groups[cls as StarClassId] as ClassStyle | undefined;
   const glow = Boolean(styles.systems.options.glow && style?.options.glow);
-  const shape = starShape(population, !!burg.capital, !!burg.port, glow);
+  const spaceportTier = spaceportTierFor(burg);
+  const shape = starShape(population, !!burg.capital, Boolean(spaceportTier), glow, spaceportTier);
   const attrs = writeAttrs(style?.attrs);
   ensureEl("systemStarShape").outerHTML =
     `<g id="systemStarShape" font-size="36" transform="translate(70 70)"${attrs}>${shape}</g>`;

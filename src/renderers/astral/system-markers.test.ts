@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { StarSystem } from "@/model/physical/astral-naming";
-import { groupByClass, STAR_CLASSES, starRadiusEm } from "./system-markers";
+import { groupByClass, STAR_CLASSES, starRadiusEm, starShape } from "./system-markers";
 
 describe("star sizes", () => {
   it("grows the radius with the population, on a log scale", () => {
@@ -12,6 +12,18 @@ describe("star sizes", () => {
     expect(starRadiusEm(1)).toBe(starRadiusEm(9_000));
     expect(starRadiusEm(10_000_000_000)).toBeLessThan(starRadiusEm(100_000_000_000));
     expect(starRadiusEm(100_000_000_000)).toBe(starRadiusEm(500_000_000_000));
+  });
+});
+
+describe("spaceport ticks", () => {
+  it("scales the tick by tier and marks the tier", () => {
+    const outpost = starShape(1e9, false, true, false, "outpost");
+    const major = starShape(1e9, false, true, false, "major");
+    expect(outpost).toContain('data-tier="outpost"');
+    expect(major).toContain('data-tier="major"');
+    const tickRadius = (shape: string) => Number(shape.match(/class="port"[^>]* r="([\d.]+)em"/)?.[1]);
+    expect(tickRadius(major)).toBeGreaterThan(tickRadius(outpost));
+    expect(starShape(1e9, false, false, false)).not.toContain('class="port"');
   });
 });
 
