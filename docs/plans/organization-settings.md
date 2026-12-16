@@ -1,6 +1,6 @@
 # Plan — Setting-Driven Organization Archetypes
 
-**Status:** Phases 1–4 delivered; phase 5 proposed
+**Status:** Phases 1–5 delivered
 **Goal:** One scale-independent organization archetype catalog, driven by setting packs, shared by
 Sector and System creation. Settings change labels, defaults, icons, name patterns and starting
 packages — not organization rules.
@@ -304,13 +304,22 @@ default (`10×`) unless the archetype overrides it.
   archetype display, empty catalogs, setting notes, Manage Organization vocabulary, and System
   inline editing.
 
-### Phase 5 — Documentation and calibration
+### Phase 5 — Documentation and calibration — **delivered**
 
-- Update [Factions](../wiki/Factions.md), [Economy](../wiki/Economy.md),
-  [setting-content.md](setting-content.md) and the data model.
-- Check starting packages against generated economy/downtime output; adjust package rosters rather
-  than changing global rules.
-- Run full suite.
+- Updated [Factions](../wiki/Factions.md), [Economy](../wiki/Economy.md),
+  [setting-content.md](setting-content.md) and [data-model.md](../architecture/data-model.md) with
+  the shared archetype catalog, starting packages, setting overrides, System slices and UI behavior.
+- Checked every shipped setting's archetype packages through the Pathfinder 1e downtime engine.
+  Legacy PF organizations output 2.8–8.9 Take-10 gp per scale; all resolved packages now output
+  2.5–9.0 gp per scale with positive headcount and at least one active facility.
+- Adjusted two outlier rosters without touching global rules:
+  - `research_institute` now uses a university subset (classrooms, archive, scriptorium, offices
+    and observation dome) instead of the full academy template.
+  - `colonial_company` now uses a waterfront outpost subset (dock, storage, office and
+    workstation) instead of the full waterfront template.
+- Added `src/model/political/organization-packages.test.ts` to pin the calibration band across
+  every shipped setting, the adjusted rosters, package instantiation and capital pools.
+- Full suite, `tsc` and `biome` pass.
 
 ---
 

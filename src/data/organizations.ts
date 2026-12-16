@@ -92,17 +92,29 @@ export const CORE_ORGANIZATION_PACKAGES: Record<string, OrganizationStartingPack
     ],
     "trade_shop"
   ),
-  research_institute: packageFromOrganization(
-    "research_institute",
-    "Research Institute",
-    [
+  research_institute: {
+    id: "research_institute",
+    name: "Research Institute",
+    teams: [
       { teamId: "sage", count: 1 },
       { teamId: "apprentice", count: 1 },
       { teamId: "bureaucrats", count: 1 },
       { teamId: "guards", count: 1 }
     ],
-    "academy"
-  ),
+    buildings: [
+      {
+        templateId: "university",
+        name: "Research Institute",
+        rooms: [
+          { roomId: "classroom", count: 2 },
+          { roomId: "book_repository", count: 1 },
+          { roomId: "scriptorium", count: 1 },
+          { roomId: "office", count: 2 },
+          { roomId: "observation_dome", count: 1 }
+        ]
+      }
+    ]
+  },
   intelligence_agency: packageFromOrganization(
     "intelligence_agency",
     "Intelligence Agency",
@@ -134,17 +146,28 @@ export const CORE_ORGANIZATION_PACKAGES: Record<string, OrganizationStartingPack
     ],
     "theater"
   ),
-  colonial_company: packageFromOrganization(
-    "colonial_company",
-    "Colonial Company",
-    [
+  colonial_company: {
+    id: "colonial_company",
+    name: "Colonial Company",
+    teams: [
       { teamId: "laborers", count: 1 },
       { teamId: "craftspeople", count: 1 },
       { teamId: "driver", count: 1 },
       { teamId: "guards", count: 1 }
     ],
-    "waterfront"
-  ),
+    buildings: [
+      {
+        templateId: "waterfront",
+        name: "Colonial Outpost",
+        rooms: [
+          { roomId: "dock", count: 1 },
+          { roomId: "storage", count: 2 },
+          { roomId: "office", count: 1 },
+          { roomId: "workstation", count: 1 }
+        ]
+      }
+    ]
+  },
   ai_collective: packageFromOrganization(
     "ai_collective",
     "AI Collective",

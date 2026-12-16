@@ -354,12 +354,12 @@ the watched screen is `src/controllers/political/battle/tactical-battle.ts`. See
 
 ## Factions
 
-Non-territorial organizations stored as an array of objects with strict element order. Element 0 is reserved and unused. If a faction is removed, the element is not removed; instead `removed: true` is set. Factions draw daily upstream revenue from host markets, burgs, provinces, and states (`living-faction-economy.ts`), with derived daily `prosperity`, `stability`, and per-bucket `provision` calculated on demand. See the [Factions wiki](https://github.com/0xPaladin/Fantasy-Map-Generator/wiki/Factions).
+Non-territorial organizations stored as an array of objects with strict element order. Element 0 is reserved and unused. If a faction is removed, the element is not removed; instead `removed: true` is set. Organizations at both Sector and System scale use the same `Faction` record and **Pathfinder 1e Downtime** rules: teams, buildings/rooms, managers and a five-part `capital` pool are resolved on demand into daily Take-10 / rolled output and updated on seasonal ticks (`stepFactionEmpire`). They do not draw upstream state/burg economy revenue or pay charter tithes. See the [Factions wiki](https://github.com/0xPaladin/Fantasy-Map-Generator/wiki/Factions).
 
 - `i`: `number` - faction id, always equal to the array index
 - `name`: `string` - faction name
-- `category`: `FactionCategory` - `commercial`, `adventuring`, `underworld`, `religious`, `political` or `martial`
-- `type`: `string` - archetype id (`FACTIONS_CATALOG` / `EPIC_FACTION_IDS`: 10 major archetypes such as `merchant_consortium`, `shadow_syndicate`, `dread_host`)
+- `category`: `FactionCategory` - `commercial`, `adventuring`, `underworld`, `religious`, `political` or `martial`; display labels resolve through the active setting's `factionCategories` vocabulary
+- `type`: `string` - organization archetype id resolved through the shared setting catalog (`CORE_ORGANIZATION_ARCHETYPES` plus pack additions such as `rogue_trader` and `forge_cult`; legacy `FACTIONS_CATALOG` and PF ids resolve through aliases). Hidden/removed archetypes still render through fallback display resolution
 - `allegiance`: `FactionAllegiance` - `state_arm`, `chartered`, `autonomous`, `clandestine` or `hostile`
 - `patronStateId?`: `number` - optional host/patron state id
 - `color`: `string` - faction color in hex
@@ -369,22 +369,26 @@ Non-territorial organizations stored as an array of objects with strict element 
 - `expansionism`: `number` - `0.2..2.0`, how hard it pushes outward; `expansionScope`: `FactionExpansionScope` - `local`, `province`, `state`, `culture`, `religion` or `global`
 - `sovereignAmbition`, `stateForm?`, `stateRosterId?` - whether it can ascend to a state, and the form and roster it takes then
 - `adjustments`, `simAdjustments?`: `{ name, value }[]` - user and sim-owned daily revenue/cost lines. The economy sums both into `adjustmentsDaily`, and negative lines lower the day balance. Scheme pushes post a one-season `Scheme N: <goal>` expense here (see [Villain schemes](#villain-schemes))
-- `foundedYear`, `leaderId?`, `memberIds`, `candidateIds?` - founding year and its people, drawn from `pack.history.figures`
-- `hq`: `FactionHq` - `{ cell, burgId?, markerId?, provinceId?, maritime?, fortified, pillaged?, influence?, secrecy, personnel?, hostAdjustments?, teams?, building?, managers?, sim?: BurgSimState }` (`influence` 0–100, defaults to 70; `pillaged` marks a razed urban or wilderness stronghold)
-- `outposts`: `FactionOutpost[]` - `{ burgId, cell, tier, influence, secrecy, personnel?, hostAdjustments?, teams?, building?, managers?, establishedYear, pillaged?, sim?: BurgSimState }`
+- `foundedYear`, `leaderId?`, `memberIds`, `candidateIds?` - founding year and its people, drawn from `pack.history.figures`; every active organization is ensured a leader character (`ensureFactionLeader`), shown in Manage Organization and clickable to its sheet
+- `hq`: `FactionHq` - `{ cell, burgId?, markerId?, provinceId?, maritime?, fortified, pillaged?, influence?, secrecy, personnel?, hostAdjustments?, teams?, building?, buildings?, managers?, sim?: BurgSimState }` (`influence` 0–100, defaults to 70; `pillaged` marks a razed urban or wilderness stronghold)
+- `outposts`: `FactionOutpost[]` - `{ burgId, cell, tier, influence, secrecy, personnel?, hostAdjustments?, teams?, building?, buildings?, managers?, establishedYear, pillaged?, sim?: BurgSimState }`
 - `hq.personnel`: `FactionPersonnel` - `{ extraStaff, extraGuards }` optional headcount kept beyond the node's crews (seeded from influence, tier and category; see [faction-personnel.md](../plans/faction-personnel.md)); legacy extras remain only as a migration fallback
 - `outpost.personnel`: the outpost's own, same shape as `hq.personnel`
-- `hq.hostAdjustments`: optional `{ gold?, stability? }` - flat impact over the derived host effect: credits/stability on a market host, capacity/stability on a non-market one
+- `hq.hostAdjustments`: optional `{ gold?, stability? }` - flat impact over the derived host effect: credits/stability on a market host, capacity/stability on a non-market one (legacy compatibility on Pathfinder orgs)
 - `outpost.hostAdjustments`: the outpost's own, same shape as `hq.hostAdjustments`
 - `hq.teams` / `outpost.teams`: `BurgTeamInstance[]` - Pathfinder crews; the only people and production model
-- `hq.building` / `outpost.building`: `BurgBuilding` - the node's Pathfinder facility and rooms, the only facility layer
-- `budget?`: `FactionBudget` - user-configured `0..100` daily allocation shares for `{ court, administration, infrastructure, military }` (defaults to `FACTION_EXPENSE_PROFILES[category]`)
-- `revenue?`: `FactionRevenueRates` - user-configured `0..100` extraction rate percentages `{ primary, secondary, charterTithe? }` (defaults to category/allegiance profile)
-- `adjustments?`: `{ name: string; value: number }[]` - user-configured daily revenue/cost adjustments
-- `treasury`: `number` - market faction credit balance (`Day Balance × 90` banked each season); a mixed faction keeps it as its market-node reserve
-- `capacityReserve?`: `number` - non-market faction capacity reserve; a mixed faction keeps both reserves. A loaded faction without it seeds it from its legacy treasury (1:1)
-- `stash?: number` - accumulated patrimony, separate from the reserves; the same nature-driven soft stock as a state's, keyed on category, values and leader traits. Composition is derived from the category; razed nodes take a share, ascension transfers it to the new state, a year's splendor adds +1 influence a season, and the treasury can buy a quarter of it at half value. See [state-faction-stash.md](../plans/state-faction-stash.md)
-- `influence`: `number` - empire influence (`0..100`)
+- `hq.buildings` / `outpost.buildings`: `BurgBuilding[]` - unlimited Pathfinder facilities and rooms per site; `hq.building` / `outpost.building` remain legacy single-building aliases and migrate into `buildings[]`
+- `hq.managers` / `outpost.managers` and building `managers?`: `BurgManagerAssignment[]` - active managers charge scaled daily wages and protect against attrition
+- `adjustments?` / `simAdjustments?`: `{ name: string; value: number }[]` - user and sim-owned adjustment lines kept for scene/scheme pushes; routine downtime earnings resolve through `capital`
+- `treasury`: `number` - legacy/mirrored gp balance (kept in sync with `capital.gp` by downtime actions and `stepFactionEmpire`)
+- `capital?`: `DowntimeCapitalPool` - `{ gp, goods, influence, labor, magic }` Pathfinder 1e Downtime capital pool; created lazily, with legacy `treasury` migrated into `capital.gp`
+- `scale?`: `DowntimeScale` - `1`, `10`, `100`, `1000` or `10000`; defaults to `10` on world maps and `1000` on Sector view, with archetype overrides (e.g. megacorp/sci-fi global scale)
+- `pfTemplateId?`: `string` - starting-package id used to seed teams, buildings/rooms and optional capital; resolves against shared packages and legacy PF organization ids
+- `corruption?`: `number` - user-editable corruption percentage (`0..100`), seeded from category/alignment when unset
+- `stability?`: `number` - user-editable stability percentage (`0..100`), seeded from allegiance when unset
+- `parentFactionId?`: `number` - optional parent organization link surfaced in the shared overview's **Parent** column
+- `capacityReserve?` / `stash?`: optional compatibility fields retained on the type for older saves and ascension transfers; routine Pathfinder organizations track `capital` and do not accrue state-style stashes
+- `influence`: `number` - geopolitical influence (`0..100`, distinct from `capital.influence`)
 - `rosterId?`: `string` - the culture roster its blocks use
 - Battalions are derived from martial crews by `FactionArmies`; there is no stored `military` array
 - `threatLevel?` / `raidThreshold?` / `raidPending?` - dangerous-faction threat, raid clock and whether a raid is imminent
@@ -392,6 +396,17 @@ Non-territorial organizations stored as an array of objects with strict element 
 - `doctrine?` / `agenda` - the operations policy (`auto_expand`, `auto_bounties`, `auto_lairs`, `auto_excavate`, `auto_subvert`, `manual`) and the current goal
 - `seasonsActive`: `number` - seasons simulated, used for sovereignty thresholds
 - `removed` / `lock` / `note` / `tags` - soft-delete, lock, legend and free-text tags, as for states
+
+### Organization catalog and starting packages
+
+- **Shared catalog:** `src/data/organizations.ts` defines `CORE_ORGANIZATION_ARCHETYPES` (the ten legacy `FACTIONS_CATALOG` archetypes plus `megacorp`, `trade_league`, `research_institute`, `intelligence_agency`, `labor_combine`, `media_network`, `colonial_company`, `ai_collective`, `xeno_order` and `ai_order`) and `CORE_ORGANIZATION_PACKAGES` (the PF1e organization templates as packages plus new starting packages).
+- **Types:** `src/types/organizations.ts` defines `OrganizationArchetypeDef`, `OrganizationStartingPackage`, `OrganizationArchetypeOverride` and `SettingOrganizationConfig`. Archetypes own identity/defaults/icons/name patterns and a `startingPackageId`; packages own `teams`, `buildings` (template id, optional name, room counts) and optional `capital`.
+- **Setting packs:** `SettingPack.organizations` supplies archetype overrides/hidden entries, pack additions, `defaults`, `namePatterns` and package overrides (labels/rosters/capital). `resolveOrganizationArchetypes()`, `resolveOrganizationArchetype()`, `resolveOrganizationArchetypeDisplay()`, `resolveOrganizationCategories()`, `resolveOrganizationPackages()` and `resolveOrganizationPackage()` in `src/data/settings/index.ts` resolve them with legacy aliases; hidden entries are excluded from creation lists but remain displayable for existing records.
+- **Creation and calibration:** Sector and System creation seed teams/buildings/rooms/capital from the resolved package; blank names use pack name patterns. Every shipped setting's archetype package yields positive Take-10 net output within `2.5–9.0 gp` per scale with positive headcount and at least one facility, pinned by `src/model/political/organization-packages.test.ts`.
+
+### System organization slices
+
+`SystemModel.organizations` stores a `SystemDowntimeState` slice: `{ organizations: SystemOrganization[], buildings: SystemBuilding[], capital? }`. A `SystemOrganization` extends `BurgOrganization` with `anchor` (planetary region or system node), `parentOrgId?`, `archetypeId?`, `sectorFactionId?` and `sectorShare?`. It links to the backing Sector `Faction` in `pack.factions`; opening Manage Organization edits that `Faction` (creating/linking one when an old local record has no `sectorFactionId`), while the System overview shows one shared-column row per organization plus **Parent**.
 
 ## Provinces
 

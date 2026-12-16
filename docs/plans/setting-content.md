@@ -124,8 +124,10 @@ visibility, defaults, name patterns and starting-package overrides. The shared c
 packs provide their labels, additions and defaults, Fantasy hides the sci-fi-only archetypes, and
 Sector/System creation seeds the selected archetype package. Overview tables, add forms, category
 filters and Manage Organization resolve their labels/icons through the same helpers, with setting
-notes and fallback labels for hidden existing archetypes. See
-[organization-settings.md](organization-settings.md).
+notes and fallback labels for hidden existing archetypes. Starting packages are calibrated against
+the Pathfinder 1e downtime engine (`organization-packages.test.ts`): every shipped setting's
+archetype packages stay within the legacy 2.5–9.0 Take-10 gp-per-scale band, so reskins never need
+global rule changes. See [organization-settings.md](organization-settings.md).
 
 ---
 
