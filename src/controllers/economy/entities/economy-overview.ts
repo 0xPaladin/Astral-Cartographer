@@ -685,12 +685,14 @@ function renderPolityBudget(
 function renderPolityForces(polity: PolityEconomyLedger | null): string {
   if (!polity) return `<div><h4>${t("Forces")}</h4><div class="muted">${t("No system ledger yet")}</div></div>`;
   const forces = polity.forces;
-  return `<div><h4 data-tip="${t("Naval and starbase capacity; over-cap multiplies upkeep")}"><span>${t("Forces")}</span></h4>
-    ${capacityLine(t("Naval capacity"), `${rn(forces.navalUsed, 1)} / ${rn(forces.navalCap, 1)}`, forces.navalOver > 0 ? "negative" : "", t("Fleet usage against naval capacity"))}
-    ${forces.navalOver > 0 ? capacityLine(t("Fleet over-cap"), `×${rn(forces.fleetUpkeepMultiplier, 2)}`, "negative", t("Naval over-cap upkeep multiplier")) : ""}
+  return `<div><h4 data-tip="${t("Standard hulls the polity's systems base and its military priority keeps")}"><span>${t("Forces")}</span></h4>
+    ${capacityLine(t("Fleet"), `${rn(forces.fielded, 1)} / ${rn(forces.establishment, 1)}`, "", t("Standard hulls fielded against what the systems base"))}
+    ${capacityLine(t("Footing"), `×${rn(forces.footing, 2)}`, "", t("War alert footing of the establishment"))}
+    ${capacityLine(t("Affordable"), `${rn(forces.affordable, 1)}`, "", t("Standard hulls the military priority pays for"))}
+    ${forces.fleetUpkeepMultiplier > 1 ? capacityLine(t("Fleet surge"), `×${rn(forces.fleetUpkeepMultiplier, 2)}`, "negative", t("Fielded above the establishment: the surge premium multiplies fleet upkeep")) : ""}
     ${capacityLine(t("Starbase capacity"), `${rn(forces.starbaseUsed, 1)} / ${rn(forces.starbaseCap, 1)}`, forces.starbaseOver > 0 ? "negative" : "", t("Starbase usage against capacity"))}
     ${forces.starbaseOver > 0 ? capacityLine(t("Starbase over-cap"), `×${rn(forces.starbaseUpkeepMultiplier, 2)}`, "negative", t("Starbase over-cap upkeep multiplier")) : ""}
-    <div class="muted">${t("Over-cap penalties are progressive, not a flat tax")}</div>
+    <div class="muted">${t("A fleet is hulls of force; surging above the establishment pays a premium")}</div>
   </div>`;
 }
 

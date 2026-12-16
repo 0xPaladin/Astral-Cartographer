@@ -33,6 +33,8 @@ export const regimentFitsTheatre = (
 export interface SpaceClassStats {
   label: string;
   role: SpaceRole;
+  /** the class's force in standard hulls (42 power each): what fleet support counts */
+  hulls: number;
   attack: number;
   defense: number;
   speed: number; // field units per tick
@@ -48,6 +50,7 @@ export const SPACE_CLASSES: Record<SpaceClass, SpaceClassStats> = {
   fighter: {
     label: "Fighter",
     role: "fighter",
+    hulls: 0.24,
     attack: 8,
     defense: 4,
     speed: 8,
@@ -61,6 +64,7 @@ export const SPACE_CLASSES: Record<SpaceClass, SpaceClassStats> = {
   corvette: {
     label: "Corvette",
     role: "corvette",
+    hulls: 0.38,
     attack: 10,
     defense: 8,
     speed: 5,
@@ -74,6 +78,7 @@ export const SPACE_CLASSES: Record<SpaceClass, SpaceClassStats> = {
   frigate: {
     label: "Frigate",
     role: "corvette",
+    hulls: 0.62,
     attack: 11,
     defense: 12,
     speed: 4.5,
@@ -87,6 +92,7 @@ export const SPACE_CLASSES: Record<SpaceClass, SpaceClassStats> = {
   destroyer: {
     label: "Destroyer",
     role: "capital",
+    hulls: 0.86,
     attack: 14,
     defense: 14,
     speed: 4,
@@ -100,6 +106,7 @@ export const SPACE_CLASSES: Record<SpaceClass, SpaceClassStats> = {
   cruiser: {
     label: "Cruiser",
     role: "capital",
+    hulls: 1.14,
     attack: 16,
     defense: 18,
     speed: 2.5,
@@ -113,6 +120,7 @@ export const SPACE_CLASSES: Record<SpaceClass, SpaceClassStats> = {
   carrier: {
     label: "Carrier",
     role: "carrier",
+    hulls: 1.67,
     attack: 12,
     defense: 20,
     speed: 2,
@@ -126,6 +134,7 @@ export const SPACE_CLASSES: Record<SpaceClass, SpaceClassStats> = {
   battleship: {
     label: "Battleship",
     role: "capital",
+    hulls: 2.26,
     attack: 22,
     defense: 26,
     speed: 2,
@@ -139,6 +148,7 @@ export const SPACE_CLASSES: Record<SpaceClass, SpaceClassStats> = {
   dreadnought: {
     label: "Dreadnought",
     role: "capital",
+    hulls: 2.86,
     attack: 28,
     defense: 34,
     speed: 1.5,
@@ -152,6 +162,7 @@ export const SPACE_CLASSES: Record<SpaceClass, SpaceClassStats> = {
   support: {
     label: "Support",
     role: "support",
+    hulls: 0.24,
     attack: 4,
     defense: 10,
     speed: 3.5,

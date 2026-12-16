@@ -6,9 +6,10 @@ import { currentContent } from "@/data/roster-store";
 import { Accounts } from "@/model/economy/accounts";
 import { effectiveEconomyMode } from "@/model/economy/economy-mode";
 import { Goods } from "@/model/economy/goods-generator";
-import { PolityEconomy } from "@/model/economy/polity-economy";
+import { PolityEconomy, type PolityEconomyLedger } from "@/model/economy/polity-economy";
 import { Pack } from "@/model/graph/pack-generator";
 import { Icons } from "@/model/icons";
+import { peopleOf } from "@/model/physical/astral-naming";
 import { stateEconomyModifiers } from "@/model/physical/living-rulers";
 import { classifyAstralRegime } from "@/model/society/development-generator";
 import type { ArmyBlock } from "@/types/battle";
@@ -19,6 +20,7 @@ import { gauss, ra, rand } from "@/utils/probability-utils";
 import { findFirstInQuadtree } from "@/utils/quadtree";
 import { requireName } from "@/utils/validation-utils";
 import { type Formation, planStateTheaters, type SurveyedSystem, surveyState, type Theater } from "./astral-forces";
+import { establishmentOf, fleetHulls, fleetUpkeep, footingOf, rootBillions } from "./fleet-support";
 import { ASTRAL_FLEET_UNIT_NAMES, astralDoctrineModifier, isAstralMilitaryUnits } from "./military-units";
 import { levies, type State } from "./states-generator";
 
@@ -1779,9 +1781,9 @@ class MilitaryModule {
     const state = pack.states[stateId];
     if (!state) return 1;
     if (effectiveEconomyMode(state) !== "market") {
-      const need = this.getUpkeepNeed(stateId);
-      const military = PolityEconomy.ofState(state)?.effective.military ?? state.economy.command?.effective?.military;
-      return need && military !== undefined ? Math.min(1, military / need) : 1;
+      const ledger = PolityEconomy.ofState(state);
+      const military = ledger?.effective.military ?? state.economy.command?.effective?.military;
+      return military !== undefined ? Math.min(1, military / this.getUpkeepNeed(stateId, ledger)) : 1;
     }
     if (!levies(state) || !pack.deals?.length) return 1;
     if (!options.map.units?.population || !options.map.military?.units) return 1; // a stripped table cannot measure upkeep
@@ -1789,13 +1791,34 @@ class MilitaryModule {
     return need ? Math.min(1, state.economy.spent.military / need) : 1;
   }
 
-  /** The military spending a day that keeps a state's forces in full */
-  getUpkeepNeed(stateId: number): number {
-    const base = this.getNominalPower(stateId) * UPKEEP_COST;
+  /**
+   * The military spending a day that keeps a state's forces in full: the army by its power, an
+   * Astral fleet by the standard hulls its worlds base and its priority pays for. `polity` may pass
+   * a ledger already in hand.
+   */
+  getUpkeepNeed(stateId: number, polity?: PolityEconomyLedger | null): number {
     const state = pack.states?.[stateId];
-    if (!state || effectiveEconomyMode(state) === "market") return base;
-    const multiplier = PolityEconomy.ofState(state)?.forces?.fleetUpkeepMultiplier ?? 1;
-    return base * multiplier;
+    const fleet = fleetHulls(state?.military ?? [], this.getUnitTypes());
+    const base = (fleet.hulls > 0 ? this.getArmyPower(stateId) : this.getNominalPower(stateId)) * UPKEEP_COST;
+    if (!state || fleet.hulls === 0) return base;
+    const ledger = polity ?? PolityEconomy.ofState(state, { armyNeed: base });
+    if (!ledger) {
+      // market-mode Astral fleets: no priority to pay them, so the worlds alone bound them
+      const establishment = establishmentOf(this.rootBillionsOfState(stateId));
+      return base + fleetUpkeep(establishment * footingOf(state.alert), establishment);
+    }
+    return base + fleetUpkeep(ledger.forces.fielded, ledger.forces.establishment);
+  }
+
+  /** The army's battle power: troops × unit power over the whole of its land forces */
+  private getArmyPower(stateId: number): number {
+    return sum(pack.states[stateId]?.military ?? [], regiment => (regiment.n ? 0 : this.getTroopsPower(regiment)));
+  }
+
+  /** Σ √(system people ÷ 1 billion) over a state's systems, for fleets a ledger does not cover */
+  private rootBillionsOfState(stateId: number): number {
+    const burgs = (pack.burgs ?? []).filter(burg => burg?.i && !burg.removed && burg.state === stateId);
+    return rootBillions(burgs.map(burg => peopleOf(burg)));
   }
 
   /** How strongly a state's forces fight for their upkeep: it multiplies their power in battle */

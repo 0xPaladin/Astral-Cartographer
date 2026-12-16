@@ -1,6 +1,6 @@
 # Plan — Astral Fleet Support: Standard Hulls from Population, Paid in Capacity
 
-Updated: 2026-12-16. **Status: Phases 0–1 delivered; Phases 2–4 proposed.** Branch `astral_military`,
+Updated: 2026-12-16. **Status: Phases 0–2 delivered; Phases 3–4 proposed.** Branch `astral_military`,
 fast-forwarded to `origin/dev-001`. Inputs: `src/data/settings/*.ts`,
 `src/model/physical/astral-naming.ts`, `src/model/political/military-generator.ts`,
 `src/model/economy/polity-economy.ts`, `src/data/space-classes.ts`.
@@ -299,17 +299,28 @@ Tune the constants, never the formula.
   from munitions, none for ships needing parts).
 - **Exit:** a command polity drafts its ships and troops; no platoon becomes militia.
 
-### Phase 2 — Standard hulls and fleet support
+### Phase 2 — Standard hulls and fleet support (delivered)
 
-- `hulls` on `SpaceClassStats`, from class power.
-- New `src/model/political/fleet-support.ts`: the constants, `footingOf`, `fleetHulls` (ships and
-  standard hulls of a regiment list) and `fleetFielded`. Pure, taking unit types as a parameter so
-  the economy can import it.
-- `PolityEconomy.forcesOf` reports the establishment, fielded and affordable hulls and the footing,
-  counting only fleet regiments. `NAVAL_CAP_BASE`, `NAVAL_CAP_PER_SYSTEM` and
-  `NAVAL_CAP_PER_MILLION` go.
-- `Military.getUpkeepNeed` prices Astral fleets by the hull: `army power × UPKEEP_COST +
-  standard hulls × UPKEEP_PER_HULL × premium`.
+- `hulls` on `SpaceClassStats`, from class power ÷ 42.
+- `src/model/political/fleet-support.ts`: the constants, `footingOf`, `rootBillions` and
+  `establishmentOf`, `fleetPremium`, `fleetUpkeep`, `fleetFielded` and `fleetHulls`. Pure numbers in,
+  numbers out.
+- `PolityEconomy.ofState(state, { armyNeed })` takes the army's need as an optional context, so
+  affordability nets it without the economy importing the military (which imports the economy).
+  `forces` now reports establishment, fielded, affordable, footing and the surge multiplier;
+  `NAVAL_CAP_BASE`, `NAVAL_CAP_PER_SYSTEM` and `NAVAL_CAP_PER_MILLION` are gone, and the cap no
+  longer counts the army.
+- `Military.getUpkeepNeed` is `army power × UPKEEP_COST + fleetUpkeep(fielded, establishment)`: the
+  surge premium prices the fleet only. A market-mode Astral fleet, with no priority to pay it, is
+  bounded by its worlds alone. Fleet regiments whose unit types carry no space class (legacy
+  roster-keyed fleets) keep the old power pricing until Phase 3 redrafts them.
+- The Forces card shows `fielded / establishment`, the footing, affordable and the surge; the state
+  CSV carries establishment and fielded.
+- `fleet-support.test.ts` pins the weights, the root-billion establishment, the footing clamp, the
+  clamp-to-priority and paid-surge behaviour, and the ship/hull count over a military list. The
+  over-cap polity test became a surge test.
+- Verified on a generated sector: Aftenia (85 systems) bases 5,542, Dunia (100) 4,819 and fields
+  2,410 at its peacetime alert, Wickia (135) is clamped to the 3,388 its priority keeps.
 - **Exit:** the Forces card shows standard hulls; the 100-system states of §5.1 are funded.
 
 ### Phase 3 — Draft, squadrons and alert

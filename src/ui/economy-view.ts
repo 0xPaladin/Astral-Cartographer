@@ -607,8 +607,8 @@ export const STATE_FIGURES = [
   "State Size",
   "State Overhead %",
   "Cost Multiplier",
-  "Naval Cap",
-  "Naval Used",
+  "Fleet Establishment",
+  "Fleet Fielded",
   "Starbase Cap",
   "Starbase Used"
 ];
@@ -665,8 +665,8 @@ export function getStateFigures(stateId: number): Cell[] {
     polity ? amount(polity.empire.size) : "",
     polity ? rn(polity.empire.overhead * 100, 1) : "",
     polity ? rn(polity.empire.costMultiplier, 3) : "",
-    polity ? amount(polity.forces.navalCap) : "",
-    polity ? amount(polity.forces.navalUsed) : "",
+    polity ? amount(polity.forces.establishment) : "",
+    polity ? amount(polity.forces.fielded) : "",
     polity ? amount(polity.forces.starbaseCap) : "",
     polity ? amount(polity.forces.starbaseUsed) : ""
   ];
