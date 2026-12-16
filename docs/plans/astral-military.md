@@ -367,11 +367,14 @@ squadrons; a fleet's blocks carry its whole strength. The full model, calibratio
 Homeport and Station into state-system selectors; `stationFormation` moves a formation, its
 descendants and its regiments to a system and updates the top-level posture/deploy system, while
 `setFormationHomeport` changes the homeport and moves a formation that was at home. The Formation
-Inspector shows editable totals by type (`Military.setFormationForces`) and user-created groups
-(`Military.addFormationGroup`, `setFormationGroup`, `removeFormationGroup`): a **strike group**
-holds ships, a **combined arms group** holds ground forces, and each group takes its selected type
-and number from the formation's unassigned pool; editing/removing returns the difference to the
-pool. Totals cannot drop below what groups already hold. `upgradeAstralUnits` backfills missing
+Inspector shows editable totals by type (`Military.setFormationForces`), a **Characters** table
+above the group table (`formationCharacters`, `generateFormationCharacter`,
+`attachFormationCharacter`, `detachFormationCharacter`) for attaching, generating and removing
+commanders stored in `Formation.characterIds`, and user-created groups (`Military.addFormationGroup`,
+`setFormationGroup`, `removeFormationGroup`): a **strike group** holds ships, a **combined arms
+group** holds ground forces, and each group takes its selected type and number from the formation's
+unassigned pool; editing/removing returns the difference to the pool. Totals cannot drop below what
+groups already hold. `upgradeAstralUnits` backfills missing
 `spaceClass`/`groundClass` metadata on older Astral unit tables, and `fleetHulls` falls back to the
 branch's Astral class, so the overview's Ships column counts older saves instead of showing dashes.
 

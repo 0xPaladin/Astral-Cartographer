@@ -1,5 +1,6 @@
 import { Controllers } from "@/controllers";
 import { SPACE_POPULATION_SCALE } from "@/data/battle-options";
+import { roleName } from "@/data/settings/terms";
 import { Pack } from "@/model/graph/pack-generator";
 import { Icons } from "@/model/icons";
 import {
@@ -10,16 +11,24 @@ import {
   topLevelFormations
 } from "@/model/political/astral-forces";
 import { fleetHulls } from "@/model/political/fleet-support";
+import {
+  attachFormationCharacter,
+  detachFormationCharacter,
+  formationCharacters,
+  generateFormationCharacter
+} from "@/model/political/formation-characters";
 import { Military } from "@/model/political/military-generator";
 import { isFleetBranch } from "@/model/political/military-units";
 import type { State } from "@/model/political/states-generator";
+import { Characters } from "@/model/society/characters";
 import { Layers } from "@/renderers/layers";
+import type { HistoricalFigure } from "@/types/history";
 import { Dialog } from "@/ui/dialog/dialog";
 import { tip } from "@/ui/tooltips";
 import { t } from "@/utils/i18n";
 import { ensureEl, findEl } from "@/utils/node-utils";
 import { rn, si } from "@/utils/number-utils";
-import { escapeHtml } from "@/utils/string-utils";
+import { capitalize, escapeHtml } from "@/utils/string-utils";
 import { type FormationLocationRole, setFormationLocation, systemSelectHtml } from "./formation-location";
 
 const dialogId = "formationEditor";
@@ -97,6 +106,9 @@ function renderDialog(state: State, formation: Formation): void {
     .filter(candidate => candidate.parent === formation.i && isFormationGroup(candidate))
     .sort((a, b) => a.i - b.i);
   const unassigned = unassignedForces(state, formation);
+  const attached = formationCharacters(state.i, formation.i);
+  const attachedIds = new Set(attached.map(character => character.i));
+  const candidates = Characters.active().filter(character => !attachedIds.has(character.i));
 
   const html = /* html */ `<div id="${dialogId}" class="dialog editorDialog">
     <div id="formationBody" class="table">
@@ -135,16 +147,57 @@ function renderDialog(state: State, formation: Formation): void {
             .join("")}
         </div>
       </div>
+      <div class="formationCharacters" style="padding:6px; border-top:1px solid #8884; display:grid; gap:4px">
+        <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap">
+          <strong>${t("Characters")}</strong>
+          <select id="formationAttachCharacter" style="max-width:12em">
+            <option value="">${t("Attach existing...")}</option>
+            ${candidates.map(character => `<option value="${character.i}">${escapeHtml(character.name)}</option>`).join("")}
+          </select>
+          <button id="formationAttachCharacterBtn">${t("Attach")}</button>
+          <button id="formationGenerateCharacter">${t("Generate")}</button>
+        </div>
+        <table style="width:100%">
+          <thead>
+            <tr>
+              <th style="text-align:left">${t("Name")}</th>
+              <th style="text-align:left">${t("Culture")}</th>
+              <th style="text-align:left">${t("Role")}</th>
+              <th style="text-align:left">${t("Status")}</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            ${
+              attached.length
+                ? attached.map(renderCharacterRow).join("")
+                : `<tr><td colspan="5" style="opacity:0.65">${t("No characters attached.")}</td></tr>`
+            }
+          </tbody>
+        </table>
+      </div>
       <div class="formationGroups" style="padding:6px; border-top:1px solid #8884; display:grid; gap:4px">
         <div style="display:flex; align-items:center; gap:6px">
           <strong>${fleet ? t("Strike groups") : t("Combined arms groups")}</strong>
           <button id="formationAddGroup" data-tip="${fleet ? t("Add strike group") : t("Add combined arms group")}" class="icon-user-plus" style="padding:0 2px; margin-left:auto"></button>
         </div>
-        ${
-          groups.length
-            ? groups.map(group => renderGroupRow(state, formation, group)).join("")
-            : `<span style="opacity:0.65">${t("No groups yet. The formation fights as a single force.")}</span>`
-        }
+        <table style="width:100%">
+          <thead>
+            <tr>
+              <th style="text-align:left">${t("Group")}</th>
+              <th style="text-align:left">${t("Kind")}</th>
+              <th style="text-align:left">${t("Forces")}</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            ${
+              groups.length
+                ? groups.map(group => renderGroupRow(state, formation, group)).join("")
+                : `<tr><td colspan="4" style="opacity:0.65">${t("No groups yet. The formation fights as a single force.")}</td></tr>`
+            }
+          </tbody>
+        </table>
         <span style="opacity:0.65">${t("Unassigned")}: ${escapeHtml(summaryOf(unassigned))}</span>
       </div>
       ${renderGroupDraft(state, formation)}
@@ -159,15 +212,31 @@ function renderDialog(state: State, formation: Formation): void {
   ensureEl("dialogs").insertAdjacentHTML("beforeend", html);
 }
 
+function renderCharacterRow(character: HistoricalFigure): string {
+  const role = character.roles?.find(entry => entry.to === undefined) ?? character.roles?.[character.roles.length - 1];
+  const roleText = role ? roleName(role.type, capitalize(role.type)) : "—";
+  const culture = pack.cultures?.[character.culture]?.name ?? "";
+  return /* html */ `<tr data-character-row="${character.i}">
+    <td>${escapeHtml(character.name)}</td>
+    <td>${escapeHtml(culture)}</td>
+    <td>${escapeHtml(roleText)}</td>
+    <td>${escapeHtml(Characters.status(character))}</td>
+    <td><button class="icon-trash" data-detach-character="${character.i}" data-tip="${t("Remove")}" style="padding:0 2px"></button></td>
+  </tr>`;
+}
+
 function renderGroupRow(state: State, formation: Formation, group: Formation): string {
   const forces = Military.getFormationForces(state.i, group.i);
   const summary = summaryOf(forces);
-  return /* html */ `<div data-group-row="${group.i}" style="display:flex; align-items:center; gap:4px; padding:1px 2px">
-    <span translate="no">${Icons.html(group.icon, undefined, 'width="14px" height="14px"')}</span>
-    <span style="flex:1"><strong>${escapeHtml(group.name)}</strong><span style="opacity:0.7"> — ${escapeHtml(groupKindLabel(formation, group))}, ${escapeHtml(summary)}</span></span>
-    <button class="icon-pencil" data-edit-group="${group.i}" data-tip="${t("Edit")}" style="padding:0 2px"></button>
-    <button class="icon-trash" data-remove-group="${group.i}" data-tip="${t("Remove")}" style="padding:0 2px"></button>
-  </div>`;
+  return /* html */ `<tr data-group-row="${group.i}">
+    <td><span translate="no">${Icons.html(group.icon, undefined, 'width="14px" height="14px"')}</span> <strong>${escapeHtml(group.name)}</strong></td>
+    <td>${escapeHtml(groupKindLabel(formation, group))}</td>
+    <td>${escapeHtml(summary)}</td>
+    <td>
+      <button class="icon-pencil" data-edit-group="${group.i}" data-tip="${t("Edit")}" style="padding:0 2px"></button>
+      <button class="icon-trash" data-remove-group="${group.i}" data-tip="${t("Remove")}" style="padding:0 2px"></button>
+    </td>
+  </tr>`;
 }
 
 function unitLabel(name: string): string {
@@ -428,6 +497,32 @@ function bindDialog(stateId: number, formationId: number): void {
     draft = { mode: "add", kind: formation.echelon === "fleet" ? "strikeGroup" : "combinedArmsGroup" };
     refresh();
   });
+  findEl("formationGenerateCharacter")?.addEventListener("click", () => {
+    try {
+      generateFormationCharacter(stateId, formationId);
+      Pack.markChanged();
+      if (Layers.has("characters")) Layers.draw("characters");
+      refresh();
+    } catch (error) {
+      tip(error instanceof Error ? error.message : t("Could not generate a character"), false, "warn");
+    }
+  });
+  findEl("formationAttachCharacterBtn")?.addEventListener("click", () => {
+    const select = findEl<HTMLSelectElement>("formationAttachCharacter");
+    const characterId = Number(select?.value);
+    if (!characterId) {
+      tip(t("Select a character to attach"), false, "warn");
+      return;
+    }
+    try {
+      attachFormationCharacter(stateId, formationId, characterId);
+      Pack.markChanged();
+      if (Layers.has("characters")) Layers.draw("characters");
+      refresh();
+    } catch (error) {
+      tip(error instanceof Error ? error.message : t("Could not attach the character"), false, "warn");
+    }
+  });
 
   const body = findEl("formationBody");
   body?.addEventListener("change", event => {
@@ -460,6 +555,18 @@ function bindDialog(stateId: number, formationId: number): void {
     const removeButton = target.closest<HTMLElement>("[data-remove-group]");
     if (removeButton) {
       removeGroup(stateId, formationId, Number(removeButton.dataset.removeGroup));
+      return;
+    }
+    const detachButton = target.closest<HTMLElement>("[data-detach-character]");
+    if (detachButton) {
+      try {
+        detachFormationCharacter(stateId, formationId, Number(detachButton.dataset.detachCharacter));
+        Pack.markChanged();
+        if (Layers.has("characters")) Layers.draw("characters");
+        refresh();
+      } catch (error) {
+        tip(error instanceof Error ? error.message : t("Could not remove the character"), false, "warn");
+      }
     }
   });
 }
