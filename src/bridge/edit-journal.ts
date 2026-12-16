@@ -46,6 +46,7 @@ const JOURNAL_METHODS: Record<JournalModel, readonly string[]> = {
     "setPort",
     "setCapital",
     "setWorldTags",
+    "setSystemHook",
     "move",
     "remove"
   ],

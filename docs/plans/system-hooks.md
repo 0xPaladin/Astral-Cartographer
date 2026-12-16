@@ -1,6 +1,6 @@
 # Plan — System Hooks: every system gets a reason
 
-**Created:** 2026-12-16. **Status:** Phases 1–2 shipped (the 79-hook catalog in `src/data/system-hooks.*`; shared extended `ChartFacts` in `src/model/astral/chart-facts.ts`).
+**Created:** 2026-12-16. **Status:** Phases 1–3 shipped (the 79-hook catalog; shared extended `ChartFacts`; deterministic quota-aware roll pass, `burg.systemHook` storage, `Burgs.setSystemHook` / `rollSystemHook` on the edit journal, and `hookReadingHtml`).
 
 **Companions:** [world-tags.md](world-tags.md) (the storage and roll precedent this follows), [astral-anomalies.md](astral-anomalies.md) (the anomaly families the rolls read), [sector-premises.md](sector-premises.md).
 
@@ -95,12 +95,12 @@ hook `toll-gate`, tag `major-spaceyard` ↔ hook `fleet-anchorage`. A system may
 
 ### 4.2 The model — `src/model/astral/system-hooks.ts`
 
-- `systemHookFor(burgId)` → the stored id when it resolves, else the seeded roll. `nextHook(burgId)` — the Roll
+- `systemHookFor(burgId)` → `{ burgId, id, hook }` using the stored id when it resolves, else the seeded roll. `nextHook(burgId)` — the Roll
   button's next legal pick that differs. `eligibleHooks(burgId)` — the pool a roll draws from.
 - **The roll is a pass, not a per-burg draw.** Systems are visited in a fixed order — population descending,
   id ascending — and each takes a seeded pick (`${mapSeed}/astral/systemhooks/${burgId}`) from its eligible
   pool (requires satisfied, quotas not exhausted by earlier claims, stored ids pre-claimed). Anomaly boosts
-  multiply weights. The pass is a pure function of the world state and the seed, so the same map reads the
+  multiply weights (`4×` when a matching anomaly family sits within reach). The pass is a pure function of the world state and the seed, so the same map reads the
   same hooks on every open; a neighbour's stored claim shifts only *derived* hooks, never a stored one.
 - `Burgs.setSystemHook(burgId, id)` — validates a known, requirement-free-for-GM (picks are never gated) id,
   writes `burg.systemHook`, joins `JOURNAL_METHODS.Burgs`. `Burgs.rollSystemHook(burgId)` writes the next pick.
@@ -279,7 +279,7 @@ catalog's descriptive role.
 | **0 — this plan** ✅ | The design and catalog above. | this file | — | S |
 | **1 — Catalog** ✅ | `system-hooks.json` (79) + `system-hooks.ts` + `system-hooks.test.ts`: ids kebab-case, names unique, readings non-empty, glyph icons valid, groups valid, requires from the 18-fact vocabulary (`stateCapital`/`provinceCapital` for `bureau-world`/`vassal-court`), caps valid, boosts known families (`boost: string[]`), 29 uncapped fallback hooks (≥10), the flavor guard. | `src/data/system-hooks.*` | The content tests pass. | L |
 | **2 — Shared chart facts** ✅ | `ChartFacts` extracted to `src/model/astral/chart-facts.ts`, vocabulary extended to 19 facts (§4.3); `world-tags.ts` reads the shared module unchanged. | `chart-facts.ts`, `chart-facts.test.ts`, `world-tags.ts` | The tag suites pass unchanged; new facts tested. | S–M |
-| **3 — Model** | The roll pass (order, quotas, boosts, fallback), `systemHookFor` / `nextHook` / `eligibleHooks`, `Burgs.setSystemHook` / `rollSystemHook` on the journal. | `src/model/astral/system-hooks.ts`, `burgs-generator.ts` | Determinism; quotas; stored wins; unknown falls back; the journal round-trip. | M |
+| **3 — Model** ✅ | The roll pass (order, quotas, 4× anomaly boosts, fallback), `systemHookFor` / `nextHook` / `eligibleHooks` / `hookReadingHtml`, `Burg.systemHook`, `Burgs.setSystemHook` / `rollSystemHook` on the edit journal. | `src/model/astral/system-hooks.ts`, `burgs-generator.ts`, `edit-journal.ts` | Determinism; quotas; stored wins; unknown falls back; the journal round-trip. | M |
 | **4 — Surfaces** | Overview Reason column (search + CSV), editor Reason block (Roll + grouped select), tooltip line. | `astral-systems.ts`, `astral-system-editor.ts`, `astral-naming.ts` | The column, the search and the block write the field. | M |
 | **5 — Chart icon (optional)** | The hook emoji on the system marker, zoom-gated, behind a Display chip. | `src/renderers/astral/system-markers.ts` | Toggling the chip redraws. | S |
 | **6 — Dynamic readings (optional)** | The `{good}` token interpolates the leading produced good. | `system-hooks.ts` | `major-exporter` names each system's own good. | S |

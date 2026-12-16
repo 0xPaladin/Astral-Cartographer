@@ -2,7 +2,7 @@
 // World tags consume the original nine-fact subset; system hooks consume the extended vocabulary.
 // See docs/plans/system-hooks.md §4.3.
 
-import { readingOf } from "@/data/astral-markers";
+import { ANOMALY_FAMILIES } from "@/data/astral-markers";
 import type { SystemHookRequirement } from "@/data/system-hooks";
 import type { WorldTagRequirement } from "@/data/world-tags";
 import { isCoreOrCapital } from "@/model/physical/astral-naming";
@@ -46,7 +46,7 @@ export function chartFacts(burg: ChartFactBurg): ChartFacts {
   const core = isCoreOrCapital(burg);
 
   return {
-    anomaly: hasAnomalyNear(burg.cell, burg.x, burg.y),
+    anomaly: nearbyAnomalyFamilies(burg.cell, burg.x, burg.y).size > 0,
     bastion: Boolean(burg.citadel),
     border: neighbors.some(neighbor => stateAt(neighbor) !== stateId),
     capital: stateCapital || provinceCapital,
@@ -129,17 +129,28 @@ function laneCount(cell: number | undefined): number {
   return links ? Object.keys(links).length : 0;
 }
 
-/** Whether an anomaly marker sits on the system's own cell or within a short hop of it. */
-function hasAnomalyNear(cell: number | undefined, x: number | undefined, y: number | undefined): boolean {
+/** Anomaly families present on the system's own cell or within a short hop of it. */
+export function nearbyAnomalyFamilies(
+  cell: number | undefined,
+  x: number | undefined,
+  y: number | undefined
+): Set<string> {
+  const families = new Set<string>();
+  if (typeof pack === "undefined" || !pack?.markers?.length) return families;
   const reach = (typeof options === "undefined" ? 1000 : (options?.map?.graph?.width ?? 1000)) * 0.06;
   const reachSq = reach * reach;
-  for (const marker of pack.markers ?? []) {
-    if (marker.hidden || !readingOf(marker.type)) continue;
-    if (cell !== undefined && marker.cell === cell) return true;
+  for (const marker of pack.markers) {
+    if (marker.hidden) continue;
+    const family = ANOMALY_FAMILIES[marker.type];
+    if (!family) continue;
+    if (cell !== undefined && marker.cell === cell) {
+      families.add(family);
+      continue;
+    }
     if (x === undefined || y === undefined) continue;
     const dx = marker.x - x;
     const dy = marker.y - y;
-    if (dx * dx + dy * dy <= reachSq) return true;
+    if (dx * dx + dy * dy <= reachSq) families.add(family);
   }
-  return false;
+  return families;
 }

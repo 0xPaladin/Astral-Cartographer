@@ -1,8 +1,10 @@
 import Alea from "alea";
 import { quadtree } from "d3";
 import { CULTURE_TYPES, type CultureType, DEFAULT_CULTURE_TYPE } from "@/data/culture-types";
+import { systemHook } from "@/data/system-hooks";
 import { conflictsOf, worldTag } from "@/data/world-tags";
 import type { Label } from "@/model/annotations/labels-generator";
+import { nextHook } from "@/model/astral/system-hooks";
 import { Routes } from "@/model/economy/routes-generator";
 import { Pack } from "@/model/graph/pack-generator";
 import type { Point } from "@/model/graph/voronoi";
@@ -96,6 +98,8 @@ export interface Burg {
   tags?: string[];
   /** the system's two world-tag ids; absent until rolled or picked, else derived from the seed */
   worldTags?: string[];
+  /** the system's hook id; absent until rolled or picked, else derived from the pass */
+  systemHook?: string;
   /** Pathfinder 1e organizations and buildings; see docs/architecture/pathfinder-downtime.md */
   downtime?: BurgDowntimeState;
   /** FATE character-sheet organizations; see docs/plans/fate-sheets.md */
@@ -1737,6 +1741,20 @@ class BurgModule {
     const next = nextWorldTags(burgId);
     if (!next) throw new Error(`Burg ${burgId} does not exist`);
     this.setWorldTags(burgId, next[0], next[1]);
+  }
+
+  /** Set a system's hook: catalog id from src/data/system-hooks.json */
+  setSystemHook(burgId: number, id: string): void {
+    const burg = this.living(burgId);
+    if (!systemHook(id)) throw new Error(`"${id}": system hook must be a catalog id`);
+    burg.systemHook = id;
+  }
+
+  /** Roll a fresh seeded system hook, replacing the stored id */
+  rollSystemHook(burgId: number): void {
+    const next = nextHook(burgId);
+    if (!next) throw new Error(`Burg ${burgId} does not exist`);
+    this.setSystemHook(burgId, next);
   }
 
   private living(burgId: number): Burg {
