@@ -63,6 +63,7 @@ const CSV_COLUMNS = [
   "Port",
   "Market",
   "Traits",
+  "Reason",
   "Tags"
 ];
 
@@ -300,6 +301,14 @@ const columns: EditorColumn<StarSystem>[] = [
     sortType: "alpha"
   },
   {
+    key: "reason",
+    label: t("Reason"),
+    width: "10em",
+    mobileHidden: true,
+    sortBy: system => system.hook?.name ?? "",
+    sortType: "alpha"
+  },
+  {
     key: "tags",
     label: t("Tags"),
     width: "12em",
@@ -343,7 +352,7 @@ function renderDialog(): void {
   const html = /* html */ `<div id="${dialogId}" class="dialog stable editorDialog">
     <div id="astralBody" class="table">${renderEditorHeader({ dialogId, columns })}</div>
     <div id="astralFilters" data-tip="${t("Apply a filter")}" class="editorFilters">
-      <label for="astralSearch" data-tip="${t("Filter by name, class, world type, trait, tag, state or culture")}"
+      <label for="astralSearch" data-tip="${t("Filter by name, class, world type, trait, reason, tag, state or culture")}"
         >${t("Search")}: <input id="astralSearch" type="search"
       /></label>
       <label for="astralFilterState">${t("State")}: <select id="astralFilterState"></select></label>
@@ -448,7 +457,7 @@ function getFilteredSystems(): StarSystem[] {
         searchText,
         system.name,
         [...system.traits, ...system.tags],
-        [state, culture, system.class, system.className]
+        [state, culture, system.class, system.className, system.hook?.name]
       );
     });
   }
@@ -525,6 +534,7 @@ function renderSystemRows(view: TableView<StarSystem>): void {
         data-upkeep="${nonMarket ? rn(local?.upkeep.total ?? 0, 2) : ""}"
         data-unrest="${nonMarket ? rn((local?.unrest ?? 0) * 100) : ""}"
         data-traits="${escapeHtml(system.traits.join(", "))}"
+        data-reason="${escapeHtml(system.hook?.name ?? "")}"
         data-tags="${escapeHtml(system.tags.join(", "))}"
       >
         <span data-tip="${t("Click to zoom")}" class="icon-dot-circled pointer" data-col="locate"></span>
@@ -597,6 +607,7 @@ function renderSystemRows(view: TableView<StarSystem>): void {
           data-tip="${market ? t("Center of the {{market}} market. Click to open", { market: Markets.getName(market) }) : t("This system is NOT a market center")}"
           class="icon-store${market ? " pointer" : " inactive"}" data-market="${market?.i ?? ""}"></span>
         <input data-tip="${t("Traits")}" value="${escapeHtml(system.traits.join(", "))}" data-col="traits" disabled />
+        <input data-tip="${t("Reason")}" value="${escapeHtml(system.hook ? `${system.hook.icon} ${system.hook.name}` : "")}" data-col="reason" disabled />
         <input data-tip="${t("World tags")}" value="${escapeHtml(system.tags.join(", "))}" data-col="tags" disabled />
         <span data-col="edit" data-tip="${t("Open the System Editor")}" class="icon-pencil"></span>
         <span data-col="lock" class="locks pointer ${b?.lock ? "icon-lock" : "icon-lock-open inactive"}" data-lock-tip></span>
@@ -765,6 +776,7 @@ function downloadSystemsData(): void {
       system.port ? "port" : "",
       market ? Markets.getName(market) : "",
       system.traits.join("; "),
+      system.hook?.name ?? "",
       system.tags.join("; ")
     ];
   });

@@ -1,0 +1,559 @@
+{
+  "forge-world": {
+    "name": "Forge World",
+    "group": "production",
+    "icon": "🔨",
+    "reading": "Industry outpaces people; the arms and hulls of a dozen systems come from here.",
+    "requires": ["highTech"],
+    "cap": { "scope": "state", "count": 3 }
+  },
+  "agriworld": {
+    "name": "Agriworld",
+    "group": "production",
+    "icon": "🌾",
+    "reading": "It feeds states that cannot feed themselves.",
+    "cap": { "scope": "state", "count": 2 }
+  },
+  "major-exporter": {
+    "name": "Major Exporter",
+    "group": "production",
+    "icon": "💼",
+    "reading": "Everything else here is logistics; {good} is the point."
+  },
+  "mining-concern": {
+    "name": "Belt Mining Concern",
+    "group": "production",
+    "icon": "⛏️",
+    "reading": "The belts are worked; ore goes out, credit comes back.",
+    "boost": ["resources"]
+  },
+  "fuel-skimming": {
+    "name": "Fuel Skimming",
+    "group": "production",
+    "icon": "🧪",
+    "reading": "Farms of gas and ice; every fleet in reach tops off here.",
+    "cap": { "scope": "state", "count": 2 },
+    "boost": ["resources"]
+  },
+  "refinery-world": {
+    "name": "Refinery World",
+    "group": "production",
+    "icon": "🛢️",
+    "reading": "Raw things arrive, finished things leave."
+  },
+  "shipbreakers": {
+    "name": "Shipbreakers",
+    "group": "production",
+    "icon": "♻️",
+    "reading": "The sector's dead hulls come here to die twice.",
+    "boost": ["wrecks", "derelicts"]
+  },
+  "deep-vein": {
+    "name": "Deep Vein Colony",
+    "group": "production",
+    "icon": "⛏️",
+    "reading": "One rich seam and the settlement clinging to it.",
+    "requires": ["outpost"]
+  },
+  "vintner-world": {
+    "name": "Vintner World",
+    "group": "production",
+    "icon": "🍇",
+    "reading": "One delicacy grown nowhere else — patents, theft and wars over cuttings.",
+    "requires": ["highTech"]
+  },
+  "trade-junction": {
+    "name": "Trade Junction",
+    "group": "trade",
+    "icon": "🤝",
+    "reading": "Lanes cross here; the market never closes.",
+    "requires": ["junction"],
+    "cap": { "scope": "state", "count": 3 },
+    "boost": ["lanes"]
+  },
+  "way-station": {
+    "name": "Way Station",
+    "group": "trade",
+    "icon": "🛎️",
+    "reading": "The long lane's rest stop: fuel, repairs, gossip.",
+    "boost": ["stations"]
+  },
+  "free-port": {
+    "name": "Free Port",
+    "group": "trade",
+    "icon": "🏴",
+    "reading": "No tariffs, no questions, no flags.",
+    "requires": ["independent"]
+  },
+  "shadow-port": {
+    "name": "Shadow Port",
+    "group": "trade",
+    "icon": "🌑",
+    "reading": "Manifests are optional; the manifests are lies.",
+    "requires": ["unstable"]
+  },
+  "toll-gate": {
+    "name": "Toll Gate",
+    "group": "trade",
+    "icon": "🧾",
+    "reading": "Whoever holds the span collects the toll.",
+    "requires": ["junction"],
+    "boost": ["lanes"]
+  },
+  "exchange-house": {
+    "name": "Exchange House",
+    "group": "trade",
+    "icon": "🏦",
+    "reading": "Vaults, clearing houses, and credit that never sleeps.",
+    "requires": ["highTech"],
+    "cap": { "scope": "state", "count": 2 }
+  },
+  "bonded-depot": {
+    "name": "Bonded Depot",
+    "group": "trade",
+    "icon": "📦",
+    "reading": "The sector's customs warehouse; everything legal waits here."
+  },
+  "beast-market": {
+    "name": "Beast Market",
+    "group": "trade",
+    "icon": "🐄",
+    "reading": "Live cargo, quarantine pens and the trade in bloodlines."
+  },
+  "fleet-anchorage": {
+    "name": "Fleet Anchorage",
+    "group": "military",
+    "icon": "⚓",
+    "reading": "A navy's home port; the docks face a war that may come.",
+    "requires": ["shipyard"],
+    "cap": { "scope": "state", "count": 2 }
+  },
+  "shipyard-world": {
+    "name": "Shipyard World",
+    "group": "military",
+    "icon": "🛠️",
+    "reading": "Hulls are born here.",
+    "requires": ["shipyard"],
+    "cap": { "scope": "state", "count": 3 }
+  },
+  "fortress-world": {
+    "name": "Fortress World",
+    "group": "military",
+    "icon": "🏰",
+    "reading": "Walls face the neighbour; everyone knows which one.",
+    "requires": ["border"]
+  },
+  "listening-post": {
+    "name": "Listening Post",
+    "group": "military",
+    "icon": "📡",
+    "reading": "Antennae pointed across the line.",
+    "requires": ["border"]
+  },
+  "penal-legion": {
+    "name": "Penal Legion Depot",
+    "group": "military",
+    "icon": "🎖️",
+    "reading": "The desperate are recruited, trained, and never seen again.",
+    "requires": ["unstable"]
+  },
+  "munitions-depot": {
+    "name": "Munitions Depot",
+    "group": "military",
+    "icon": "💥",
+    "reading": "A state's arsenal, stored where it hopes nobody looks.",
+    "cap": { "scope": "state", "count": 3 }
+  },
+  "proving-grounds": {
+    "name": "Proving Grounds",
+    "group": "military",
+    "icon": "🎯",
+    "reading": "Weapons tested in the open, far from home.",
+    "cap": { "scope": "state", "count": 2 }
+  },
+  "blockade-point": {
+    "name": "Blockade Point",
+    "group": "military",
+    "icon": "⛔",
+    "reading": "In war, fleets sit here and starve the lane.",
+    "requires": ["war"]
+  },
+  "picket-station": {
+    "name": "Picket Station",
+    "group": "military",
+    "icon": "🚨",
+    "reading": "The frontier's early warning, and usually its first loss.",
+    "requires": ["outpost"]
+  },
+  "bureau-world": {
+    "name": "Bureau World",
+    "group": "governance",
+    "icon": "🗂️",
+    "reading": "Records, courts, licences; the paperwork of a dozen stars.",
+    "requires": ["stateCapital"]
+  },
+  "treaty-port": {
+    "name": "Treaty Port",
+    "group": "governance",
+    "icon": "⚖️",
+    "reading": "Two flags share the docks; neither trusts the other.",
+    "requires": ["border"]
+  },
+  "neutral-ground": {
+    "name": "Neutral Ground",
+    "group": "governance",
+    "icon": "🕊️",
+    "reading": "Embassies, armistice talks, assassins in the corridors.",
+    "requires": ["independent"]
+  },
+  "exiles-seat": {
+    "name": "Exile's Seat",
+    "group": "governance",
+    "icon": "🛋️",
+    "reading": "A deposed court keeps its claims and its correspondence."
+  },
+  "prison-world": {
+    "name": "Prison World",
+    "group": "governance",
+    "icon": "⛓️",
+    "reading": "Sentences end here; sometimes people do too.",
+    "requires": ["outpost"]
+  },
+  "quarantine-station": {
+    "name": "Quarantine Station",
+    "group": "governance",
+    "icon": "🏥",
+    "reading": "The cordon's gate; what passes, passes slowly."
+  },
+  "vassal-court": {
+    "name": "Vassal Court",
+    "group": "governance",
+    "icon": "🪶",
+    "reading": "A client power's seat, watched by its patron's attachés.",
+    "requires": ["provinceCapital"]
+  },
+  "holy-world": {
+    "name": "Holy World",
+    "group": "faith",
+    "icon": "🛕",
+    "reading": "The creed's heart; the devout cross a dozen systems for it.",
+    "requires": ["temple"],
+    "cap": { "scope": "religion", "count": 1 }
+  },
+  "pilgrim-destination": {
+    "name": "Pilgrim Destination",
+    "group": "faith",
+    "icon": "🙏",
+    "reading": "A relic is kept here, and the roads know it.",
+    "boost": ["relics"]
+  },
+  "monastery-retreat": {
+    "name": "Monastery Retreat",
+    "group": "faith",
+    "icon": "🧘",
+    "reading": "Vows, silence, and walls that keep the sector out.",
+    "requires": ["lowTech"]
+  },
+  "schism-site": {
+    "name": "Schism Site",
+    "group": "faith",
+    "icon": "✡️",
+    "reading": "The heresy was named here; the naming is not forgiven.",
+    "cap": { "scope": "sector", "count": 3 }
+  },
+  "tomb-world": {
+    "name": "Tomb World",
+    "group": "faith",
+    "icon": "🪦",
+    "reading": "The dead outnumber the living, and the dead are the industry.",
+    "boost": ["burials"]
+  },
+  "oracles-seat": {
+    "name": "Oracle's Seat",
+    "group": "faith",
+    "icon": "🔮",
+    "reading": "Prophecy is dispensed; petitioners pay in more than credit.",
+    "cap": { "scope": "sector", "count": 2 }
+  },
+  "mission-frontier": {
+    "name": "Mission Frontier",
+    "group": "faith",
+    "icon": "✝️",
+    "reading": "Catechists and converts, far up the lane.",
+    "requires": ["lowTech"]
+  },
+  "university-world": {
+    "name": "University World",
+    "group": "knowledge",
+    "icon": "🎓",
+    "reading": "The sector's academy; every state sends its children — and its spies.",
+    "requires": ["highTech"],
+    "cap": { "scope": "state", "count": 2 }
+  },
+  "research-station": {
+    "name": "Research Station",
+    "group": "knowledge",
+    "icon": "🔬",
+    "reading": "Something here is under study, and the study is classified.",
+    "boost": ["any"]
+  },
+  "data-archive": {
+    "name": "Data Archive",
+    "group": "knowledge",
+    "icon": "💾",
+    "reading": "The vaults that remember what states would rather forget.",
+    "boost": ["relics"]
+  },
+  "deep-sky-observatory": {
+    "name": "Deep-Sky Observatory",
+    "group": "knowledge",
+    "icon": "🔭",
+    "reading": "The long watch: asteroids found, threats charted."
+  },
+  "plague-college": {
+    "name": "Plague College",
+    "group": "knowledge",
+    "icon": "🩺",
+    "reading": "Medicine learned the hard way, taught to those who come after.",
+    "cap": { "scope": "sector", "count": 3 }
+  },
+  "conservatory": {
+    "name": "Conservatory",
+    "group": "knowledge",
+    "icon": "🎼",
+    "reading": "The sector's high style is trained here.",
+    "requires": ["highTech"]
+  },
+  "navigators-guild": {
+    "name": "Navigators' Guild",
+    "group": "knowledge",
+    "icon": "🧭",
+    "reading": "The pilots' brotherhood; charts are kept, and priced.",
+    "requires": ["junction"],
+    "cap": { "scope": "sector", "count": 3 }
+  },
+  "precursor-ruins": {
+    "name": "Precursor Ruins",
+    "group": "heritage",
+    "icon": "🏺",
+    "reading": "Works older than any state, still unlooted enough to matter.",
+    "boost": ["relics"]
+  },
+  "first-contact-site": {
+    "name": "First Contact Site",
+    "group": "heritage",
+    "icon": "🛸",
+    "reading": "Where two peoples met; the monument is newer than the resentment.",
+    "cap": { "scope": "sector", "count": 2 },
+    "boost": ["encounters"]
+  },
+  "fallen-capital": {
+    "name": "Fallen Capital",
+    "group": "heritage",
+    "icon": "🏚️",
+    "reading": "A throne's ruins; scavengers and claimants both know the address.",
+    "boost": ["relics"]
+  },
+  "memorial-field": {
+    "name": "Memorial Field",
+    "group": "heritage",
+    "icon": "☄️",
+    "reading": "Wreck fields and monuments; the survivors still argue.",
+    "boost": ["wrecks"]
+  },
+  "museum-world": {
+    "name": "Museum World",
+    "group": "heritage",
+    "icon": "🖼️",
+    "reading": "One great collection, guarded better than most treasuries.",
+    "requires": ["highTech"],
+    "cap": { "scope": "state", "count": 2 }
+  },
+  "birthplace-of-a-hero": {
+    "name": "Birthplace of a Hero",
+    "group": "heritage",
+    "icon": "🌟",
+    "reading": "A legend's homeworld; every tavern keeps its relics.",
+    "cap": { "scope": "sector", "count": 5 }
+  },
+  "cradle-of-the-folk": {
+    "name": "Cradle of the Folk",
+    "group": "heritage",
+    "icon": "👶",
+    "reading": "The species' origin world: poor, crowded, sacred.",
+    "cap": { "scope": "culture", "count": 1 }
+  },
+  "working-dig": {
+    "name": "Working Dig",
+    "group": "heritage",
+    "icon": "🪏",
+    "reading": "Archaeologists still lift things out of the ground — some of them twice.",
+    "boost": ["relics"]
+  },
+  "variant-heartland": {
+    "name": "Variant Heartland",
+    "group": "society",
+    "icon": "🧬",
+    "reading": "A people's own corner inside another's empire.",
+    "requires": ["minority"]
+  },
+  "refuge-world": {
+    "name": "Refuge World",
+    "group": "society",
+    "icon": "⛺",
+    "reading": "Resettled so often that \"native\" means the third wave."
+  },
+  "utopian-commune": {
+    "name": "Utopian Commune",
+    "group": "society",
+    "icon": "🌻",
+    "reading": "An experiment in living, defended by paperwork or by walls.",
+    "requires": ["independent"]
+  },
+  "nomad-rendezvous": {
+    "name": "Nomad Rendezvous",
+    "group": "society",
+    "icon": "🦌",
+    "reading": "The fleets meet here by season; the charts mark the date.",
+    "boost": ["voidlife"]
+  },
+  "diaspora-hub": {
+    "name": "Diaspora Hub",
+    "group": "society",
+    "icon": "🧳",
+    "reading": "The expatriates' port of call: remittances, news, return tickets."
+  },
+  "festival-world": {
+    "name": "Festival World",
+    "group": "society",
+    "icon": "🎭",
+    "reading": "Entertainments bright enough to see from orbit.",
+    "boost": ["stations"]
+  },
+  "fashion-capital": {
+    "name": "Fashion Capital",
+    "group": "society",
+    "icon": "👗",
+    "reading": "What they wear here, the sector wears next year.",
+    "requires": ["highTech"],
+    "cap": { "scope": "sector", "count": 2 }
+  },
+  "sporting-circuit": {
+    "name": "Sporting Circuit",
+    "group": "society",
+    "icon": "🏆",
+    "reading": "The games pass through, and the whole system turns out.",
+    "boost": ["stations"]
+  },
+  "broadcast-hub": {
+    "name": "Broadcast Hub",
+    "group": "society",
+    "icon": "📺",
+    "reading": "The signals from here tell the sector what to think.",
+    "requires": ["highTech"],
+    "cap": { "scope": "sector", "count": 3 }
+  },
+  "company-town": {
+    "name": "Company Town",
+    "group": "society",
+    "icon": "🏢",
+    "reading": "One corporation owns the docks, the wages and the law."
+  },
+  "garden-world": {
+    "name": "Garden World",
+    "group": "environment",
+    "icon": "🌎",
+    "reading": "A whole living biosphere, kept whole by treaty.",
+    "boost": ["worlds"]
+  },
+  "resort-world": {
+    "name": "Resort World",
+    "group": "environment",
+    "icon": "🏖️",
+    "reading": "Pleasure under foreign suns, at exchange rates to match.",
+    "requires": ["core"]
+  },
+  "wild-frontier": {
+    "name": "Wild Frontier",
+    "group": "environment",
+    "icon": "🏹",
+    "reading": "Untouched land, game and silence; the rich keep lodges.",
+    "requires": ["lowTech"]
+  },
+  "phenomenon-tourism": {
+    "name": "Phenomenon Tourism",
+    "group": "environment",
+    "icon": "⚡",
+    "reading": "They come to watch the void do what it should not.",
+    "requires": ["anomaly"],
+    "boost": ["phenomena"]
+  },
+  "terraforming-project": {
+    "name": "Terraforming Project",
+    "group": "environment",
+    "icon": "🌱",
+    "reading": "The work is the economy; the world is still being decided.",
+    "requires": ["highTech"]
+  },
+  "doomed-world": {
+    "name": "Doomed World",
+    "group": "environment",
+    "icon": "💀",
+    "reading": "The evacuation is scheduled; speculators circle the date.",
+    "cap": { "scope": "sector", "count": 2 }
+  },
+  "dark-reserve": {
+    "name": "Dark Reserve",
+    "group": "environment",
+    "icon": "🌑",
+    "reading": "No broadcasts, no drive flares: the silence itself is protected.",
+    "cap": { "scope": "sector", "count": 2 }
+  },
+  "pirate-port": {
+    "name": "Pirate Port",
+    "group": "shadow",
+    "icon": "🏴‍☠️",
+    "reading": "Protection is paid to the raiders who collect it.",
+    "boost": ["raiders"]
+  },
+  "black-bazaar": {
+    "name": "Black Bazaar",
+    "group": "shadow",
+    "icon": "🕳️",
+    "reading": "Everything has a price, and the price is never only credit."
+  },
+  "cult-stronghold": {
+    "name": "Cult Stronghold",
+    "group": "shadow",
+    "icon": "🕯️",
+    "reading": "A creed's armed wing trains where the state prefers not to look.",
+    "requires": ["unstable"]
+  },
+  "secret-prison": {
+    "name": "Secret Prison",
+    "group": "shadow",
+    "icon": "🚪",
+    "reading": "It does not appear on the charts its own state issues.",
+    "cap": { "scope": "state", "count": 1 }
+  },
+  "forbidden-lab": {
+    "name": "Forbidden Lab",
+    "group": "shadow",
+    "icon": "☢️",
+    "reading": "Research that must not surface, kept where the light doesn't.",
+    "requires": ["highTech"]
+  },
+  "mercenary-hall": {
+    "name": "Mercenary Hall",
+    "group": "shadow",
+    "icon": "🗡️",
+    "reading": "Desperate men, honest contracts, a very busy notary."
+  },
+  "salvage-claim": {
+    "name": "Salvage Claim",
+    "group": "shadow",
+    "icon": "🛰️",
+    "reading": "One rich hulk and the standing fight over who strips it.",
+    "boost": ["derelicts"]
+  }
+}

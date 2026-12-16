@@ -196,6 +196,7 @@ The realm flags are mutually exclusive; a burg's realm (`surface`, `sky`, `under
 - `removed`: `boolean` - `true` if burg is removed
 - `note`: `string` - optional. The user's note (legend) about the burg, as html. Removed with it
 - `worldTags`: `string[]` - optional. The system's two world tags, as ids of the catalog in `src/data/world-tags.json`. Absent until the GM rolls or picks; before that the pair is derived from the map seed. See [world-tags.md](../plans/world-tags.md)
+- `systemHook`: `string` - optional. The system's hook id from `src/data/system-hooks.json`. Absent until the GM rolls or picks; before that it is derived deterministically by the sector roll pass. See [system-hooks.md](../plans/system-hooks.md)
 
 ### Burg downtime
 
