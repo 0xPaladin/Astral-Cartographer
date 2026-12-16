@@ -93,11 +93,23 @@ async function fetchSystem(name: string): Promise<unknown> {
   return await response.json();
 }
 
+const preloadedSystems = new Map<string, Promise<unknown>>();
+
+/** Start fetching a system preset ahead of time; the next load reuses the request. */
+function preloadSystem(name: string): void {
+  if (!isSystem(name) || name === "default" || preloadedSystems.has(name)) return;
+  const pending = fetchSystem(name);
+  pending.catch(() => preloadedSystems.delete(name));
+  preloadedSystems.set(name, pending);
+}
+
 /** The preset by name, or the default when it is missing or broken: `error` then says why */
 async function load(name: string): Promise<{ name: string; styles: unknown; error?: string }> {
   if (isSystem(name)) {
     try {
-      return { name, styles: await fetchSystem(name) };
+      const pending = preloadedSystems.get(name);
+      preloadedSystems.delete(name);
+      return { name, styles: await (pending ?? fetchSystem(name)) };
     } catch (error) {
       const message = t("Cannot fetch style preset {{- name}}", { name });
       log.error(`${message}. Applying default style`, error);
@@ -123,6 +135,7 @@ export const StylePresetsService = {
   isPreset,
   parse,
   load,
+  preloadSystem,
   saveCustom: (name: string, json: string): void => localStorage.setItem(name, json),
   removeCustom: (name: string): void => localStorage.removeItem(name)
 };

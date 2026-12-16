@@ -562,9 +562,9 @@ function clearProfile(): void {
   }
 }
 
-function applyLayers(active: readonly string[], order?: string[]): void {
+function applyLayers(active: readonly string[], order?: string[], render = true): void {
   Layers.restore({ order: order ?? Layers.state.order, active: [...active] });
-  Layers.drawAll();
+  if (render) Layers.drawAll();
 }
 
 function applyButtonState(astral: boolean): void {
@@ -668,7 +668,8 @@ async function enter(): Promise<void> {
   Options.persist();
   applyButtonState(true);
   returnToAstralSector();
-  applyLayers(ASTRAL_PRESETS[ASTRAL_DEFAULT_PRESET].layers);
+  // The styled path redraws once after the Astral preset lands; the chain is still drawn if it fails.
+  applyLayers(ASTRAL_PRESETS[ASTRAL_DEFAULT_PRESET].layers, undefined, !styled);
 
   applyAstralNames();
   applyAstralDevelopment();
@@ -682,8 +683,10 @@ async function enter(): Promise<void> {
   if (!styled) return;
   const loaded = await StylePresetsService.load("astral");
   if (current !== transition || !isAstralView()) return;
-  if (loaded.error) tip(`${loaded.error}. Keeping the current style`, false, "error", 8000);
-  else await applyStyle(loaded.styles, current);
+  if (loaded.error) {
+    tip(`${loaded.error}. Keeping the current style`, false, "error", 8000);
+    Layers.drawAll();
+  } else await applyStyle(loaded.styles, current);
 }
 
 async function exit(): Promise<void> {

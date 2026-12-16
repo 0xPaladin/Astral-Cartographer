@@ -120,6 +120,7 @@ import {
   type SectorVessel,
   type VesselClass
 } from "@/model/astral/sector-vessels";
+import { Goods } from "@/model/economy/goods-generator";
 import { Pack } from "@/model/graph/pack-generator";
 import { registerMap } from "@/model/map-history";
 import { Options } from "@/model/options/options-model";
@@ -830,6 +831,8 @@ export class AstralShellController {
               options.map.astral = false;
             }
           }
+          StylePresetsService.preloadSystem("astral");
+          StylePresetsService.preloadSystem(req.stylePreset);
           await generate({
             seed: req.seed,
             width: req.width,
@@ -4493,6 +4496,9 @@ export class AstralShellController {
   ): void {
     if (typeof options === "undefined" || !options?.generation) return;
     this.applyCivOptionsToFmg();
+    if (getSettingPack(this.state.civSetting).sciFi && !Goods.isAstralCatalogue()) {
+      Goods.switchToAstralGoods();
+    }
     const shape = req?.shape ?? this.state.sectorShape;
     const width = req?.width ?? this.state.sectorMapWidth;
     const height = req?.height ?? this.state.sectorMapHeight;
