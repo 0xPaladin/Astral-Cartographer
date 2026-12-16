@@ -1,6 +1,6 @@
 # Premises
 
-**Premises** are optional generation rules that shape the political situation of a sector: how many peoples each empire holds, which empires are at war, which one dominates, and whether an unclaimed buffer separates them. They sit on top of the ordinary counts — **Species / Cultures**, **Empires**, **Independent Systems**, **Size Variety** — and work with any [setting pack](Setting-Packs.md). The setting decides the peoples and the words; the premise decides what those peoples are doing to each other.
+**Premises** are optional generation rules that shape the political situation of a sector: how many peoples each state holds, which states are at war, which one dominates, and whether an unclaimed buffer separates them. They sit on top of the ordinary counts — **Species / Cultures**, **States**, **Independent Systems**, **Size Variety** — and work with any [setting pack](Setting-Packs.md). The setting decides the peoples and the words; the premise decides what those peoples are doing to each other.
 
 Open **Create → Sector Civilizations → Premise** to pick a preset or toggle the rules yourself. Editing any control turns the preset into **Custom rules**; the chips only fill the controls. The rules ride the generation request (`options.generation.premise`), so browser options, world recipes and `.map` envelopes keep them and a rebuilt world keeps its premise.
 
@@ -9,7 +9,7 @@ Open **Create → Sector Civilizations → Premise** to pick a preset or toggle 
 | Rule | What it does |
 | :--- | :--- |
 | **One culture per empire** | An empire claims only cells of its own culture, so its land is one people. Free systems and the neutral lands keep their own culture rule. |
-| **One empire per culture** | Every living culture seats exactly one surface empire — never two, never none. The most populous capital of each culture is kept and the rest become ordinary systems; a culture with no capital promotes its most populous system, and a culture with no system at all is skipped with a logged warning. This rule sets the roster: the **Empires** slider does not cap it. |
+| **One empire per culture** | Every living culture seats exactly one surface state — never two, never none. The most populous capital of each culture is kept and the rest become ordinary systems; a culture with no capital promotes its most populous system, and a culture with no system at all is skipped with a logged warning. This rule sets the roster: the **States** slider does not cap it. |
 | **At war** | The chosen share of living empires is at war (0–100%). The two largest draw first blood, then each new belligerent attacks its largest free neighbour; an odd last empire joins the largest belligerent. A share of `0` means no wars, and random war declarations are skipped while the rule is on. Each war opens a campaign and sets **Enemy** relations both ways. |
 | **Dominant power** | The empire on the largest land gets a land quota (20–50%): its frontier is cheaper, its normal growth limit is lifted, and it stops at the quota. The other empires grow naturally, so one large block sits among a spread of smaller powers. If it runs out of accessible land first, it takes what it can. |
 | **Neutral zone** | A band of 1–5 cells is cut from the chosen sides' shared borders and released to the neutral lands: **the largest power and its neighbours**, **the two largest powers**, or **every border**. Capitals keep their seats. The band becomes a **Neutral Zone** zone; states and free systems cannot claim it, and disease, famine and other trouble zones flow around it. Systems inside stay independent. Its development follows the bordering powers (`border`), a fixed level, or the wildlands roll (`feral`). |
@@ -31,7 +31,7 @@ The Besieged Sector leaves **One culture per empire** off: a power that may clai
 
 | Existing option | With premises |
 | :--- | :--- |
-| **Empires** | Still the maximum number of capitals, except **One empire per culture**, which seats exactly one empire for every living culture and may seat more than the slider asks. **One culture per empire** can leave an empire smaller; **Dominant power** gives one a larger quota, up to its culture's room. |
+| **States** | Still the maximum number of capitals, except **One empire per culture**, which seats exactly one state for every living culture and may seat more than the slider asks. **One culture per empire** can leave a state smaller; **Dominant power** gives one a larger quota, up to its culture's room. |
 | **Species / Cultures** | Still the number of peoples. **One culture per empire** makes borders follow the culture map; **One empire per culture** gives each people exactly one empire, with none left out. |
 | **Independent Systems** | Sets the share of land left unclaimed: cultures and systems still fill the map, but states stop short, so the systems in the unclaimed land stay independent. A neutral zone is never claimed. |
 | **Size Variety** | Still spreads the empires that are not the dominant one. |

@@ -85,7 +85,7 @@ Indices are fixed: a record keeps its slot even when deprecated, so old and new 
 | 53 | legends | JSON of `pack.legends` |
 | 54 | cell prosperity | `b64:u8` |
 | 55 | cell development | `b64:u8` |
-| 56 | factions | JSON of `pack.factions` |
+| 56 | factions | JSON of `pack.factions` (each org holds `scale`, 5-part `capital`, `corruption`, `stability`, `hq.buildings[]`, and `outposts[].buildings[]`; legacy `building` / `treasury` migrate on load) |
 | 57 | history | JSON chronicle (`pack.history`) |
 | 58+ | epoch borders | one comma-joined `Uint16Array` per epoch |
 

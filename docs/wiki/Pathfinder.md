@@ -5,7 +5,7 @@ This fork adds two independent **Pathfinder** layers on top of a generated map:
 - **Kingdoms** — a Pathfinder 2e *Kingmaker* kingdom sheet for a state, with a turn guide/projection, territory, events and free-form settlement building.
 - **Organizations** — Pathfinder 1e *downtime* organizations, teams, buildings and rooms inside a burg.
 
-Both are built as **GM tools**: the GM places organizations, structures, improvements and events as the story needs. Rule costs, DCs and skill requirements stay visible for reference, but they do not block the GM. Both layers are optional and local to their entity. They never change the generated map or run the Living World simulation. The full rules live in the repository under `docs/plans/`; this page is the in-app overview.
+Both are built as **GM tools**: the GM places organizations, structures, improvements and events as the story needs. Rule costs, DCs and skill requirements stay visible for reference, but they do not block the GM. Local per-burg [Organizations](Burg-organizations.md) live on each burg, while sector- and world-wide [Organizations (Factions)](Factions.md) track Pathfinder 1e Downtime rules across HQ/branch sites with scaling (`1×–10000×`), Capitals (`gp`, `Goods`, `Influence`, `Labor`, `Magic`), `Take 10 Day` / `Roll Day` checks, unlimited buildings per site, and editable Corruption/Stability. The full rules live in the repository under `docs/plans/`; this page is the in-app overview.
 
 > **Rule-system pill:** every Pathfinder dialog has a `Pathfinder ▾` pill in its top-right corner. Switching to `FATE` shows the parallel FATE sheet instead. Pathfinder and FATE data are stored separately and switching never deletes anything.
 
@@ -99,7 +99,7 @@ The **Events** tab is GM-facing:
 
 ## Organizations and buildings (Pathfinder 1e downtime)
 
-Organizations are per-burg and separate from both kingdoms and map-wide [Factions](Factions.md). They cover a thieves' guild, an artisans' guild, a tavern with backroom crews, a cabal or a mercenary company.
+Organizations in burgs are per-burg and separate from both kingdoms and map-wide [Organizations (Factions)](Factions.md) (which run on scaled Pathfinder 1e Downtime with `gp`/Capitals and unlimited buildings per site across HQ and branches). Local burg organizations cover a thieves' guild, an artisans' guild, a tavern with backroom crews, a cabal or a mercenary company.
 
 Open the **Burg editor** and use the **Organizations** row: a live summary plus **Manage**. The dialog has tabs for organizations, buildings and managers; the full reference is on [Burg organizations and buildings](Burg-organizations.md).
 

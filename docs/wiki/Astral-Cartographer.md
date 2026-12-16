@@ -14,7 +14,7 @@
 | Elevation & mountains | Star density, Gravity Shoals (`dustDensity`), and Nebulae (`lakes`) |
 | Rivers & routes | Hyperspace Currents (`rivers`), hyperlanes, trade corridors, and warp gates |
 | Burgs | **Star systems** |
-| States & polities | Interstellar empires, federations, and syndicates |
+| States | Interstellar empires, federations, and syndicates |
 | Cultures & religions | Species, civilizations, and philosophical creeds |
 | Provinces | Galactic sectors |
 | Relief & parchment styles | Star charts, sensor scans, and astrophysics overlays |
@@ -147,7 +147,7 @@ Astral maps can read the same goods, markets and routes through three per-polity
 - **Command** — no domestic credits. Each system produces **capacity**, pays its own **local upkeep** and **friction**, and sends its **net** to the polity. The polity spends the pool by budget priority; there is no central allocation back down. A local shortage lowers **access** and raises **unrest**. A **stockpile** holds output; **empire size** raises project/policy costs and lowers cohesion.
 - **Post-scarcity** — the same system pool with higher profile access floors, broader wants and a large strategic output stockpile.
 
-Astral Trek and Verse default to `mixed`: post-scarcity cultures run post-scarcity, the rest command. Imperium and Grimdark default to command. A command polity's external trade with market polities uses a separate **hard currency** reserve; partner tariffs and embargoes are boundary friction, never domestic credits. Factions in non-market polities run a **capacity ledger**: crews and building rooms produce, upkeep is local, and their output writes automatic capacity, unrest, stability and access lines onto the host. Each node uses its host's mode, so a mixed faction keeps a capacity reserve and a credit reserve; a non-market charter pays its patron in capacity. Loaded saves seed the capacity reserve from the old influence treasury. A non-market system opens a **System Capacity** dialog instead of the Burg Economy: it shows the system waterfall (people, productivity, gross, friction, distributable, upkeep, net, shortage, access, unrest) and the polity pool, force caps and empire overhead. Wealth is a dash. Empire size profile values are editable in **Editors → Empire Size Profiles**. State, province and faction CSVs carry the mode and the system/polity figures, blank where they do not apply. See the [Economy wiki](Economy.md#economy-modes-astral) for the user guide and [astral-system-economy.md](../plans/astral-system-economy.md) for the design.
+Astral Trek and Verse default to `mixed`: post-scarcity cultures run post-scarcity, the rest command. Imperium and Grimdark default to command. A command polity's external trade with market polities uses a separate **hard currency** reserve; partner tariffs and embargoes are boundary friction, never domestic credits. In the state's Economy dialog, top cards show **Economy**, **State size** (log-scaled population plus systems, colonies, and districts), **Population**, **Net pool**, **Upkeep**, **Supply security**, **Prosperity**, **Unrest**, and **Hard currency**, while **Administration** raises the State Size threshold and cuts non-market corruption and **Infrastructure** reduces system reach friction and boosts variety (with an **Access** bar in **Budget priorities**). A non-market system opens a **System Capacity** dialog instead of Burg Economy: top cards cover people, productivity, gross, friction, distributable, local upkeep, net, shortage, stockpile, prosperity and unrest, followed by a **Friction & Upkeep** waterfall with editable custom **Adjustments** and a **Prosperity** panel (color-coded **Comfort**, **Variety**, **Profile**, and indented **Unrest** drivers). **Wealth** reads as a dash (`—`). State Size Profile defaults are editable in **Editors → States → State Size Profiles**. Non-state [Organizations](Factions.md) use unified **Pathfinder 1e Downtime** (`gp` and the 5 Capitals, `Take 10 Day` / `Roll Day`, scale `1×–10000×`, unlimited buildings per site, editable corruption & stability) across both market and non-market states. See the [Economy wiki](Economy.md#economy-modes-astral) and [`astral-system-economy.md`](../plans/astral-system-economy.md).
 
 ### Sci-Fi Development Spread & Post-Scarcity Regimes
 
@@ -172,7 +172,7 @@ it belongs, in Standard view. Every write is a burg write, so the world stays on
 
 The dialog keeps the star picture and the identifying rows at the top; everything below is a
 tabbed view. **Overview** carries the world tags and the generated star/planet readout, and the other
-tabs — **Planets**, **Moons**, **Cultures**, **Polities**, **Routes**, **Portals** — embed the same
+tabs — **Planets**, **Moons**, **Cultures**, **States**, **Routes**, **Portals** — embed the same
 tables, filters and toolbar buttons as the standalone system editors (which remain openable
 individually from the Editors tab). The editor tables read the system's model, so opening a tab
 hydrates it silently — the sector map stays put behind the dialog, and edits made there survive
@@ -237,7 +237,13 @@ readout; the Star System Inspector Card captions both names over the same readou
 the Star Systems overview lists the pair per system, and its search matches tag names. The design
 lives in [`docs/plans/world-tags.md`](../plans/world-tags.md).
 
-The Display tab's Sector Layers chips toggle the chart layers, including **Cargo** and **Military** markers.
+The Display tab's Sector Layers chips toggle the chart layers (**Population**, **Gravity Shoals**, **Nebulae**, **Currents**, **Systems**, **Megaships**, **States**, **Sectors**, **Borders**, **Zones**, **Hyperlanes**, **Networks**, **Military**, **Factions**, **Characters**, **Anomalies**, **Labels**, **Sensor Grid**, and **Scale Bar**).
+
+The Sector **Editors** panel groups tools into four sections:
+- **States**: **Star Systems**, **States**, **State Size Profiles**, **Galactic Sectors**, **Diplomacy**, and **Fleets & Armies**.
+- **Infrastructure & Anomalies**: **Hyperlanes**, **FTL Networks**, **Megastructures**, **Production Chains**, **Anomalies**, and **Zones**.
+- **Peoples**: **Species & Cultures**, **Namebase Editor**, **Creeds**, **Organizations**, **Characters**, and **Emblems**.
+- **Presentation**: **Units & Scale**, **Labels**, **Rulers**, and **Data Charts**.
 
 #### What the dialog shows
 
@@ -455,8 +461,8 @@ The order of battle lives in optional `state.theaters` and `state.formations`; `
 
 _Options_ → _Layers_ → **View mode** → **Astral** turns the map into a star chart of one chosen
 sector. The fantasy layer buttons are replaced by the Astral list — Population (`starDensity`),
-Gravity Shoals (`dustDensity`), Nebulae (`lakes`), Hyperspace Currents (`rivers`), Systems, Empires,
-Sectors, Borders, Hyperlanes, Networks, Vessels, Cargo, Markets, Trade, Anomalies, Labels, Sensor Grid and
+Gravity Shoals (`dustDensity`), Nebulae (`lakes`), Hyperspace Currents (`rivers`), Systems, Megaships, States,
+Sectors, Borders, Zones, Hyperlanes, Networks, Military, Factions, Characters, Anomalies, Labels, Sensor Grid and
 Scale Bar — and the map takes the Astral style: the void becomes deep space, the land becomes a
 starry dust sheet, Gravity Shoals highlight mass-shadow ridges, Nebulae glow in interior basins,
 Hyperspace Currents trace natural slipstreams, and every burg is drawn as a class-coloured star.

@@ -34,10 +34,10 @@ The studio opens with a collapsible left drawer (`▲` to collapse, `▸` to reo
   * **Civilization & RPG (FMG):** Sector-opened worlds inherit `SystemOriginContext` (Empire, Culture, Creed) with manual overrides and **Regenerate Civilization Only**.
 
 ### Tab 2: Display
-* **Sector Scale:** Chart presets (`Astral chart`, `Empires`, `Systems and lanes`, `Gravity Shoals`, `Survey scan`), Base Style (`Astral`, `Schematic`), `ASTRAL_LAYER_TOGGLES` (`Gravity Shoals`, `Currents`, `Nebulae`, `Systems`, `Empires`, `Hyperlanes`, `Networks`, `Cargo`, `Military`, etc.), and **Save Sector / Load Sector**.
+* **Sector Scale:** Chart presets (`Astral chart`, `States`, `Gravity Shoals`, `Survey scan`, `Systems and lanes`), Base Style (`Astral`, `Schematic`), `ASTRAL_LAYER_TOGGLES` (`Population`, `Gravity Shoals`, `Nebulae`, `Currents`, `Systems`, `Megaships`, `States`, `Sectors`, `Borders`, `Zones`, `Hyperlanes`, `Networks`, `Military`, `Factions`, `Characters`, `Anomalies`, `Labels`, `Sensor Grid`, `Scale Bar`), and **Save Sector / Load Sector**.
 
 ### Tab 3: Editors
-* Switches dynamically between Sector tools (`Star Systems`, `Empires`, `Galactic Sectors`, `Hyperlanes`, `FTL Networks`, `Anomalies`, `Units & Scale`), System tools (**Open System Editor**, return to planet/sector), and World tools (**Political & World**, **Society & Economy**, **RPG & Story**, **Style & Annotations**, plus **Edit in 2D Map** and **Sync 2D → 3D**).
+* Switches dynamically between Sector tools grouped into **States** (`Star Systems`, `States`, `State Size Profiles`, `Galactic Sectors`, `Diplomacy`, `Fleets & Armies`), **Infrastructure & Anomalies** (`Hyperlanes`, `FTL Networks`, `Megastructures`, `Production Chains`, `Anomalies`, `Zones`), **Peoples** (`Species & Cultures`, `Namebase Editor`, `Creeds`, `Organizations`, `Characters`, `Emblems`), and **Presentation** (`Units & Scale`, `Labels`, `Rulers`, `Data Charts`); System tools (**Open System Editor**, return to planet/sector); and World tools (**Political & World**, **Society & Economy**, **RPG & Story**, **Style & Annotations**, plus **Edit in 2D Map** and **Sync 2D → 3D**).
 
 ---
 
