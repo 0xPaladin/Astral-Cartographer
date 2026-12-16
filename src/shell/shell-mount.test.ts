@@ -1037,15 +1037,27 @@ describe("AstralShell 3-tab UI & controller", () => {
     expect(setMode).toHaveBeenCalledWith("map2d");
   });
 
-  it("pins Its Full of Stars and Galaxy Silhouette to their templates and forced biome", async () => {
+  it("pins Its Full of Stars and Galaxy Silhouette to their templates and forced biome, with shape-sized defaults", async () => {
     const controller = new AstralShellController({ generateSectorMap: vi.fn(async () => {}) });
+    const screen = {
+      width: Math.max(240, Math.round(window.innerWidth || 1280)),
+      height: Math.max(135, Math.round(window.innerHeight || 800))
+    };
     expect(controller.getState()).toMatchObject({
-      sectorMapWidth: 1200,
-      sectorMapHeight: 1200,
-      sectorPixelDistance: 83
+      sectorShape: "oldWorld",
+      sectorMapWidth: screen.width,
+      sectorMapHeight: screen.height,
+      sectorPixelDistance: 2
     });
 
     controller.updateSectorOptions({ shape: "verdant" });
+    expect(controller.getState()).toMatchObject({
+      sectorShape: "verdant",
+      sectorMapWidth: screen.width,
+      sectorMapHeight: screen.height,
+      sectorPixelDistance: 2
+    });
+    expect(options.map.units.distance.scale).toBe(2);
 
     await controller.generateSector("Sector-Verdant");
 
@@ -1053,19 +1065,44 @@ describe("AstralShell 3-tab UI & controller", () => {
     expect(options.generation.biome).toBe("Temperate deciduous forest");
 
     controller.updateSectorOptions({ shape: "galaxy" });
+    expect(controller.getState()).toMatchObject({
+      sectorShape: "galaxy",
+      sectorMapWidth: 1200,
+      sectorMapHeight: 1200,
+      sectorPixelDistance: 83
+    });
+    expect(options.map.units.distance.scale).toBe(83);
+
     await controller.generateSector("Sector-Galaxy");
 
     expect(options.generation.template).toBe("galaxy");
     expect(options.generation.biome).toBe("Temperate deciduous forest");
 
     controller.updateSectorOptions({ shape: "pangea" });
+    expect(controller.getState()).toMatchObject({
+      sectorShape: "pangea",
+      sectorMapWidth: screen.width,
+      sectorMapHeight: screen.height,
+      sectorPixelDistance: 2
+    });
     await controller.generateSector("Sector-Verdant-2");
     expect(options.generation.template).toBe("pangea");
     expect(options.generation.biome).toBeUndefined();
   });
 
-  it("keeps the 1200x1200 galaxy defaults editable, including 83 ly/px and larger scales", () => {
+  it("keeps galaxy defaults editable and applies screen defaults to the other shapes", () => {
     const controller = new AstralShellController({ generateSectorMap: vi.fn(async () => {}) });
+    const screen = {
+      width: Math.max(240, Math.round(window.innerWidth || 1280)),
+      height: Math.max(135, Math.round(window.innerHeight || 800))
+    };
+    expect(controller.getState()).toMatchObject({
+      sectorMapWidth: screen.width,
+      sectorMapHeight: screen.height,
+      sectorPixelDistance: 2
+    });
+
+    controller.updateSectorOptions({ shape: "galaxy" });
     expect(controller.getState()).toMatchObject({
       sectorMapWidth: 1200,
       sectorMapHeight: 1200,
@@ -1082,6 +1119,21 @@ describe("AstralShell 3-tab UI & controller", () => {
 
     controller.updateSectorOptions({ pixelDistance: 999 });
     expect(controller.getState().sectorPixelDistance).toBe(200);
+
+    controller.updateSectorOptions({ shape: "oldWorld" });
+    expect(controller.getState()).toMatchObject({
+      sectorMapWidth: screen.width,
+      sectorMapHeight: screen.height,
+      sectorPixelDistance: 2
+    });
+    expect(options.map.units.distance.scale).toBe(2);
+
+    controller.updateSectorOptions({ shape: "galaxy", mapWidth: 800, mapHeight: 600, pixelDistance: 50 });
+    expect(controller.getState()).toMatchObject({
+      sectorMapWidth: 800,
+      sectorMapHeight: 600,
+      sectorPixelDistance: 50
+    });
   });
 
   it("renders scale bar, opens the system editor on a system click, 3-tier breadcrumb, and context-sensitive menus", async () => {

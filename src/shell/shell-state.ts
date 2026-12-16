@@ -230,6 +230,36 @@ export const SECTOR_SHAPES: Record<SectorShapeId, { label: string; template: str
   galaxy: { label: "Galaxy Silhouette", template: "galaxy", biome: "Temperate deciduous forest" }
 };
 
+/** Galaxy Silhouette's galaxy-sized defaults; every other sector shape fits the viewport at 2 ly/px. */
+const GALAXY_SECTOR_DEFAULTS = { width: 1200, height: 1200, pixelDistance: 83 };
+const OTHER_SECTOR_PIXEL_DISTANCE = 2;
+const FALLBACK_SCREEN_SIZE = { width: 1280, height: 800 };
+
+/** Screen-sized sector canvas for the non-galaxy shapes, clamped like the Size inputs. */
+function screenSectorSize(): { width: number; height: number } {
+  if (typeof window === "undefined") return { ...FALLBACK_SCREEN_SIZE };
+  return {
+    width: Math.max(240, Math.round(window.innerWidth || FALLBACK_SCREEN_SIZE.width)),
+    height: Math.max(135, Math.round(window.innerHeight || FALLBACK_SCREEN_SIZE.height))
+  };
+}
+
+export function sectorShapeDefaults(shape: SectorShapeId): {
+  sectorMapWidth: number;
+  sectorMapHeight: number;
+  sectorPixelDistance: number;
+} {
+  if (shape === "galaxy") {
+    return {
+      sectorMapWidth: GALAXY_SECTOR_DEFAULTS.width,
+      sectorMapHeight: GALAXY_SECTOR_DEFAULTS.height,
+      sectorPixelDistance: GALAXY_SECTOR_DEFAULTS.pixelDistance
+    };
+  }
+  const { width, height } = screenSectorSize();
+  return { sectorMapWidth: width, sectorMapHeight: height, sectorPixelDistance: OTHER_SECTOR_PIXEL_DISTANCE };
+}
+
 /** The point or sibling the inspector is showing. */
 export type InspectedPick = GlobePickResult | SystemPick;
 
@@ -808,6 +838,7 @@ export class AstralShellController {
       terrainDetail: "preview",
       plates: WORLD_PRESETS.earthlike.plates
     });
+    const initialSectorDefaults = sectorShapeDefaults("oldWorld");
 
     this.state = {
       activeTab: "create",
@@ -854,9 +885,9 @@ export class AstralShellController {
       systemLocalCultures: false,
       sectorSeed: "Sector-1",
       sectorShape: "oldWorld",
-      sectorMapWidth: 1200,
-      sectorMapHeight: 1200,
-      sectorPixelDistance: 83,
+      sectorMapWidth: initialSectorDefaults.sectorMapWidth,
+      sectorMapHeight: initialSectorDefaults.sectorMapHeight,
+      sectorPixelDistance: initialSectorDefaults.sectorPixelDistance,
       sectorStellarDensity: 100,
       sectorPreset: ASTRAL_DEFAULT_PRESET,
       sectorStylePreset: "astral",
@@ -1830,20 +1861,22 @@ export class AstralShellController {
     pixelDistance?: number;
     stellarDensity?: number;
   }): void {
+    const shapeDefaults = patch.shape !== undefined ? sectorShapeDefaults(patch.shape) : undefined;
+    const mapWidth = patch.mapWidth ?? shapeDefaults?.sectorMapWidth;
+    const mapHeight = patch.mapHeight ?? shapeDefaults?.sectorMapHeight;
+    const pixelDistance = patch.pixelDistance ?? shapeDefaults?.sectorPixelDistance;
     this.update({
       ...(patch.seed !== undefined ? { sectorSeed: patch.seed } : {}),
       ...(patch.shape !== undefined ? { sectorShape: patch.shape } : {}),
-      ...(patch.mapWidth !== undefined ? { sectorMapWidth: Math.max(240, Math.round(patch.mapWidth)) } : {}),
-      ...(patch.mapHeight !== undefined ? { sectorMapHeight: Math.max(135, Math.round(patch.mapHeight)) } : {}),
-      ...(patch.pixelDistance !== undefined
-        ? { sectorPixelDistance: Math.max(0.01, Math.min(200, patch.pixelDistance)) }
-        : {}),
+      ...(mapWidth !== undefined ? { sectorMapWidth: Math.max(240, Math.round(mapWidth)) } : {}),
+      ...(mapHeight !== undefined ? { sectorMapHeight: Math.max(135, Math.round(mapHeight)) } : {}),
+      ...(pixelDistance !== undefined ? { sectorPixelDistance: Math.max(0.01, Math.min(200, pixelDistance)) } : {}),
       ...(patch.stellarDensity !== undefined
         ? { sectorStellarDensity: Math.max(0, Math.min(500, Math.round(patch.stellarDensity))) }
         : {})
     });
-    if (patch.pixelDistance !== undefined && typeof options !== "undefined" && options?.map?.units?.distance) {
-      options.map.units.distance.scale = Math.max(0.01, Math.min(200, patch.pixelDistance));
+    if (pixelDistance !== undefined && typeof options !== "undefined" && options?.map?.units?.distance) {
+      options.map.units.distance.scale = Math.max(0.01, Math.min(200, pixelDistance));
       if (this.state.viewLevel === "sector" && typeof Layers !== "undefined") Layers.draw("scaleBar");
     }
     if (patch.stellarDensity !== undefined && typeof options !== "undefined" && options?.map?.climate) {
