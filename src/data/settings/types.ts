@@ -1,6 +1,7 @@
 import type { Era } from "@/data/development";
 import type { EconomyMode } from "@/types/economy";
 import type { Commodity } from "@/types/kingdom";
+import type { SettingOrganizationConfig } from "@/types/organizations";
 
 /** A setting's economy default: one mode, or mixed for a per-polity derivation. */
 export type SettingEconomy = EconomyMode | "mixed";
@@ -89,4 +90,6 @@ export interface SettingPack {
   economy?: SettingEconomy;
   /** the setting's development envelope; absent keeps the map's 1–100 fantasy scale */
   development?: SettingDevelopment;
+  /** Organization archetype labels, defaults, visibility and starting-package overrides. */
+  organizations?: SettingOrganizationConfig;
 }

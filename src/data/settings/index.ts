@@ -1,5 +1,12 @@
 import { ASTRAL_ERAS, clampDevelopment, DEFAULT_DEVELOPMENT, DEFAULT_ERAS, type Era } from "@/data/development";
+import {
+  CORE_ORGANIZATION_ARCHETYPES,
+  CORE_ORGANIZATION_PACKAGES,
+  ORGANIZATION_ARCHETYPE_ALIASES,
+  ORGANIZATION_PACKAGE_ALIASES
+} from "@/data/organizations";
 import type { Good } from "@/types/economy";
+import type { OrganizationArchetypeDef, OrganizationStartingPackage } from "@/types/organizations";
 import { ASTRAL_IMPERIUM_PACK } from "./astral-imperium";
 import { ASTRAL_TREK_PACK } from "./astral-trek";
 import { CORE_VOCABULARY } from "./core-sci-fi";
@@ -10,6 +17,11 @@ import { SWORD_AND_PLANET_PACK } from "./sword-and-planet";
 import type { SettingDevelopment, SettingEconomy, SettingPack, Vocabulary } from "./types";
 import { VERSE_PACK } from "./verse";
 
+export type {
+  OrganizationArchetypeDef,
+  OrganizationStartingPackage,
+  SettingOrganizationConfig
+} from "@/types/organizations";
 export type { SettingDevelopment, SettingEconomy, SettingPack, SystemPopulationScale, Vocabulary } from "./types";
 
 export const SETTING_PACKS: Record<string, SettingPack> = {
@@ -80,6 +92,87 @@ export function resolveTerms(id: string | undefined): Vocabulary {
     terms[group] = merged;
   }
   return terms;
+}
+
+function definedEntries<T extends object>(value: T | undefined): Partial<T> {
+  return Object.fromEntries(Object.entries(value ?? {}).filter(([, entry]) => entry !== undefined)) as Partial<T>;
+}
+
+function fallbackOrganizationArchetype(id: string): OrganizationArchetypeDef {
+  return {
+    id,
+    name: id,
+    category: "commercial",
+    defaultAllegiance: "autonomous",
+    defaultExpansionScope: "state",
+    defaultAlignment: "neutral",
+    icon: "🏢",
+    description: "",
+    startingPackageId: id
+  };
+}
+
+/** Resolve a legacy or current organization archetype id to its stable catalog id. */
+export function resolveOrganizationArchetypeId(id: string): string {
+  return CORE_ORGANIZATION_ARCHETYPES[id] ? id : (ORGANIZATION_ARCHETYPE_ALIASES[id] ?? id);
+}
+
+/** Resolve the organization archetype catalog for a setting, with hidden entries removed. */
+export function resolveOrganizationArchetypes(settingId?: string): OrganizationArchetypeDef[] {
+  const pack = getSettingPack(settingId);
+  const config = pack.organizations;
+  const terms = resolveTerms(settingId);
+  const ids = new Set([...Object.keys(CORE_ORGANIZATION_ARCHETYPES), ...Object.keys(config?.archetypes ?? {})]);
+  const result: OrganizationArchetypeDef[] = [];
+  for (const id of ids) {
+    const base = CORE_ORGANIZATION_ARCHETYPES[id] ?? fallbackOrganizationArchetype(id);
+    const override = config?.archetypes?.[id];
+    if (override?.hidden) continue;
+    const { hidden: _hidden, ...overrideFields } = override ?? {};
+    const merged: OrganizationArchetypeDef = {
+      ...base,
+      ...definedEntries(overrideFields),
+      ...definedEntries(config?.defaults?.[id]),
+      id
+    };
+    const namePatterns = config?.namePatterns?.[id] ?? merged.namePatterns;
+    if (namePatterns) merged.namePatterns = namePatterns;
+    const label = terms.factionArchetypes[id];
+    if (label) merged.name = label;
+    result.push(merged);
+  }
+  return result;
+}
+
+/** Resolve one organization archetype for a setting. */
+export function resolveOrganizationArchetype(id: string, settingId?: string): OrganizationArchetypeDef | undefined {
+  const resolvedId = resolveOrganizationArchetypeId(id);
+  return resolveOrganizationArchetypes(settingId).find(archetype => archetype.id === resolvedId);
+}
+
+/** Resolve all starting packages for a setting. */
+export function resolveOrganizationPackages(settingId?: string): OrganizationStartingPackage[] {
+  const pack = getSettingPack(settingId);
+  const config = pack.organizations;
+  const terms = resolveTerms(settingId);
+  const ids = new Set([...Object.keys(CORE_ORGANIZATION_PACKAGES), ...Object.keys(config?.packages ?? {})]);
+  return [...ids].map(id => {
+    const base = CORE_ORGANIZATION_PACKAGES[id] ?? { id, name: id, teams: [] };
+    const merged: OrganizationStartingPackage = {
+      ...base,
+      ...definedEntries(config?.packages?.[id]),
+      id
+    };
+    const label = terms.organizations[id];
+    if (label) merged.name = label;
+    return merged;
+  });
+}
+
+/** Resolve one starting package by current or legacy id. */
+export function resolveOrganizationPackage(id: string, settingId?: string): OrganizationStartingPackage | undefined {
+  const packageId = CORE_ORGANIZATION_PACKAGES[id] ? id : (ORGANIZATION_PACKAGE_ALIASES[id] ?? id);
+  return resolveOrganizationPackages(settingId).find(entry => entry.id === packageId);
 }
 
 /** Catalogue renames a setting applies to a freshly built Astral catalogue; keyed by generic name. */

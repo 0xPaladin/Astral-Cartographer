@@ -2,6 +2,8 @@
 
 **Organizations** (data record `Faction`) represent major non-territorial groups operating across and beneath sovereign [States](Economy.md). While states hold cells and draw borders, organizations project influence through **Headquarters (HQs)**, **Branches (Outposts)** in burgs or star systems, Pathfinder 1e **Teams**, **Managers**, and **unlimited Buildings per site**, plus field armies derived at runtime from their martial teams (`FactionArmies`).
 
+**Setting-driven catalog (Phase 1):** A shared archetype catalog in [organizations.ts](../../src/data/organizations.ts) now backs the eventual creation UI. It adds **Megacorporation**, **Trade League**, **Research Institute**, **Intelligence Agency**, **Labor Combine**, **Media Network**, **Colonial Company**, **AI Collective**, **Xeno Order** and **Machine Order**; Pathfinder 1e organizations are represented as starting packages. Setting packs can hide, relabel, re-default or repackage archetypes through `SettingPack.organizations`; Sector and System creation still use their legacy lists until the later phases land.
+
 Organizations across **both market and non-market states** (Command and Post-Scarcity) use unified **Pathfinder 1e *Ultimate Campaign* Downtime rules** grounded directly in **`gp`** and the five **Capitals** (`gp`, `Goods`, `Influence`, `Labor`, `Magic`):
 
 - **No upstream extraction or cross-ledger waterfalls**: organizations do not draw from state budgets, province graft, or host system/burg economies, pay charter tithes, maintain stashes, or write automatic economic/stability modifiers onto host cities or states.

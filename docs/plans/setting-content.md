@@ -118,6 +118,11 @@ panel, and the `civSetting` threading through shell state, the world envelope an
 `resolveTerms()` returns catalog defaults for `fantasy` and the core-plus-pack words for every
 sci-fi setting; Grimdark already overrides the magic skill and capital to Warp.
 
+Setting packs also carry `organizations?: SettingOrganizationConfig` for organization archetype
+visibility, defaults, name patterns and starting-package overrides. The shared catalog lives in
+`src/data/organizations.ts` and resolution helpers live in `src/data/settings/index.ts`; see
+[organization-settings.md](organization-settings.md).
+
 ---
 
 ## 5. Phase A — Mechanism, vocabulary core, `astralTrek`

@@ -1,6 +1,6 @@
 # Plan — Setting-Driven Organization Archetypes
 
-**Status:** Proposed
+**Status:** Phase 1 delivered; phases 2–5 proposed
 **Goal:** One scale-independent organization archetype catalog, driven by setting packs, shared by
 Sector and System creation. Settings change labels, defaults, icons, name patterns and starting
 packages — not organization rules.
@@ -242,13 +242,22 @@ default (`10×`) unless the archetype overrides it.
 
 ## 8. Phases
 
-### Phase 1 — Catalog and resolution
+### Phase 1 — Catalog and resolution — **delivered**
 
-- Add `src/data/organizations.ts` with shared archetypes and starting-package definitions.
-- Extend `SettingPack` with `organizations?: SettingOrganizationConfig`.
-- Add resolution helpers in `src/data/settings/index.ts`.
-- Add legacy id aliases for current `FACTIONS_CATALOG` and `PF_ORGANIZATIONS_CATALOG` ids.
-- Unit tests for catalog resolution, hidden entries, overrides and aliases.
+- `src/data/organizations.ts` defines the shared archetypes (legacy ten plus MegaCorp, Trade League,
+  Research Institute, Intelligence Agency, Labor Combine, Media Network, Colonial Company,
+  AI Collective, Xeno Order and Machine Order) and starting packages.
+- `src/types/organizations.ts` defines `OrganizationArchetypeDef`, `OrganizationStartingPackage`,
+  `OrganizationArchetypeOverride` and `SettingOrganizationConfig`.
+- `SettingPack.organizations` accepts archetype overrides/hidden entries, defaults, name patterns and
+  package overrides.
+- `src/data/settings/index.ts` exposes `resolveOrganizationArchetypes()`,
+  `resolveOrganizationArchetype()`, `resolveOrganizationPackages()` and
+  `resolveOrganizationPackage()`.
+- Legacy `FACTIONS_CATALOG` types and `PF_ORGANIZATIONS_CATALOG` ids resolve through aliases; PF
+  organizations become starting packages rather than archetypes.
+- Tests cover catalog membership, package reference integrity, vocabulary labels, overrides,
+  hidden entries and legacy aliases.
 
 ### Phase 2 — Core archetypes and setting packs
 
