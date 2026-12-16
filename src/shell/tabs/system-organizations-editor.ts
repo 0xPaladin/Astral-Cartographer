@@ -10,8 +10,10 @@ import {
   PF_TEAMS_CATALOG
 } from "@/data/pathfinder-downtime";
 import {
+  getSettingPack,
   resolveOrganizationArchetype,
   resolveOrganizationArchetypes,
+  resolveOrganizationCategories,
   resolveOrganizationPackage,
   resolveOrganizationPackages
 } from "@/data/settings";
@@ -68,7 +70,7 @@ import {
 import { getMoneySymbol } from "@/model/units";
 import { Csv } from "@/services/io/csv";
 import type { AstralShellController } from "@/shell/shell-state";
-import type { Faction, FactionAllegiance, FactionCategory, FactionRelation } from "@/types/factions";
+import type { Faction, FactionAllegiance, FactionRelation } from "@/types/factions";
 import type {
   BurgManagerAssignment,
   BurgVehicleStatus,
@@ -124,7 +126,9 @@ function activeBurgIdOf(controller: AstralShellController): number | undefined {
 }
 
 function sectorFactionsOf(controller: AstralShellController): readonly Faction[] {
-  return controller.getSectorFactions?.() ?? [];
+  const sectorFactions = controller.getSectorFactions?.();
+  if (sectorFactions?.length) return sectorFactions;
+  return pack.factions ?? sectorFactions ?? [];
 }
 
 function factionLookup(factions: readonly Faction[], id: number | undefined): Faction | undefined {
@@ -225,20 +229,21 @@ export function mountSystemOrganizationsEditorPanel(
   };
 
   const archetypeOptions = () => {
-    const archetypes = resolveOrganizationArchetypes(settingId());
-    const groups = new Map<FactionCategory, typeof archetypes>();
-    for (const archetype of archetypes) {
-      const list = groups.get(archetype.category) ?? [];
-      list.push(archetype);
-      groups.set(archetype.category, list);
-    }
-    return [...groups.entries()]
-      .map(
-        ([category, list]) =>
-          `<optgroup label="${escapeHtml(factionCategoryLabel(category))}">${list
-            .map(archetype => `<option value="${escapeHtml(archetype.id)}">${escapeHtml(archetype.name)}</option>`)
-            .join("")}</optgroup>`
-      )
+    const sId = settingId();
+    const archetypes = resolveOrganizationArchetypes(sId);
+    return resolveOrganizationCategories(sId)
+      .map(category => {
+        const options = archetypes
+          .filter(archetype => archetype.category === category)
+          .map(
+            archetype =>
+              `<option value="${escapeHtml(archetype.id)}">${escapeHtml(archetype.icon)} ${escapeHtml(archetype.name)}</option>`
+          )
+          .join("");
+        return options
+          ? `<optgroup label="${escapeHtml(factionCategoryLabel(category, sId))}">${options}</optgroup>`
+          : "";
+      })
       .join("");
   };
 
@@ -246,6 +251,16 @@ export function mountSystemOrganizationsEditorPanel(
     resolveOrganizationPackages(settingId())
       .map(seed => `<option value="${escapeHtml(seed.id)}">${escapeHtml(seed.name)}</option>`)
       .join("");
+
+  const catalogNote = () => {
+    const sId = settingId();
+    const archetypes = resolveOrganizationArchetypes(sId);
+    const label = getSettingPack(sId).label;
+    return archetypes.length
+      ? `${label} · ${archetypes.length} ${t("archetypes")}`
+      : t("No archetypes in this setting — create a custom organization");
+  };
+  const defaultCatalogNote = catalogNote();
 
   container.innerHTML = /* html */ `
     <style>
@@ -267,6 +282,7 @@ export function mountSystemOrganizationsEditorPanel(
       </select>
       <select data-sys-org-new-anchor style="flex: 1.5 1 14em; min-width:0;"></select>
       <button type="button" class="astral-btn astral-btn--primary" data-sys-org-add>${t("+ Create")}</button>
+      <span class="boMuted" data-sys-org-catalog-note style="font-size:0.8em;">${escapeHtml(defaultCatalogNote)}</span>
       <div style="margin-left: auto; display: flex; gap: 4px; align-items: center;">
         <button type="button" class="boTogglePill active" data-sys-org-filter="all">${t("All")}</button>
         <button type="button" class="boTogglePill" data-sys-org-filter="region">${t("Regions")}</button>
@@ -331,7 +347,9 @@ export function mountSystemOrganizationsEditorPanel(
           parentHtml,
           extraActionsHtml,
           detailsTip: t("Edit organization & facilities"),
-          removeTip: t("Remove from system")
+          removeTip: t("Remove from system"),
+          settingId: settingId(),
+          categoryOptions: resolveOrganizationCategories(settingId())
         });
       })
       .join("");
@@ -564,6 +582,11 @@ export function mountSystemOrganizationsEditorPanel(
       const archetype = target.value ? resolveOrganizationArchetype(target.value, settingId()) : undefined;
       const packageSelect = container.querySelector<HTMLSelectElement>("[data-sys-org-new-package]");
       if (packageSelect) packageSelect.value = archetype?.startingPackageId ?? "";
+      const note = container.querySelector<HTMLElement>("[data-sys-org-catalog-note]");
+      if (note) {
+        note.textContent = archetype?.description || defaultCatalogNote;
+        note.title = archetype?.name ?? "";
+      }
       return;
     }
     const actionEl = target.closest<HTMLElement>("[data-action]");
@@ -739,7 +762,8 @@ export function openSystemOrganizationEditor(
   if (!faction) return;
   void Controllers.FactionsEditor.openOutpostsDialog(
     faction.i,
-    initialTab === "facilities" ? "crews" : "outposts"
+    initialTab === "facilities" ? "crews" : "outposts",
+    controller.getState().system?.society?.settingId
   ).then(() => {
     findEl("factionOutpostsDialog")?.addEventListener(
       "dialog:close",

@@ -8,8 +8,10 @@ import {
 } from "@/data/pathfinder-downtime";
 import {
   resolveOrganizationArchetype,
+  resolveOrganizationArchetypeDisplay,
   resolveOrganizationArchetypeId,
   resolveOrganizationArchetypes,
+  resolveOrganizationCategories,
   resolveOrganizationPackage,
   resolveOrganizationPackages,
   SETTING_PACKS,
@@ -140,6 +142,34 @@ describe("organization catalog resolution", () => {
     expect(archetypes.find(archetype => archetype.id === "trade_league")?.category).toBe("political");
     expect(archetypes.find(archetype => archetype.id === "test_guild")?.name).toBe("Test Guild");
     expect(resolveOrganizationPackage("megacorp", TEST_SETTING)?.teams).toEqual([{ teamId: "sage", count: 2 }]);
+  });
+
+  it("derives ordered categories from the visible catalog and keeps hidden archetypes displayable", () => {
+    expect(resolveOrganizationCategories("astralTrek")).toEqual([
+      "commercial",
+      "adventuring",
+      "underworld",
+      "religious",
+      "political",
+      "martial"
+    ]);
+
+    const hidden = Object.fromEntries(
+      resolveOrganizationArchetypes("astralImperium").map(archetype => [archetype.id, { hidden: true }])
+    );
+    SETTING_PACKS[TEST_SETTING] = {
+      ...SETTING_PACKS.fantasy,
+      id: TEST_SETTING,
+      label: "Empty Pack",
+      organizations: { archetypes: hidden }
+    };
+
+    expect(resolveOrganizationArchetypes(TEST_SETTING)).toEqual([]);
+    expect(resolveOrganizationCategories(TEST_SETTING)).toEqual([]);
+    expect(resolveOrganizationArchetype("megacorp", TEST_SETTING)).toBeUndefined();
+    expect(resolveOrganizationArchetypeDisplay("megacorp", TEST_SETTING)?.name).toBe("Megacorporation");
+    expect(resolveOrganizationArchetypeDisplay("thieves_guild", TEST_SETTING)?.id).toBe("shadow_syndicate");
+    expect(resolveOrganizationArchetypeDisplay("__custom_org", TEST_SETTING)).toBeUndefined();
   });
 
   it("resolves valid archetypes and starting packages for every shipped setting", () => {

@@ -14,6 +14,8 @@ vi.mock("@/controllers", () => ({
 }));
 
 import { Controllers } from "@/controllers";
+import { resolveOrganizationArchetypes, SETTING_PACKS } from "@/data/settings";
+import { teamName } from "@/data/settings/terms";
 import { Living } from "@/model/physical/living-generator";
 import { Factions, nodeBuildings, syncFactionState } from "@/model/political/factions-generator";
 import { noFinance } from "@/model/political/states-generator";
@@ -209,6 +211,12 @@ describe("FactionsEditor", () => {
     document.querySelector<HTMLInputElement>("#newFactionName")!.value = "";
     const typeSelect = document.querySelector<HTMLSelectElement>("#newFactionType")!;
     typeSelect.value = "megacorp";
+    typeSelect.dispatchEvent(new Event("change", { bubbles: true }));
+    const note = document.querySelector("#factionCatalogNote")!;
+    expect(note.textContent).toContain("corporate combine");
+    expect(
+      document.querySelector<HTMLOptionElement>('#newFactionType option[value="megacorp"]')?.textContent
+    ).toContain("Commercial Combine");
     document.querySelector<HTMLSelectElement>("#newFactionHq")!.value = "1";
     document.querySelector<HTMLButtonElement>("#createFactionButton")!.click();
 
@@ -220,6 +228,87 @@ describe("FactionsEditor", () => {
     expect(created.hq.teams?.some(team => team.teamId === "bureaucrats")).toBe(true);
     expect(created.hq.buildings?.some(building => building.templateId === "guildhall")).toBe(true);
     expect(created.hq.buildings?.[0]?.rooms.length).toBeGreaterThan(0);
+  });
+
+  it("hides sci-fi archetypes in Fantasy and keeps custom creation available", () => {
+    (options as unknown as { generation?: { setting?: string } }).generation = { setting: "fantasy" };
+    FactionsEditor.open();
+
+    expect(document.querySelector('#newFactionType option[value="megacorp"]')).toBeNull();
+    expect(document.querySelector('#newFactionType option[value="merchant_consortium"]')).toBeTruthy();
+    expect(document.querySelector("#factionCatalogNote")?.textContent).toContain("Fantasy");
+
+    document.querySelector<HTMLInputElement>("#newFactionName")!.value = "Custom Org";
+    document.querySelector<HTMLSelectElement>("#newFactionType")!.value = "";
+    document.querySelector<HTMLSelectElement>("#newFactionHq")!.value = "1";
+    document.querySelector<HTMLButtonElement>("#createFactionButton")!.click();
+    expect(Factions.active().some(faction => faction.name === "Custom Org")).toBe(true);
+  });
+
+  it("shows fallback archetype labels for hidden existing organizations", () => {
+    (options as unknown as { generation?: { setting?: string } }).generation = { setting: "fantasy" };
+    const faction = Factions.add({
+      name: "Hidden Combine",
+      category: "commercial",
+      type: "megacorp",
+      hq: { cell: 1, burgId: 1, fortified: false, secrecy: 0 }
+    });
+
+    openOutpostsDialog(faction.i);
+    expect(document.querySelector("#factionHeaderBadges")?.textContent).toContain("Megacorporation");
+  });
+
+  it("shows the empty-catalog note when a setting hides every archetype", () => {
+    const settingId = "__emptyOrgUi";
+    const hidden = Object.fromEntries(
+      resolveOrganizationArchetypes("astralTrek").map(archetype => [archetype.id, { hidden: true }])
+    );
+    SETTING_PACKS[settingId] = {
+      ...SETTING_PACKS.fantasy,
+      id: settingId,
+      label: "Empty Setting",
+      organizations: { archetypes: hidden }
+    };
+    try {
+      (options as unknown as { generation?: { setting?: string } }).generation = { setting: settingId };
+      FactionsEditor.open();
+
+      const typeSelect = document.querySelector<HTMLSelectElement>("#newFactionType")!;
+      expect(typeSelect.querySelectorAll("optgroup")).toHaveLength(0);
+      expect(typeSelect.querySelectorAll("option")).toHaveLength(1);
+      expect(document.querySelector("#factionCatalogNote")?.textContent).toContain("No archetypes");
+      expect(document.querySelectorAll("#factionsCategoryFilter option")).toHaveLength(1);
+
+      document.querySelector<HTMLInputElement>("#newFactionName")!.value = "Solo Org";
+      document.querySelector<HTMLSelectElement>("#newFactionHq")!.value = "1";
+      document.querySelector<HTMLButtonElement>("#createFactionButton")!.click();
+      expect(Factions.active().some(faction => faction.name === "Solo Org")).toBe(true);
+    } finally {
+      delete SETTING_PACKS[settingId];
+    }
+  });
+
+  it("applies setting vocabulary and archetype labels in Manage Organization", () => {
+    const faction = Factions.add({
+      name: "Great House",
+      category: "political",
+      type: "noble_league",
+      scale: 100,
+      hq: {
+        cell: 1,
+        burgId: 1,
+        fortified: false,
+        secrecy: 0,
+        teams: [{ id: "t1", teamId: "guards", targetCapital: "gp", count: 1 }]
+      }
+    });
+
+    openOutpostsDialog(faction.i, "crews", "astralImperium");
+    const dialog = document.querySelector("#factionOutpostsDialog")!;
+    expect(dialog.querySelector("#factionHeaderBadges")?.textContent).toContain("Great House");
+    expect(dialog.querySelector("#factionHeaderBadges")?.textContent).toContain("Great House League");
+    const teamOption = dialog.querySelector<HTMLOptionElement>('#pfAddTeamSelect option[value="guards"]')!;
+    expect(teamOption.textContent).toContain(teamName("guards", "", "astralImperium"));
   });
 
   it("filters factions by category and search", () => {

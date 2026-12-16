@@ -122,7 +122,9 @@ Setting packs also carry `organizations?: SettingOrganizationConfig` for organiz
 visibility, defaults, name patterns and starting-package overrides. The shared catalog lives in
 `src/data/organizations.ts` and resolution helpers live in `src/data/settings/index.ts`; all shipped
 packs provide their labels, additions and defaults, Fantasy hides the sci-fi-only archetypes, and
-Sector/System creation now seeds the selected archetype package. See
+Sector/System creation seeds the selected archetype package. Overview tables, add forms, category
+filters and Manage Organization resolve their labels/icons through the same helpers, with setting
+notes and fallback labels for hidden existing archetypes. See
 [organization-settings.md](organization-settings.md).
 
 ---

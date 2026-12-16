@@ -1,6 +1,6 @@
 # Plan — Setting-Driven Organization Archetypes
 
-**Status:** Phases 1–3 delivered; phases 4–5 proposed
+**Status:** Phases 1–4 delivered; phase 5 proposed
 **Goal:** One scale-independent organization archetype catalog, driven by setting packs, shared by
 Sector and System creation. Settings change labels, defaults, icons, name patterns and starting
 packages — not organization rules.
@@ -286,13 +286,23 @@ default (`10×`) unless the archetype overrides it.
 - Tests cover Sector package seeding/name fallback and System archetype/package seeding, including
   linked Sector faction creation and legacy aliases.
 
-### Phase 4 — UI vocabulary and polish
+### Phase 4 — UI vocabulary and polish — **delivered**
 
-- Apply resolved labels/icons consistently in both overview tables, add forms and Manage
-  Organization.
-- Replace remaining hardcoded category/archetype option lists.
-- Add empty/hidden archetype behavior and setting notes.
-- Regression tests for shared table markup and inline editing.
+- Both overview tables render through the shared row markup with setting-resolved category labels
+  and archetype icons/tooltips; category options keep the current category selectable even when a
+  setting hides every archetype.
+- Sector and System add forms group resolved archetypes by setting category labels, show resolved
+  icons and descriptions, and display a setting note with the visible archetype count or an
+  empty-catalog custom-organization hint. Category filters use the same resolved lists.
+- Manage Organization shows resolved category and archetype badges (including fallback labels/icons
+  for existing organizations whose archetype is hidden), resolves team/building/room/manager/capital
+  and scale vocabulary through the active setting, and receives the System setting when opened from
+  a system organization.
+- Added `resolveOrganizationArchetypeDisplay()` for existing hidden archetypes and
+  `resolveOrganizationCategories()` for ordered visible-category lists.
+- Regression tests cover shared column markup, setting labels, archetype icon fallback, hidden
+  archetype display, empty catalogs, setting notes, Manage Organization vocabulary, and System
+  inline editing.
 
 ### Phase 5 — Documentation and calibration
 

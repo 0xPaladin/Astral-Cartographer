@@ -1,4 +1,5 @@
 import { ALIGNMENTS } from "@/data/culture-traits";
+import { resolveOrganizationArchetypeDisplay, resolveOrganizationCategories } from "@/data/settings";
 import { factionCategoryLabel } from "@/data/settings/terms";
 import { Living } from "@/model/physical/living-generator";
 import { FACTION_SCALES } from "@/model/political/faction-scale";
@@ -140,6 +141,8 @@ export interface OrganizationRowOptions {
   extraActionsHtml?: string;
   detailsTip?: string;
   removeTip?: string;
+  settingId?: string;
+  categoryOptions?: readonly FactionCategory[];
 }
 
 /** The shared organization overview row HTML used at Sector and System scale. */
@@ -156,19 +159,16 @@ export function renderOrganizationOverviewRow(
         `Marker ${faction.hq.markerId}`)
       : `Cell ${faction.hq.cell}`;
 
-  const categories: FactionCategory[] = [
-    "commercial",
-    "adventuring",
-    "underworld",
-    "religious",
-    "political",
-    "martial"
-  ];
+  const baseCategories = options.categoryOptions ?? resolveOrganizationCategories(options.settingId);
+  const categories = baseCategories.includes(faction.category) ? baseCategories : [...baseCategories, faction.category];
+  const archetype = resolveOrganizationArchetypeDisplay(faction.type, options.settingId);
+  const icon = faction.icon || archetype?.icon || "⚔️";
+  const iconTip = archetype ? `${archetype.name} — ${t("Change icon")}` : t("Change icon");
   const allegiances: FactionAllegiance[] = ["state_arm", "chartered", "autonomous", "clandestine", "hostile"];
   const catOptions = categories
     .map(
       c =>
-        `<option value="${c}" ${faction.category === c ? "selected" : ""}>${escapeHtml(factionCategoryLabel(c))}</option>`
+        `<option value="${c}" ${faction.category === c ? "selected" : ""}>${escapeHtml(factionCategoryLabel(c, options.settingId))}</option>`
     )
     .join("");
   const allgOptions = allegiances
@@ -193,7 +193,7 @@ export function renderOrganizationOverviewRow(
       <div data-col="locate" class="pointer icon-dot-circled" data-action="locate" data-tip="${t("Locate HQ on map")}"></div>
       <fill-box fill="${faction.color}" data-col="color" data-action="color" data-tip="${t("Change color")}"></fill-box>
       <input class="name" value="${escapeHtml(faction.name)}" data-col="name" data-action="rename" data-tip="${t("Click to rename")}" />
-      <span data-col="icon" class="pointer" data-action="icon" data-tip="${t("Change icon")}" style="text-align: center; font-size: 1.1em;">${faction.icon || "⚔️"}</span>
+      <span data-col="icon" class="pointer" data-action="icon" data-tip="${escapeHtml(iconTip)}" style="text-align: center; font-size: 1.1em;">${escapeHtml(icon)}</span>
       <select data-col="category" data-action="category">${catOptions}</select>
       <select data-col="allegiance" data-action="allegiance">${allgOptions}</select>
       <select data-col="alignment" data-action="alignment">${alignmentOptions}</select>

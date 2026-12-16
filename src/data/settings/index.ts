@@ -6,6 +6,7 @@ import {
   ORGANIZATION_PACKAGE_ALIASES
 } from "@/data/organizations";
 import type { Good } from "@/types/economy";
+import type { FactionCategory } from "@/types/factions";
 import type { OrganizationArchetypeDef, OrganizationStartingPackage } from "@/types/organizations";
 import { ASTRAL_IMPERIUM_PACK } from "./astral-imperium";
 import { ASTRAL_TREK_PACK } from "./astral-trek";
@@ -117,29 +118,40 @@ export function resolveOrganizationArchetypeId(id: string): string {
   return CORE_ORGANIZATION_ARCHETYPES[id] ? id : (ORGANIZATION_ARCHETYPE_ALIASES[id] ?? id);
 }
 
+function mergeOrganizationArchetype(
+  id: string,
+  config: SettingPack["organizations"],
+  terms: ReturnType<typeof resolveTerms>
+): OrganizationArchetypeDef {
+  const base = CORE_ORGANIZATION_ARCHETYPES[id] ?? fallbackOrganizationArchetype(id);
+  const override = config?.archetypes?.[id];
+  const { hidden: _hidden, ...overrideFields } = override ?? {};
+  const merged: OrganizationArchetypeDef = {
+    ...base,
+    ...definedEntries(overrideFields),
+    ...definedEntries(config?.defaults?.[id]),
+    id
+  };
+  const namePatterns = config?.namePatterns?.[id] ?? merged.namePatterns;
+  if (namePatterns) merged.namePatterns = namePatterns;
+  const label = terms.factionArchetypes[id];
+  if (label) merged.name = label;
+  return merged;
+}
+
+function organizationArchetypeIds(config: SettingPack["organizations"]): Set<string> {
+  return new Set([...Object.keys(CORE_ORGANIZATION_ARCHETYPES), ...Object.keys(config?.archetypes ?? {})]);
+}
+
 /** Resolve the organization archetype catalog for a setting, with hidden entries removed. */
 export function resolveOrganizationArchetypes(settingId?: string): OrganizationArchetypeDef[] {
   const pack = getSettingPack(settingId);
   const config = pack.organizations;
   const terms = resolveTerms(settingId);
-  const ids = new Set([...Object.keys(CORE_ORGANIZATION_ARCHETYPES), ...Object.keys(config?.archetypes ?? {})]);
   const result: OrganizationArchetypeDef[] = [];
-  for (const id of ids) {
-    const base = CORE_ORGANIZATION_ARCHETYPES[id] ?? fallbackOrganizationArchetype(id);
-    const override = config?.archetypes?.[id];
-    if (override?.hidden) continue;
-    const { hidden: _hidden, ...overrideFields } = override ?? {};
-    const merged: OrganizationArchetypeDef = {
-      ...base,
-      ...definedEntries(overrideFields),
-      ...definedEntries(config?.defaults?.[id]),
-      id
-    };
-    const namePatterns = config?.namePatterns?.[id] ?? merged.namePatterns;
-    if (namePatterns) merged.namePatterns = namePatterns;
-    const label = terms.factionArchetypes[id];
-    if (label) merged.name = label;
-    result.push(merged);
+  for (const id of organizationArchetypeIds(config)) {
+    if (config?.archetypes?.[id]?.hidden) continue;
+    result.push(mergeOrganizationArchetype(id, config, terms));
   }
   return result;
 }
@@ -148,6 +160,34 @@ export function resolveOrganizationArchetypes(settingId?: string): OrganizationA
 export function resolveOrganizationArchetype(id: string, settingId?: string): OrganizationArchetypeDef | undefined {
   const resolvedId = resolveOrganizationArchetypeId(id);
   return resolveOrganizationArchetypes(settingId).find(archetype => archetype.id === resolvedId);
+}
+
+/** Resolve an existing organization's archetype even when the setting hides it from creation. */
+export function resolveOrganizationArchetypeDisplay(
+  id: string,
+  settingId?: string
+): OrganizationArchetypeDef | undefined {
+  const resolvedId = resolveOrganizationArchetypeId(id);
+  const config = getSettingPack(settingId).organizations;
+  if (!organizationArchetypeIds(config).has(resolvedId)) return undefined;
+  return mergeOrganizationArchetype(resolvedId, config, resolveTerms(settingId));
+}
+
+const ORGANIZATION_CATEGORY_ORDER: FactionCategory[] = [
+  "commercial",
+  "adventuring",
+  "underworld",
+  "religious",
+  "political",
+  "martial"
+];
+
+/** Categories present in a setting's resolved archetype catalog, in stable display order. */
+export function resolveOrganizationCategories(settingId?: string): FactionCategory[] {
+  const present = new Set(resolveOrganizationArchetypes(settingId).map(archetype => archetype.category));
+  const ordered = ORGANIZATION_CATEGORY_ORDER.filter(category => present.has(category));
+  for (const category of present) if (!ordered.includes(category)) ordered.push(category);
+  return ordered;
 }
 
 /** Resolve all starting packages for a setting. */
