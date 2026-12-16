@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { editJournal, installEditJournal } from "@/bridge/edit-journal";
 import { SYSTEM_HOOK_IDS, type SystemHook, systemHook } from "@/data/system-hooks";
 import { Burgs } from "@/model/political/burgs-generator";
-import { eligibleHooks, hookReadingHtml, nextHook, systemHookFor } from "./system-hooks";
+import { eligibleHooks, hookReadingHtml, nextHook, systemHookFor, systemHooksMap } from "./system-hooks";
 
 interface TestBurg {
   i: number;
@@ -310,5 +310,47 @@ describe("system hooks model", () => {
     expect(html).toContain("&lt;Beacon&gt;");
     expect(html).toContain("&lt;beyond&gt;");
     expect(SYSTEM_HOOK_IDS.length).toBe(79);
+  });
+
+  it("interpolates {good} per system for major-exporter without mutating the catalog", () => {
+    vi.stubGlobal("options", {
+      map: {
+        seed: "Dynamic-Seed",
+        graph: { width: 1000 },
+        goods: [
+          { i: 1, name: "Common Metals", value: 2 },
+          { i: 2, name: "Exotic Jewels", value: 14 },
+          { i: 3, name: "Helium-3", value: 6 }
+        ]
+      },
+      generation: { setting: "astralTrek" }
+    });
+    const p = makeSector(4);
+    Object.assign(p.cells, { good: [0, 0, 3, 0] });
+    const b1 = p.burgs[1] as TestBurg & { production?: Array<[number, number]> };
+    const b2 = p.burgs[2] as TestBurg & { production?: Array<[number, number]> };
+    const b3 = p.burgs[3] as TestBurg & { production?: Array<[number, number]> };
+    const b4 = p.burgs[4] as TestBurg & { production?: Array<[number, number]> };
+
+    b1.systemHook = "major-exporter";
+    b1.production = [
+      [1, 5],
+      [2, 2]
+    ]; // 2*14=28 > 5*2=10 -> Exotic Jewels
+    b2.systemHook = "major-exporter";
+    b2.production = [[1, 8]]; // Common Metals
+    b3.systemHook = "major-exporter"; // no production, falls back to cell 2 deposit -> Helium-3
+    b4.systemHook = "major-exporter"; // no production or deposit -> one export
+
+    const map = systemHooksMap();
+    expect(systemHookFor(1)!.hook.reading).toBe("Everything else here is logistics; exotic jewels is the point.");
+    expect(map.get(2)!.hook.reading).toBe("Everything else here is logistics; common metals is the point.");
+    expect(map.get(3)!.hook.reading).toBe("Everything else here is logistics; helium-3 is the point.");
+    expect(map.get(4)!.hook.reading).toBe("Everything else here is logistics; one export is the point.");
+
+    // Raw catalog entry stays templated; passing raw hook with/without burgId never leaks "{good}"
+    expect(systemHook("major-exporter")!.reading).toContain("{good}");
+    expect(hookReadingHtml(systemHook("major-exporter")!, 1)).toContain("exotic jewels is the point.");
+    expect(hookReadingHtml(systemHook("major-exporter")!)).toContain("one export is the point.");
   });
 });

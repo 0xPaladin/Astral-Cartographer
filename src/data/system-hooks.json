@@ -18,7 +18,7 @@
     "name": "Major Exporter",
     "group": "production",
     "icon": "💼",
-    "reading": "Everything else here is logistics; one export is the point."
+    "reading": "Everything else here is logistics; {good} is the point."
   },
   "mining-concern": {
     "name": "Belt Mining Concern",

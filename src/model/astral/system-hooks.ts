@@ -24,6 +24,7 @@ export interface SystemHookRead {
 
 interface HookedBurg extends ChartFactBurg {
   systemHook?: string;
+  production?: Array<[goodId: number, units: number]>;
 }
 
 interface PassResult {
@@ -42,7 +43,8 @@ const BOOST_WEIGHT = 4;
 export function systemHooksMap(): Map<number, SystemHookRead> {
   const out = new Map<number, SystemHookRead>();
   for (const [burgId, id] of runHookPass().assigned) {
-    const hook = systemHook(id);
+    const burg = livingBurg(burgId);
+    const hook = burg ? resolveHook(id, burg) : undefined;
     if (hook) out.set(burgId, { burgId, id, hook });
   }
   return out;
@@ -50,9 +52,10 @@ export function systemHooksMap(): Map<number, SystemHookRead> {
 
 /** The system's hook: its stored id when valid, else the chart's deterministic roll pass. */
 export function systemHookFor(burgId: number): SystemHookRead | null {
-  if (!livingBurg(burgId)) return null;
+  const burg = livingBurg(burgId);
+  if (!burg) return null;
   const id = runHookPass().assigned.get(burgId);
-  const hook = id ? systemHook(id) : undefined;
+  const hook = id ? resolveHook(id, burg) : undefined;
   return id && hook ? { burgId, id, hook } : null;
 }
 
@@ -78,16 +81,19 @@ export function eligibleHooks(burgId: number): string[] {
 }
 
 /** The body of a system's hook (its reading without the name). */
-export function hookBodyHtml(hook: SystemHook): string {
-  return `<p class="astral-hook__reading">${escapeHtml(hook.reading)}</p>`;
+export function hookBodyHtml(hook: SystemHook, burgId?: number): string {
+  const reading = hook.reading.includes("{good}")
+    ? interpolateReading(hook.reading, burgId !== undefined ? livingBurg(burgId) : null)
+    : hook.reading;
+  return `<p class="astral-hook__reading">${escapeHtml(reading)}</p>`;
 }
 
 /** The formatted readout for a system's hook: icon, name and one-line reading. */
-export function hookReadingHtml(hook: SystemHook): string {
+export function hookReadingHtml(hook: SystemHook, burgId?: number): string {
   return (
     `<div class="astral-hook">` +
     `<div class="astral-hook__name"><span class="astral-hook__icon">${escapeHtml(hook.icon)}</span> ${escapeHtml(hook.name)}</div>` +
-    hookBodyHtml(hook) +
+    hookBodyHtml(hook, burgId) +
     `</div>`
   );
 }
@@ -195,4 +201,47 @@ function pickHook(burg: HookedBurg, pool: readonly string[], nearbyFamilies: Set
 
 function mapSeed(): string {
   return typeof options === "undefined" ? "" : (options?.map?.seed ?? "");
+}
+
+function resolveHook(id: string, burg: HookedBurg): SystemHook | undefined {
+  const raw = systemHook(id);
+  if (!raw) return undefined;
+  if (!raw.reading.includes("{good}")) return raw;
+  return { ...raw, reading: interpolateReading(raw.reading, burg) };
+}
+
+function interpolateReading(reading: string, burg: HookedBurg | null): string {
+  return reading.replaceAll("{good}", leadingGoodName(burg) ?? "one export");
+}
+
+function leadingGoodName(burg: HookedBurg | null): string | undefined {
+  if (!burg || typeof options === "undefined") return undefined;
+  const goods = options?.map?.goods;
+  if (!Array.isArray(goods) || !goods.length) return undefined;
+  const byId = new Map(goods.filter(Boolean).map(good => [good.i, good]));
+
+  let bestName: string | undefined;
+  let bestScore = -1;
+  let bestUnits = -1;
+  let bestId = Number.MAX_SAFE_INTEGER;
+  for (const [goodId, units] of burg.production ?? []) {
+    if (!(units > 0)) continue;
+    const good = byId.get(goodId);
+    if (!good?.name) continue;
+    const score = units * (good.value || 1);
+    if (score > bestScore || (score === bestScore && (units > bestUnits || (units === bestUnits && goodId < bestId)))) {
+      bestScore = score;
+      bestUnits = units;
+      bestId = goodId;
+      bestName = good.name.toLowerCase();
+    }
+  }
+  if (bestName) return bestName;
+
+  if (typeof pack !== "undefined" && burg.cell !== undefined) {
+    const depositId = pack.cells?.good?.[burg.cell] ?? 0;
+    const deposit = depositId ? byId.get(depositId) : undefined;
+    if (deposit?.name) return deposit.name.toLowerCase();
+  }
+  return undefined;
 }

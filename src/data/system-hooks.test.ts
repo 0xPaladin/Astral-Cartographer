@@ -120,7 +120,7 @@ describe("system hooks catalog", () => {
   it("gives every hook a non-empty reading, valid group and glyph icon", () => {
     for (const [id, hook] of Object.entries(SYSTEM_HOOKS)) {
       expect(hook.reading.trim(), id).toBeTruthy();
-      expect(hook.reading, id).not.toContain("{");
+      for (const token of hook.reading.match(/\{[^}]+\}/g) ?? []) expect(token, id).toBe("{good}");
       expect(SYSTEM_HOOK_GROUPS.includes(hook.group), `${id} has unknown group ${hook.group}`).toBe(true);
       expect(hook.icon.trim(), id).toBeTruthy();
       expect(Icons.reference(hook.icon), id).toMatch(/^glyph-/);

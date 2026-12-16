@@ -247,7 +247,7 @@ Every star system also gets **one hook** — shown in the UI as its **Reason** �
 
 **Single-pass determinism.** Unset systems roll in a fixed pass (`population` descending, `id` ascending) after all stored GM picks are pre-claimed against quotas. **Stored hooks never shift**; when a GM rolls or picks a capped hook on one system, neighboring derived hooks recompute deterministically around the claimed slot. Rolling or picking writes `burg.systemHook` through `Burgs` and rides the edit journal; GM picks are never gated by requirements or caps.
 
-**The surfaces.** The **Star Systems** overview adds a **Reason** column (icon + name), plain-text search matching hook names, and a CSV column; the **System Editor** adds a **Reason** block above **Tags** with a **Roll** button and grouped selector; the map tooltip includes the hook name after the star class. The design lives in [`docs/plans/system-hooks.md`](../plans/system-hooks.md).
+**The surfaces.** The **Star Systems** overview adds a **Reason** column (icon + name), plain-text search matching hook names, and a CSV column; the **System Editor** adds a **Reason** block above **Tags** with a **Roll** button and grouped selector (with **Major Exporter** dynamically naming the system's leading produced good); the map tooltip includes the hook name after the star class. The design lives in [`docs/plans/system-hooks.md`](../plans/system-hooks.md).
 
 The Display tab's Sector Layers chips toggle the chart layers (**Population**, **Gravity Shoals**, **Nebulae**, **Currents**, **Systems**, **Megaships**, **States**, **Sectors**, **Borders**, **Zones**, **Hyperlanes**, **Networks**, **Military**, **Factions**, **Characters**, **Anomalies**, **Labels**, **Sensor Grid**, and **Scale Bar**).
 
@@ -559,11 +559,12 @@ As detailed in [`docs/plans/mod-merge-plan.md`](../plans/mod-merge-plan.md):
   system — a generic 114-tag catalog with conflict pairs, seeded until rolled or picked, shown in the
   System Editor, the inspector card and the Star Systems overview. The design is in
   [`docs/plans/world-tags.md`](../plans/world-tags.md).
-- **Shipped (system hooks — Phases 1–4)**: every star system gets one **Reason** from a generic
+- **Shipped (system hooks — Phases 1–4, 6)**: every star system gets one **Reason** from a generic
   79-hook catalog (`src/data/system-hooks.json`), rolled in a deterministic quota- and boost-aware
-  pass over extended chart facts (`burg.systemHook` on the edit journal), and shown in the Star
-  Systems overview (Reason column, search, CSV), System Editor (Reason block), and map tooltip. The
-  design is in [`docs/plans/system-hooks.md`](../plans/system-hooks.md).
+  pass over extended chart facts (`burg.systemHook` on the edit journal), with dynamic `{good}`
+  interpolation for `major-exporter`, and shown in the Star Systems overview (Reason column, search,
+  CSV), System Editor (Reason block), and map tooltip. The design is in
+  [`docs/plans/system-hooks.md`](../plans/system-hooks.md).
 - **Shipped (system chart)**: the **`3D Orrery | 2D Chart`** toggle at system scale and the layered
   2D System Chart (`system-chart-layout.ts` + `system-chart-stage.ts`) — claim and culture rings
   split by each polity's share of a world's land, moons in smaller sub-rows with unclaimed ones

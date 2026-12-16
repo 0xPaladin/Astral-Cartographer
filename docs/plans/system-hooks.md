@@ -1,6 +1,6 @@
 # Plan — System Hooks: every system gets a reason
 
-**Created:** 2026-12-16. **Status:** Phases 1–4 shipped (the 79-hook catalog; shared extended `ChartFacts`; deterministic quota-aware roll pass, `burg.systemHook` storage and journal; Reason column/search/CSV in Star Systems overview, Reason block in System Editor, and `systemTip`).
+**Created:** 2026-12-16. **Status:** Phases 1–4 and 6 shipped (the 79-hook catalog; shared extended `ChartFacts`; deterministic quota-aware roll pass, `burg.systemHook` storage and journal; Reason column/search/CSV in Star Systems overview, Reason block in System Editor, `systemTip`, and dynamic `{good}` readings for `major-exporter`; Phase 5 chart icon stays optional/pending).
 
 **Companions:** [world-tags.md](world-tags.md) (the storage and roll precedent this follows), [astral-anomalies.md](astral-anomalies.md) (the anomaly families the rolls read), [sector-premises.md](sector-premises.md).
 
@@ -88,7 +88,8 @@ Imported with `with { type: "json" }` like the tags; the `.ts` file gives types,
 - **`reading`** is the one-line legend, written in the anomaly legends' voice. The **key is the pointer**;
   stable kebab-case, never renamed.
 - The **`{good}`** token in `major-exporter`'s reading interpolates the system's leading produced good at read
-  time (Phase 6; until then it ships with `"Everything else here is logistics; one export is the point."`).
+  time (Phase 6 shipped: ranked by `units × value` from `burg.production`, falling back to `pack.cells.good`,
+  then `"one export"`).
 
 Where a concept exists in both layers the hook names the *function* and the tag the *trope*: tag `trade-hub` ↔
 hook `toll-gate`, tag `major-spaceyard` ↔ hook `fleet-anchorage`. A system may carry either without the other.
@@ -282,7 +283,7 @@ catalog's descriptive role.
 | **3 — Model** ✅ | The roll pass (order, quotas, 4× anomaly boosts, fallback), `systemHookFor` / `nextHook` / `eligibleHooks` / `hookReadingHtml`, `Burg.systemHook`, `Burgs.setSystemHook` / `rollSystemHook` on the edit journal. | `src/model/astral/system-hooks.ts`, `burgs-generator.ts`, `edit-journal.ts` | Determinism; quotas; stored wins; unknown falls back; the journal round-trip. | M |
 | **4 — Surfaces** ✅ | Overview Reason column (icon + name, search + CSV), editor Reason block (Roll + grouped select + `.astral-hook` card), `systemTip` line (`StarSystem.hook`), and `systemHooksMap` batch pass. | `astral-systems.ts`, `astral-system-editor.ts`, `astral-naming.ts`, `tag.css` | Overview, editor, and tooltip tests pass. | M |
 | **5 — Chart icon (optional)** | The hook emoji on the system marker, zoom-gated, behind a Display chip. | `src/renderers/astral/system-markers.ts` | Toggling the chip redraws. | S |
-| **6 — Dynamic readings (optional)** | The `{good}` token interpolates the leading produced good. | `system-hooks.ts` | `major-exporter` names each system's own good. | S |
+| **6 — Dynamic readings (optional)** ✅ | The `{good}` token interpolates each system's leading produced good (`burg.production` by value, `pack.cells.good` deposit fallback, else `"one export"`). | `system-hooks.ts`, `system-hooks.json` | `major-exporter` names each system's own good. | S |
 | **7 — Implications (optional)** | 2–4 play bullets per hook (`implications: string[]`), rendered under the reading. | data + formatter | The block reads substantially. | L |
 | **Parked** | Mechanical economy effects (a forge-world weight on industry), pack renames, fantasy-burg hooks, hooks driving organizations or characters. | — | — | — |
 

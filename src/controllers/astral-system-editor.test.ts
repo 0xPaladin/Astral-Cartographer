@@ -81,6 +81,7 @@ describe("AstralSystemEditor Reason block", () => {
       map: {
         seed: "Editor-Seed",
         graph: { width: 1000, height: 1000 },
+        goods: [{ i: 1, name: "Exotic Jewels", value: 14 }],
         units: { population: { scale: 1000, urbanization: { rate: 1 } }, money: { unit: "Cr" } }
       },
       generation: { setting: "astralTrek" }
@@ -146,6 +147,12 @@ describe("AstralSystemEditor Reason block", () => {
     const initialId = select.value;
     const body = document.getElementById("systemHookBody")!;
     expect(body.textContent).toContain(systemHook(initialId)!.reading);
+
+    // Pick major-exporter and verify dynamic {good} interpolation
+    (pack.burgs[1] as { production?: Array<[number, number]> }).production = [[1, 3]];
+    select.value = "major-exporter";
+    select.dispatchEvent(new Event("change"));
+    expect(body.textContent).toContain("exotic jewels is the point.");
 
     // Pick writes burg.systemHook and updates reading
     select.value = "dark-reserve";
