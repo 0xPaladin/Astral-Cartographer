@@ -6,7 +6,8 @@ import {
   attachFormationCharacter,
   detachFormationCharacter,
   formationCharacters,
-  generateFormationCharacter
+  generateFormationCharacter,
+  regimentCharacterFigures
 } from "./formation-characters";
 
 function setup(): Formation {
@@ -96,5 +97,35 @@ describe("formation characters", () => {
     (globalThis.options as any).generation = { setting: "fantasy" };
     const plainId = generateFormationCharacter(1, 0);
     expect(Characters.get(plainId)?.powerTier).toBeUndefined();
+  });
+
+  it("collects living figures attached to regiments' formations and crews, deduped", () => {
+    const formation = setup();
+    const group = {
+      i: 1,
+      state: 1,
+      theater: 0,
+      parent: 0,
+      echelon: "strikeGroup",
+      role: "frontier",
+      name: "Strike Group",
+      icon: "x",
+      homeSystem: 1,
+      stationSystem: 1,
+      regimentIds: [],
+      childIds: [],
+      readiness: 1
+    } as Formation;
+    pack.states[1].formations!.push(group);
+    const attached = Characters.add({ name: "Admiral", culture: 1, birth: 950 });
+    const crew = Characters.add({ name: "Captain", culture: 1, birth: 950 });
+    const dead = Characters.add({ name: "Fallen", culture: 1, birth: 900, death: 990 });
+    formation.characterIds = [attached.i, dead.i];
+
+    const figures = regimentCharacterFigures([
+      { state: 1, formationId: 1, crew: [crew.i, attached.i] },
+      { state: 1, formationId: 0 }
+    ]);
+    expect(figures.map(figure => figure.i).sort()).toEqual([attached.i, crew.i].sort());
   });
 });

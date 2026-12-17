@@ -1,5 +1,6 @@
 import { Controllers } from "@/controllers";
 import { SPACE_POPULATION_SCALE } from "@/data/battle-options";
+import { powerTierLabel } from "@/data/character-powers";
 import { roleName } from "@/data/settings/terms";
 import { Pack } from "@/model/graph/pack-generator";
 import { Icons } from "@/model/icons";
@@ -163,6 +164,7 @@ function renderDialog(state: State, formation: Formation): void {
               <th style="text-align:left">${t("Name")}</th>
               <th style="text-align:left">${t("Culture")}</th>
               <th style="text-align:left">${t("Role")}</th>
+              <th style="text-align:left">${t("Tier")}</th>
               <th style="text-align:left">${t("Status")}</th>
               <th></th>
             </tr>
@@ -171,7 +173,7 @@ function renderDialog(state: State, formation: Formation): void {
             ${
               attached.length
                 ? attached.map(renderCharacterRow).join("")
-                : `<tr><td colspan="5" style="opacity:0.65">${t("No characters attached.")}</td></tr>`
+                : `<tr><td colspan="6" style="opacity:0.65">${t("No characters attached.")}</td></tr>`
             }
           </tbody>
         </table>
@@ -216,10 +218,13 @@ function renderCharacterRow(character: HistoricalFigure): string {
   const role = character.roles?.find(entry => entry.to === undefined) ?? character.roles?.[character.roles.length - 1];
   const roleText = role ? roleName(role.type, capitalize(role.type)) : "—";
   const culture = pack.cultures?.[character.culture]?.name ?? "";
+  const tier = character.powerTier ?? 0;
+  const tierText = tier > 0 ? escapeHtml(powerTierLabel(tier)) : "—";
   return /* html */ `<tr data-character-row="${character.i}">
     <td>${escapeHtml(character.name)}</td>
     <td>${escapeHtml(culture)}</td>
     <td>${escapeHtml(roleText)}</td>
+    <td>${tierText}</td>
     <td>${escapeHtml(Characters.status(character))}</td>
     <td><button class="icon-trash" data-detach-character="${character.i}" data-tip="${t("Remove")}" style="padding:0 2px"></button></td>
   </tr>`;

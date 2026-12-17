@@ -112,6 +112,7 @@ import {
   stateStashTarget
 } from "@/model/physical/living-stash";
 import { type Formation, formationComponentIds, topLevelFormations } from "@/model/political/astral-forces";
+import { sideBattleMultiplier } from "@/model/political/battle-power";
 import { type Burg, Burgs } from "@/model/political/burgs-generator";
 import { computeDowntimeBreakdown, resolveDowntimeDay, zeroCapitalPool } from "@/model/political/downtime-engine";
 import { FactionArmies } from "@/model/political/faction-armies";
@@ -4969,8 +4970,8 @@ class LivingModel {
       modifiers.attackerCrossedRiver = false;
       modifiers.defenderTerrain = false;
     }
-    modifiers.attackerPowerMult = Military.getBattleMultiplier(attackerRegiment);
-    modifiers.defenderPowerMult = Military.getBattleMultiplier(defenderRegiment);
+    modifiers.attackerPowerMult = sideBattleMultiplier([attackerRegiment]);
+    modifiers.defenderPowerMult = sideBattleMultiplier([defenderRegiment]);
 
     const session = initBattleSession({
       config,

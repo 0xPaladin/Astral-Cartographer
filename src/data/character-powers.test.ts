@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { SETTING_PACKS } from "@/data/settings";
 import {
   characterPowerMult,
+  characterPowerSummary,
   clampPowerTier,
   ensurePowerTier,
   MAX_POWER_MULTIPLIER,
@@ -128,5 +129,22 @@ describe("character power tiers", () => {
     expect(characterPowerMult([{ powerTier: 3 }], 1_000, "cosmicSupers")).toBeCloseTo(2.5, 10);
     expect(characterPowerMult([{ powerTier: 4 }, { powerTier: 4 }], 10_000, "cosmicSupers")).toBeCloseTo(2.8, 10);
     expect(characterPowerMult([{ powerTier: 6 }], 100, "cosmicSupers")).toBe(MAX_POWER_MULTIPLIER);
+    expect(characterPowerMult([{ powerTier: 6 }], 100, "fantasy")).toBe(1);
+  });
+
+  it("summarises the per-character breakdown for the modifiers line", () => {
+    const summary = characterPowerSummary(
+      [
+        { i: 1, name: "Admiral Vex", powerTier: 3 },
+        { i: 2, name: "Bystander" }
+      ],
+      1_000,
+      "cosmicSupers"
+    );
+    expect(summary.mult).toBeCloseTo(2.5, 10);
+    expect(summary.entries).toEqual([
+      { figureId: 1, name: "Admiral Vex", tier: 3, label: "Planetary", power: 1_500, bonus: 1.5 }
+    ]);
+    expect(characterPowerSummary([{ i: 1, powerTier: 3 }], 1_000, "fantasy")).toEqual({ mult: 1, entries: [] });
   });
 });

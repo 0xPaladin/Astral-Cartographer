@@ -115,7 +115,48 @@ export function characterPowerMult(
   sidePower: number,
   settingId?: string
 ): number {
+  if (powerTierMax(settingId) <= 0) return 1;
   const total = figures.reduce((sum, figure) => sum + tierPower(figure.powerTier ?? 0, settingId), 0);
   if (!sidePower || total <= 0) return 1;
   return Math.min(1 + total / sidePower, MAX_POWER_MULTIPLIER);
+}
+
+export interface CharacterPowerEntry {
+  figureId: number;
+  name: string;
+  tier: number;
+  label: string;
+  power: number;
+  /** share of the side's power this figure adds, before the clamp */
+  bonus: number;
+}
+
+export interface CharacterPowerSummary {
+  mult: number;
+  entries: CharacterPowerEntry[];
+}
+
+/** Side multiplier plus the per-character breakdown for the battle modifiers line. */
+export function characterPowerSummary(
+  figures: readonly { i: number; name?: string; powerTier?: number }[],
+  sidePower: number,
+  settingId?: string
+): CharacterPowerSummary {
+  const mult = characterPowerMult(figures, sidePower, settingId);
+  if (powerTierMax(settingId) <= 0) return { mult, entries: [] };
+  const entries = figures
+    .filter(figure => (figure.powerTier ?? 0) > 0)
+    .map(figure => {
+      const tier = figure.powerTier!;
+      const power = tierPower(tier, settingId);
+      return {
+        figureId: figure.i,
+        name: figure.name ?? `#${figure.i}`,
+        tier,
+        label: powerTierLabel(tier, settingId),
+        power,
+        bonus: sidePower > 0 ? power / sidePower : 0
+      };
+    });
+  return { mult, entries };
 }
