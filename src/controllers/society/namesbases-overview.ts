@@ -40,22 +40,20 @@ const columns: EditorColumn<Row>[] = [
   {
     key: "name",
     label: t("Namesbase"),
-    width: "12em",
     permanent: true,
     sortBy: ({ base }) => base.name,
     sortType: "alpha",
     defaultSort: "asc"
   },
-  { key: "status", label: t("Status"), width: "6em", sortBy: ({ status }) => status, sortType: "alpha" },
+  { key: "status", label: t("Status"), sortBy: ({ status }) => status, sortType: "alpha" },
   {
     key: "cultures",
     label: t("Cultures"),
-    width: "14em",
     sortBy: ({ cultures }) => cultures.length,
     sortType: "number"
   },
-  { key: "edit", width: "1.4em", permanent: true, sortBy: ({ i }) => i },
-  { key: "remove", width: "1.4em", permanent: true, sortBy: ({ i }) => i }
+  { key: "edit", permanent: true, sortBy: ({ i }) => i },
+  { key: "remove", permanent: true, sortBy: ({ i }) => i }
 ];
 const table = initEditorTable<Row>({ dialogId, getData: getRows, onUpdate: renderRows });
 
@@ -88,9 +86,9 @@ function renderDialog(): void {
 
   const html = /* html */ `<div id="${dialogId}" class="dialog stable editorDialog tableEditorDialog">
       <div id="namesbasesBody" class="table">${renderEditorHeader({ dialogId, columns })}</div>
-      <div class="editorFilters">
-        <label>${t("Search")}:
-          <input id="namesbasesSearch" type="search" value="${escapeHtml(filterState.search)}" /></label>
+      <div id="namesbasesFilters" class="editorFilters">
+        <label for="namesbasesSearch">${t("Search")}:
+          <input id="namesbasesSearch" type="search" autocomplete="off" value="${escapeHtml(filterState.search)}" /></label>
       </div>
       <div id="namesbasesFooter" class="totalLine">
         <div>${t("Namesbases")}: <span id="namesbasesNumber"></span></div>
@@ -141,13 +139,15 @@ function renderRows(view: TableView<Row>): void {
     const users = escapeHtml(cultures.join(", "));
     const isCustom = !NameBases.isShipped(base) && !NameBases.isChanged(base);
     const removeTip = cultures.length ? t("Used by a culture") : t("Remove");
-    const remove = `<span data-action="remove" data-tip="${removeTip}" class="icon-trash-empty${cultures.length ? " disabled" : ""}"></span>`;
+    const remove = isCustom
+      ? ` data-action="remove" data-tip="${removeTip}" class="icon-trash-empty${cultures.length ? " disabled" : ""}"`
+      : "";
     return /* html */ `<div class="states" data-id="${i}">
       <div data-col="name" class="pointer" data-action="edit" data-tip="${t("Edit")}">${escapeHtml(base.name)}</div>
       <div data-col="status">${status}</div>
-      <div data-col="cultures" data-tip="${users}"><span style="overflow: hidden; text-overflow: ellipsis">${users}</span></div>
-      <div data-col="edit"><span data-action="edit" data-tip="${t("Edit")}" class="icon-pencil"></span></div>
-      <div data-col="remove">${isCustom ? remove : ""}</div>
+      <div data-col="cultures" data-tip="${users}">${users}</div>
+      <span data-col="edit" data-action="edit" data-tip="${t("Edit")}" class="icon-pencil pointer"></span>
+      <span data-col="remove"${remove}></span>
     </div>`;
   });
   const body = ensureEl("namesbasesBody");
