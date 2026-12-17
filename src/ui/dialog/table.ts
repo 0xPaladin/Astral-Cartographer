@@ -50,6 +50,7 @@ export function initEditorTable<T>({
     const start = (page - 1) * size;
     current = { rows: all.slice(start, start + size), all, page, totalPages, total };
     onUpdate(current);
+    fitTableEditorColumns(dialogId);
     const dialog = findEl(dialogId);
     if (dialog && dialog !== watched) {
       watched = dialog;
@@ -124,13 +125,16 @@ export type EditorColumn<T = never> = {
   marginLeft?: string;
 };
 
-export function buildTracks(columns: EditorColumn[], hidden: Set<string>): string {
+export function buildTracks(columns: EditorColumn[], hidden: Set<string>, minPx?: Map<string, number>): string {
   return columns
     .filter(column => !hidden.has(column.key))
     .map(column => {
-      if (!column.width) return "minmax(min-content, 1fr)";
-      const flexible = Boolean(column.label || column.sortBy);
-      return flexible ? `minmax(${column.width}, 1fr)` : `minmax(${column.width}, ${column.width})`;
+      const px = minPx?.get(column.key);
+      if (!column.width) {
+        return px ? `minmax(max(min-content, ${px}px), 1fr)` : "minmax(min-content, 1fr)";
+      }
+      const min = px ? `max(${column.width}, ${px}px)` : column.width;
+      return column.label ? `minmax(${min}, 1fr)` : `minmax(${min}, ${min})`;
     })
     .join(" ");
 }
@@ -172,7 +176,7 @@ export function renderEditorHeader({ dialogId, columns }: { dialogId: string; co
 
     const button =
       index === lastVisibleIndex
-        ? `<button id="${dialogId}ColumnsButton" data-tip="${t("Show or hide columns")}" class="icon-sliders" style="line-height: 0;padding: 0 .2em;"></button>`
+        ? `<button id="${dialogId}ColumnsButton" data-tip="${t("Show or hide columns")}" class="icon-sliders" style="line-height: 0; padding: 0 .2em; margin-left: auto; flex-shrink: 0;"></button>`
         : "";
     const label = column.icon
       ? `<span class="${column.icon}"></span>`
@@ -233,6 +237,31 @@ function effectiveHidden(dialogId: string): Set<string> {
   return hidden;
 }
 
+function fitTableEditorColumns(dialogId: string): void {
+  const dialog = findEl(dialogId);
+  if (!dialog?.classList?.contains("tableEditorDialog")) return;
+  const entry = dialogColumnsRegistry.get(dialogId);
+  const header = findEl(`${dialogId}Header`);
+  if (!entry || !header) return;
+
+  const hidden = effectiveHidden(dialogId);
+  const minPx = new Map<string, number>();
+  for (const column of entry.columns) {
+    if (hidden.has(column.key)) continue;
+    const escaped =
+      typeof CSS !== "undefined" && typeof CSS.escape === "function" ? CSS.escape(column.key) : column.key;
+    let needed = 0;
+    const headerCell = header.querySelector<HTMLElement>(`:scope > [data-col="${escaped}"]`);
+    if (headerCell) needed = Math.max(needed, Math.ceil(headerCell.scrollWidth));
+    for (const cell of dialog.querySelectorAll<HTMLElement>(`.states > [data-col="${escaped}"]`)) {
+      const w = Math.ceil(cell.scrollWidth);
+      if (w > needed) needed = Math.min(w, 340);
+    }
+    if (needed > 0) minPx.set(column.key, needed);
+  }
+  dialog.style.setProperty("--table-columns", buildTracks(entry.columns, hidden, minPx));
+}
+
 function applyColumnVisibility(dialogId: string, hidden: Set<string>): void {
   const dialog = findEl(dialogId);
   const styleId = `${dialogId}ColumnsStyle`;
@@ -256,11 +285,12 @@ function applyColumnVisibility(dialogId: string, hidden: Set<string>): void {
   const header = findEl(`${dialogId}Header`);
   const lastVisibleCell = header?.querySelectorAll<HTMLElement>(":scope > [data-col]")[lastVisibleIndex];
   const button = findEl(`${dialogId}ColumnsButton`);
-  if (!lastVisibleCell || !button) return;
-
-  lastVisibleCell.appendChild(button);
-  const popup = findEl(`${dialogId}ColumnsPicker`);
-  if (popup) button.insertAdjacentElement("afterend", popup);
+  if (lastVisibleCell && button) {
+    lastVisibleCell.appendChild(button);
+    const popup = findEl(`${dialogId}ColumnsPicker`);
+    if (popup) button.insertAdjacentElement("afterend", popup);
+  }
+  fitTableEditorColumns(dialogId);
 }
 
 export function setModeHiddenColumns(dialogId: string, keys: string[]): void {
@@ -397,15 +427,19 @@ export function initColumnVisibility({
   columns: EditorColumn[];
   onUpdate?: VoidFunction;
 }): void {
-  // marks a shared table dialog: the window sizes to its columns instead of a fixed width
-  findEl(dialogId)?.setAttribute("data-editor-table", "");
+  const dialog = findEl(dialogId);
+  const isStandardTable = Boolean(dialog?.classList?.contains("tableEditorDialog"));
+  // marks a shared table dialog: the window sizes to its columns unless fixed via .tableEditorDialog
+  dialog?.setAttribute?.("data-editor-table", "");
   dialogColumnsRegistry.set(dialogId, { columns, modeHidden: new Set() });
   applyColumnVisibility(dialogId, effectiveHidden(dialogId));
-  Dialog.update(dialogId, { width: "fit-content" }); // an already-open dialog; a no-op before open
+  if (!isStandardTable) Dialog.update(dialogId, { width: "fit-content" }); // an already-open dialog; a no-op before open
 
   const onChange = () => {
     applyColumnVisibility(dialogId, effectiveHidden(dialogId));
-    Dialog.update(dialogId, { width: "fit-content" });
+    if (!findEl(dialogId)?.classList?.contains("tableEditorDialog")) {
+      Dialog.update(dialogId, { width: "fit-content" });
+    }
     onUpdate?.();
   };
   bindColumnsPicker({ dialogId, columns, onChange });

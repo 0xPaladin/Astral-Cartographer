@@ -15,6 +15,7 @@ import type { Journey, JourneySegment } from "@/types/journey";
 import { Dialog } from "@/ui/dialog/dialog";
 import { noteButton } from "@/ui/dialog/dialog-helpers";
 import { applyLineHighlighting } from "@/ui/dialog/highlighting";
+import { bindColumnSorting, sortDataByColumns } from "@/ui/dialog/sorting";
 import {
   type EditorColumn,
   getRowId,
@@ -39,27 +40,47 @@ const OVERVIEW_POSITION = { my: "right top", at: "right bottom+10", of: "#journe
 let editingJourneyId: number | null = null;
 
 const columns: EditorColumn<JourneySegment>[] = [
-  { key: "color", width: "1.2em" },
-  { key: "name", label: t("Name"), width: "14em", permanent: true },
-  { key: "from", label: t("From"), width: "11em", mobileHidden: true },
-  { key: "to", label: t("To"), width: "11em", mobileHidden: true },
-  { key: "transport", label: t("Transport"), width: "10em" },
-  { key: "distance", label: t("Distance"), width: "5em" },
-  { key: "speed", label: t("Speed", { context: "column" }), width: "5em", mobileHidden: true },
-  { key: "time", label: t("Time"), width: "5em" },
-  { key: "roads", width: "1.4em", mobileHidden: true },
-  { key: "visible", width: "1.4em", mobileHidden: true },
-  { key: "note", width: "1.4em", mobileHidden: true },
-  { key: "points", width: "1.4em", mobileHidden: true },
-  { key: "draw", width: "1.4em", mobileHidden: true },
-  { key: "reset", width: "1.4em" },
-  { key: "move", width: "1.4em", mobileHidden: true },
-  { key: "delete", width: "1.4em", permanent: true }
+  { key: "color", width: "1.2em", sortBy: s => s.color || "", sortType: "alpha" },
+  { key: "name", label: t("Name"), width: "14em", permanent: true, sortBy: s => s.name || "", sortType: "alpha" },
+  {
+    key: "from",
+    label: t("From"),
+    width: "11em",
+    mobileHidden: true,
+    sortBy: s => cellEndpointLabel(s.from),
+    sortType: "alpha"
+  },
+  {
+    key: "to",
+    label: t("To"),
+    width: "11em",
+    mobileHidden: true,
+    sortBy: s => cellEndpointLabel(s.to),
+    sortType: "alpha"
+  },
+  { key: "transport", label: t("Transport"), width: "10em", sortBy: s => s.transport || "", sortType: "alpha" },
+  { key: "distance", label: t("Distance"), width: "5em", sortBy: s => Journeys.getSegmentDistance(s) },
+  {
+    key: "speed",
+    label: t("Speed", { context: "column" }),
+    width: "5em",
+    mobileHidden: true,
+    sortBy: s => s.speed || 0
+  },
+  { key: "time", label: t("Time"), width: "5em", sortBy: s => Journeys.getSegmentTime(s) },
+  { key: "roads", width: "1.4em", mobileHidden: true, sortBy: s => (s.avoidRoads ? 1 : 0) },
+  { key: "visible", width: "1.4em", mobileHidden: true, sortBy: s => (s.visible === false ? 1 : 0) },
+  { key: "note", width: "1.4em", mobileHidden: true, sortBy: s => (s.note ? 1 : 0) },
+  { key: "points", width: "1.4em", mobileHidden: true, sortBy: s => s.i },
+  { key: "draw", width: "1.4em", mobileHidden: true, sortBy: s => s.i },
+  { key: "reset", width: "1.4em", sortBy: s => (s.custom ? 1 : 0) },
+  { key: "move", width: "1.4em", mobileHidden: true, sortBy: s => s.i },
+  { key: "delete", width: "1.4em", permanent: true, sortBy: s => s.i }
 ];
 
 const segmentsTable = initEditorTable<JourneySegment>({
   dialogId,
-  getData: () => getJourney()?.segments ?? [],
+  getData: () => sortDataByColumns(dialogId, getJourney()?.segments ?? [], columns),
   onUpdate: renderSegmentsPage
 });
 
@@ -96,7 +117,8 @@ function open(journeyId: number): void {
 
   Dialog.open(dialogId, {
     title: t("Edit Journey"),
-    width: "fit-content",
+    width: 1000,
+    resizable: false,
     position: findEl("journeysOverview") ? OVERVIEW_POSITION : MAP_POSITION,
     onClose: onClose
   });
@@ -121,16 +143,21 @@ const getLineSegment = (el: HTMLElement): JourneySegment | undefined => getSegme
 function renderDialog(journey: Journey): void {
   Dialog.destroy(dialogId);
 
-  const html = /* html */ `<div id="${dialogId}" class="dialog stable editorDialog">
+  const html = /* html */ `<div id="${dialogId}" class="dialog stable editorDialog tableEditorDialog">
+    <div id="journeyTopBar" class="editorTopBar">
+      <button id="journeyAddSegment" data-tip="${t("Add a segment to the journey")}" class="icon-plus"></button>
+      <button id="journeyRemove" data-tip="${t("Remove")}" class="icon-trash"></button>
+    </div>
     <div id="segmentsBody" class="table">${renderEditorHeader({ dialogId, columns })}</div>
 
-    <div id="journeyControls" class="editorFilters" style="flex-direction: row; align-items: center">
-      <input id="journeyColor" type="color" value="${journey.color}" style="flex: none; width: 1.2em; height: 1.2em; padding: 0" data-tip="${sentences(t("Journey color"), t("Click to change"))}" />
-      <label for="journeyName" data-tip="${t("Name")}" style="flex: 1; grid-template-columns: 3.2em 1fr">${t("Name")}:
+    <div id="journeyControls" class="editorFilters">
+      <label for="journeyColor" data-tip="${sentences(t("Journey color"), t("Click to change"))}">${t("Color")}:
+        <input id="journeyColor" type="color" value="${journey.color}" style="width: 2.2em; flex: 0 0 auto; padding: 0" />
+      </label>
+      <label for="journeyName" data-tip="${t("Name")}">${t("Name")}:
         <input id="journeyName" type="text" value="${escapeHtml(journey.name)}" />
       </label>
-      <label for="journeyType" data-tip="${t("Kind of travel this is: a quest, a caravan, a campaign")}"
-        style="flex: 0 1 14em; grid-template-columns: 3.2em 1fr">${t("Type")}:
+      <label for="journeyType" data-tip="${t("Kind of travel this is: a quest, a caravan, a campaign")}">${t("Type")}:
         <input id="journeyType" type="text" value="${escapeHtml(journey.type)}" />
       </label>
     </div>
@@ -144,11 +171,9 @@ function renderDialog(journey: Journey): void {
 
     <div id="journeyBottom" class="editorToolbar">
       <button id="journeyEditorRefresh" data-tip="${t("Refresh")}" class="icon-cw"></button>
-      <button id="journeyAddSegment" data-tip="${t("Add a segment to the journey")}" class="icon-plus"></button>
       <button id="journeyEditTransport" data-tip="${t("Edit transport types")}" class="icon-cog"></button>
       ${noteButton("journeyLegend", t("Edit free text notes (legend)"))}
       <button id="journeyExport" data-tip="${t("Save data as a CSV file")}" class="icon-download"></button>
-      <button id="journeyRemove" data-tip="${t("Remove")}" class="icon-trash"></button>
     </div>
   </div>`;
   ensureEl("dialogs").insertAdjacentHTML("beforeend", html);
@@ -160,13 +185,13 @@ function renderDialog(journey: Journey): void {
     return journeyId === editingJourneyId ? segmentId : undefined;
   });
 
+  bindColumnSorting(dialogId, segmentsTable.reset);
   ensureEl("journeyEditorRefresh").addEventListener("click", segmentsTable.refresh);
   initColumnVisibility({
     dialogId,
     columns,
     onUpdate: () =>
       Dialog.update(dialogId, {
-        width: "fit-content",
         position: findEl("journeysOverview") ? OVERVIEW_POSITION : MAP_POSITION
       })
   });

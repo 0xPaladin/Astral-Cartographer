@@ -13,7 +13,9 @@ import { Networks } from "@/model/astral/networks";
 import { Options } from "@/model/options/options-model";
 import { setNetworkRenderHook } from "@/renderers/astral/draw-networks";
 import { Layers } from "@/renderers/layers";
+import { Csv } from "@/services/io/csv";
 import { Dialog } from "@/ui/dialog/dialog";
+import { bindColumnSorting, sortDataByColumns } from "@/ui/dialog/sorting";
 import {
   type EditorColumn,
   initColumnVisibility,
@@ -40,7 +42,7 @@ const MAX_TARGET = 500;
 let editingId: number | null = null;
 
 const columns: EditorColumn<Network>[] = [
-  { key: "locate", width: "0.8em", permanent: true },
+  { key: "locate", width: "0.8em", permanent: true, sortBy: network => network.i },
   {
     key: "name",
     label: t("Network"),
@@ -65,13 +67,13 @@ const columns: EditorColumn<Network>[] = [
   },
   { key: "nodes", label: t("Nodes"), width: "4.5em", sortBy: network => network.nodes.length },
   { key: "links", label: t("Links"), width: "4.5em", sortBy: network => Networks.routesOf(network.i).length },
-  { key: "edit", width: "1.1em" },
-  { key: "remove", width: "1.4em", permanent: true }
+  { key: "edit", width: "1.1em", sortBy: network => network.i },
+  { key: "remove", width: "1.4em", permanent: true, sortBy: network => network.i }
 ];
 
 const networksTable = initEditorTable<Network>({
   dialogId,
-  getData: () => Networks.getAll(),
+  getData: () => sortDataByColumns(dialogId, Networks.getAll(), columns),
   onUpdate: renderRows
 });
 
@@ -84,6 +86,8 @@ function open(): void {
   networksTable.reset();
   Dialog.open(dialogId, {
     title: t("Networks"),
+    width: 1000,
+    resizable: false,
     position: listPosition,
     onClose: () => Dialog.destroy(dialogId)
   });
@@ -92,7 +96,10 @@ function open(): void {
 function renderDialog(): void {
   Dialog.destroy(dialogId);
 
-  const html = /* html */ `<div id="${dialogId}" class="dialog stable editorDialog">
+  const html = /* html */ `<div id="${dialogId}" class="dialog stable editorDialog tableEditorDialog">
+    <div id="networksTopBar" class="editorTopBar">
+      <button id="networksCreate" data-tip="${t("Create a network")}" class="icon-plus"></button>
+    </div>
     <div id="networksBody" class="table">${renderEditorHeader({ dialogId, columns })}</div>
     <div id="networksFooter" class="totalLine">
       <div data-tip="${t("Networks number")}" style="margin-left: 4px">
@@ -101,11 +108,12 @@ function renderDialog(): void {
     </div>
     <div id="networksBottom" class="editorToolbar">
       <button id="networksRefresh" data-tip="${t("Refresh")}" class="icon-cw"></button>
-      <button id="networksCreate" data-tip="${t("Create a network")}" class="icon-plus"></button>
+      <button id="networksExport" data-tip="${t("Save data as a CSV file")}" class="icon-download"></button>
     </div>
   </div>`;
   ensureEl("dialogs").insertAdjacentHTML("beforeend", html);
 
+  bindColumnSorting(dialogId, networksTable.reset);
   initColumnVisibility({
     dialogId,
     columns,
@@ -113,6 +121,20 @@ function renderDialog(): void {
   });
   ensureEl("networksRefresh").addEventListener("click", refreshList);
   ensureEl("networksCreate").addEventListener("click", () => openEditor());
+  ensureEl("networksExport").addEventListener("click", () => {
+    Csv.download(
+      "Networks",
+      ["Id", "Network", "Kind", "Placement", "Nodes", "Links"],
+      Networks.getAll().map(network => [
+        network.i,
+        network.name,
+        NETWORK_KIND_DEFINITIONS[network.kind].label,
+        placementLabel(network),
+        network.nodes.length,
+        Networks.routesOf(network.i).length
+      ])
+    );
+  });
 }
 
 function refreshList(): void {

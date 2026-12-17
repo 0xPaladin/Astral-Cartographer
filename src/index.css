@@ -1562,6 +1562,163 @@ div.states .biomeHabitability {
   -moz-appearance: textfield;
 }
 
+/* Standardized table-editor dialogs */
+.dialog-window.dialog-table-editor {
+  width: 1000px;
+  max-width: calc(100vw - 16px);
+  max-height: 75vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.dialog-window.dialog-table-editor.dialog-minimized {
+  height: auto !important;
+  max-height: none;
+}
+
+.dialog-window.dialog-table-editor > .dialog-content.tableEditorDialog {
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: none;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-width: thin;
+  scrollbar-color: var(--dialog-scrollbar, #aaa) transparent;
+}
+
+.tableEditorDialog {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35em;
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 0;
+}
+
+.tableEditorDialog > .editorMount {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35em;
+  width: 100%;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.tableEditorDialog .editorTopBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-around;
+  gap: 0.45em;
+  width: 100%;
+  min-width: 100%;
+  box-sizing: border-box;
+  padding: 0.2em 0.35em;
+  border-bottom: 1px solid #d4d4d4;
+}
+
+.tableEditorDialog .editorTopBar:empty {
+  display: none;
+}
+
+.tableEditorDialog .table {
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: none;
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--dialog-scrollbar, #aaa) transparent;
+}
+
+.tableEditorDialog .table::-webkit-scrollbar,
+.dialog-window.dialog-table-editor > .dialog-content.tableEditorDialog::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+  background-color: transparent;
+}
+
+.tableEditorDialog .table::-webkit-scrollbar-thumb,
+.dialog-window.dialog-table-editor > .dialog-content.tableEditorDialog::-webkit-scrollbar-thumb {
+  background-color: var(--dialog-scrollbar, #aaa);
+  border-radius: 6px;
+}
+
+.tableEditorDialog .table::-webkit-scrollbar-thumb:hover,
+.dialog-window.dialog-table-editor > .dialog-content.tableEditorDialog::-webkit-scrollbar-thumb:hover {
+  background-color: var(--dialog-scrollbar-hover, #666);
+}
+
+.tableEditorDialog .table .header,
+.tableEditorDialog .table .states {
+  min-width: 100%;
+  width: max-content;
+}
+
+.tableEditorDialog .table .header > [data-col],
+.tableEditorDialog .table .header > [data-col] > span,
+.tableEditorDialog .table .states > [data-col] {
+  white-space: nowrap;
+}
+
+.tableEditorDialog .table .header > [data-col] > span {
+  overflow: visible;
+  text-overflow: unset;
+}
+
+.tableEditorDialog .editorFilters {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45em 0.75em;
+  width: 100%;
+  min-width: 100%;
+  box-sizing: border-box;
+}
+
+.tableEditorDialog .editorFilters > * {
+  flex: 1 1 12em;
+  max-width: 33%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.tableEditorDialog .editorFilters label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35em;
+}
+
+.tableEditorDialog .editorFilters input[type="search"],
+.tableEditorDialog .editorFilters select {
+  flex: 1 1 0;
+  width: 100%;
+  min-width: 0;
+}
+
+.tableEditorDialog .totalLine {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  width: 100%;
+  min-width: 100%;
+  box-sizing: border-box;
+}
+
+.tableEditorDialog .editorToolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3em;
+  width: 100%;
+  min-width: 100%;
+  max-width: none;
+  box-sizing: border-box;
+}
+
 div.states .biomeRelief {
   display: inline-flex;
   align-items: center;

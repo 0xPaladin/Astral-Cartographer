@@ -105,12 +105,12 @@ const columns: EditorColumn<Marker>[] = [
     sortBy: marker => Tags.format(marker.tags),
     sortType: "alpha"
   },
-  { key: "pin", label: t("Pin"), width: "1.4em" },
-  { key: "lock", label: t("Lock"), width: "1.4em" },
-  { key: "pointmap", width: "1.4em" },
-  { key: "edit", width: "1.4em" },
-  { key: "locate", width: "1.4em" },
-  { key: "remove", width: "1.4em", permanent: true }
+  { key: "pin", label: t("Pin"), width: "2.2em", sortBy: marker => (marker.pinned ? 1 : 0) },
+  { key: "lock", label: t("Lock"), width: "2.2em", sortBy: marker => (marker.lock ? 1 : 0) },
+  { key: "pointmap", width: "1.4em", sortBy: marker => (marker.pointmap ? 1 : 0) },
+  { key: "edit", width: "1.4em", sortBy: marker => marker.i },
+  { key: "locate", width: "1.4em", sortBy: marker => marker.i },
+  { key: "remove", width: "1.4em", permanent: true, sortBy: marker => marker.i }
 ];
 const markersTable = initEditorTable<Marker>({ dialogId, getData: getFilteredMarkers, onUpdate: renderMarkersPage });
 
@@ -131,6 +131,8 @@ function open(): void {
 
   Dialog.open(dialogId, {
     title: t("Markers Overview"),
+    width: 1000,
+    resizable: false,
     onClose: closeMarkersOverview,
     position
   });
@@ -140,24 +142,8 @@ function renderDialog(): void {
   Dialog.destroy(dialogId);
 
   const html = /* html */ `
-    <div id="${dialogId}" class="dialog stable editorDialog">
-      ${renderEditorHeader({ dialogId, columns })}
-      <div id="markersBody" class="table"></div>
-      <div id="markersFilters" style="width: 100%; display:flex; gap:.2em; padding:0.5em 0; flex-direction:column; font-size:smaller">
-        <select id="markersFilterState" data-tip="${t("Show only markers located in the selected state")}"></select>
-        <select id="markersFilterProvince" data-tip="${t("Show only markers impacting the selected province")}"></select>
-        <select id="markersFilterCulture" data-tip="${t("Show only markers located in the selected culture")}"></select>
-        <select id="markersFilterType" data-tip="${t("Show only markers of the selected type")}"></select>
-        <label for="markersSearch" data-tip="${t("Filter by name, type, or tag")}">${t("Search")}: <input id="markersSearch" type="search" /></label>
-      </div>
-      <div id="markersFooter" class="totalLine">
-        <div data-tip="${t("Markers number")}">
-          ${t("Markers")}: ${t("{{- shown}} of {{- total}}", { shown: `<span id="markersFooterNumber">0</span>`, total: `<span id="markersFooterTotal">0</span>` })}
-        </div>
-      </div>
-      <div id="markersBottom">
-        <button id="markersOverviewRefresh" data-tip="${t("Refresh")}" class="icon-cw"></button>
-        <button id="markersRegenerate" data-tip="${t("Regenerate unlocked markers")}" class="icon-shuffle"></button>
+    <div id="${dialogId}" class="dialog stable editorDialog tableEditorDialog">
+      <div id="markersTopBar" class="editorTopBar">
         <span id="markerTypeSelectorWrapper">
           <button id="markerTypeSelector" data-tip="${t("Select marker type for newly added markers.")}" style="font-size: 0.7em">❓</button>
           <div id="markerTypeSelectMenu"></div>
@@ -167,8 +153,25 @@ function renderDialog(): void {
           data-tip="${sentences(t("Add"), t("Hold Shift to add multiple"))}"
           class="icon-plus"
         ></button>
-        <button id="markersGenerationConfig" data-tip="${t("Config markers generation options")}" class="icon-cog"></button>
         <button id="markersRemoveAll" data-tip="${t("Remove all unlocked markers")}" class="icon-trash"></button>
+      </div>
+      <div id="markersBody" class="table">${renderEditorHeader({ dialogId, columns })}</div>
+      <div id="markersFilters" class="editorFilters">
+        <label for="markersSearch" data-tip="${t("Filter by name, type, or tag")}">${t("Search")}: <input id="markersSearch" type="search" /></label>
+        <label for="markersFilterState" data-tip="${t("Show only markers located in the selected state")}">${t("State")}: <select id="markersFilterState"></select></label>
+        <label for="markersFilterProvince" data-tip="${t("Show only markers impacting the selected province")}">${t("Province")}: <select id="markersFilterProvince"></select></label>
+        <label for="markersFilterCulture" data-tip="${t("Show only markers located in the selected culture")}">${t("Culture")}: <select id="markersFilterCulture"></select></label>
+        <label for="markersFilterType" data-tip="${t("Show only markers of the selected type")}">${t("Type")}: <select id="markersFilterType"></select></label>
+      </div>
+      <div id="markersFooter" class="totalLine">
+        <div data-tip="${t("Markers number")}">
+          ${t("Markers")}: ${t("{{- shown}} of {{- total}}", { shown: `<span id="markersFooterNumber">0</span>`, total: `<span id="markersFooterTotal">0</span>` })}
+        </div>
+      </div>
+      <div id="markersBottom" class="editorToolbar">
+        <button id="markersOverviewRefresh" data-tip="${t("Refresh")}" class="icon-cw"></button>
+        <button id="markersRegenerate" data-tip="${t("Regenerate unlocked markers")}" class="icon-shuffle"></button>
+        <button id="markersGenerationConfig" data-tip="${t("Config markers generation options")}" class="icon-cog"></button>
         <button id="markersExport" data-tip="${t("Save data as a CSV file")}" class="icon-download"></button>
         <button id="markersImport" data-tip="${t("Upload data from a CSV file")}" class="icon-upload"></button>
       </div>
@@ -186,8 +189,14 @@ function renderDialog(): void {
   });
 
   ensureEl("markersBody").addEventListener("click", handleLineClick);
-  ensureEl("markersInverPin").addEventListener("click", invertPin);
-  ensureEl("markersInverLock").addEventListener("click", invertLock);
+  ensureEl("markersInverPin").addEventListener("click", event => {
+    event.stopPropagation();
+    invertPin();
+  });
+  ensureEl("markersInverLock").addEventListener("click", event => {
+    event.stopPropagation();
+    invertLock();
+  });
   ensureEl("markersOverviewRefresh").addEventListener("click", markersTable.refresh);
   ensureEl("markersRegenerate").addEventListener("click", regenerateMarkers);
   ensureEl("markerTypeSelector").addEventListener("click", toggleMarkerTypeMenu);
@@ -309,7 +318,9 @@ function iconHtml(icon: string): string {
 
 function handleLineClick(ev: MouseEvent): void {
   const el = ev.target as HTMLElement;
-  const i = +el.closest<HTMLElement>(".states")!.dataset.id!;
+  const row = el.closest<HTMLElement>(".states");
+  if (!row) return;
+  const i = +row.dataset.id!;
 
   if (el.classList.contains("icon-sitemap")) return void Controllers.PointmapEditor.open(i);
   if (el.classList.contains("icon-pencil")) return void openEditor(i);
@@ -408,7 +419,10 @@ function renderMarkersPage(view: TableView<Marker>): void {
     .join("");
 
   const body = ensureEl("markersBody");
-  body.innerHTML = lines;
+  body.querySelectorAll(":scope > .states").forEach(el => {
+    el.remove();
+  });
+  body.insertAdjacentHTML("beforeend", lines);
   body.querySelectorAll("input.markerTags").forEach(el => void el.addEventListener("change", markerChangeTags));
   ensureEl("markersFooterNumber").textContent = String(view.all.length);
   ensureEl("markersFooterTotal").textContent = String(pack.markers.length);

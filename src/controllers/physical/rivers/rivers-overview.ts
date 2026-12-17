@@ -33,7 +33,7 @@ const position = { my: "right top", at: "right-10 top+10", of: "svg" };
 let filterState: { search: string };
 
 const columns: EditorColumn<River>[] = [
-  { key: "locate", width: "1.4em", permanent: true },
+  { key: "locate", width: "1.4em", permanent: true, sortBy: river => river.i },
   {
     key: "name",
     label: t("River"),
@@ -95,9 +95,9 @@ const columns: EditorColumn<River>[] = [
     sortBy: river => Tags.format(river.tags),
     sortType: "alpha"
   },
-  { key: "edit", width: "1.1em" },
-  { key: "lock", width: "1.1em" },
-  { key: "remove", width: "1.4em", permanent: true }
+  { key: "edit", width: "1.1em", sortBy: river => river.i },
+  { key: "lock", width: "1.1em", sortBy: river => (river.lock ? 1 : 0) },
+  { key: "remove", width: "1.4em", permanent: true, sortBy: river => river.i }
 ];
 
 function getRiversById(): Map<number, River> {
@@ -136,7 +136,8 @@ function open(): void {
 
   Dialog.open(dialogId, {
     title: t("Rivers Overview"),
-    width: "fit-content",
+    width: 1000,
+    resizable: false,
     position,
     onClose: closeRiversOverview
   });
@@ -145,7 +146,12 @@ function open(): void {
 function renderDialog(): void {
   Dialog.destroy("riversOverview");
 
-  const html = /* html */ `<div id="riversOverview" class="dialog stable editorDialog">
+  const html = /* html */ `<div id="riversOverview" class="dialog stable editorDialog tableEditorDialog">
+    <div id="riversTopBar" class="editorTopBar">
+      <button id="addNewRiver" data-tip="${sentences(t("Automatically add river starting from clicked cell"), t("Hold Shift to add multiple"))}" class="icon-plus"></button>
+      <button id="riverCreateNew" data-tip="${t("Create a new river selecting river cells")}" class="icon-map-pin"></button>
+      <button id="riversRemoveAll" data-tip="${t("Remove all unlocked rivers (locked rivers are kept)")}" class="icon-trash"></button>
+    </div>
     <div id="riversBody" class="table">${renderEditorHeader({ dialogId, columns })}</div>
     <div id="riversFilters" class="editorFilters">
       <label for="riversSearch" data-tip="${t("Filter by name, type, basin, or tag")}">${t("Search")}: <input id="riversSearch" type="search" /></label>
@@ -158,13 +164,10 @@ function renderDialog(): void {
     </div>
     <div id="riversBottom" class="editorToolbar">
       <button id="riversOverviewRefresh" data-tip="${t("Refresh")}" class="icon-cw"></button>
-      <button id="addNewRiver" data-tip="${sentences(t("Automatically add river starting from clicked cell"), t("Hold Shift to add multiple"))}" class="icon-plus"></button>
-      <button id="riverCreateNew" data-tip="${t("Create a new river selecting river cells")}" class="icon-map-pin"></button>
       <button id="riversBasinHighlight" data-tip="${t("Toggle basin highlight mode")}" class="icon-sitemap"></button>
       <button id="riversExport" data-tip="${t("Save data as a CSV file")}" class="icon-download"></button>
       <button id="riversImport" data-tip="${t("Upload data from a CSV file")}" class="icon-upload"></button>
       <button id="riversLockAll" data-tip="${t("Lock or unlock all rivers")}" class="icon-lock"></button>
-      <button id="riversRemoveAll" data-tip="${t("Remove all unlocked rivers (locked rivers are kept)")}" class="icon-trash"></button>
     </div>
   </div>`;
   ensureEl("dialogs").insertAdjacentHTML("beforeend", html);
@@ -181,7 +184,7 @@ function renderDialog(): void {
   initColumnVisibility({
     dialogId,
     columns,
-    onUpdate: () => Dialog.update(dialogId, { width: "fit-content", position })
+    onUpdate: () => Dialog.update(dialogId, { position })
   });
   ensureEl("addNewRiver").addEventListener("click", () => void Controllers.RiverAutoCreator.toggle());
   ensureEl("riverCreateNew").addEventListener("click", createNewRiver);

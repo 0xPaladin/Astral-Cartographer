@@ -59,7 +59,7 @@ const columns: EditorColumn<Era>[] = [
     sortBy: era => getPopulation(statistics.eras[era.i])
   },
   { key: "burgs", label: t("Burgs"), width: "4em", sortBy: era => statistics.eras[era.i]?.burgs ?? 0 },
-  { key: "actions", width: "1.4em", permanent: true }
+  { key: "actions", width: "1.4em", permanent: true, sortBy: era => era.from }
 ];
 
 const erasTable = initEditorTable<Era>({
@@ -95,15 +95,14 @@ function open(): void {
   statistics = collectDevelopmentStatistics();
   erasTable.reset();
 
-  Dialog.open(dialogId, { title: t("Development Editor"), onClose: close, position });
+  Dialog.open(dialogId, { title: t("Development Editor"), width: 1000, resizable: false, onClose: close, position });
   if (overlayShown) drawDevelopmentOverlay();
 }
 
 function renderDialog(): void {
   Dialog.destroy(dialogId);
-  const html = /* html */ `<div id="${dialogId}" class="dialog stable editorDialog">
-      ${renderEditorHeader({ dialogId, columns })}
-      <div id="developmentBody" class="table"></div>
+  const html = /* html */ `<div id="${dialogId}" class="dialog stable editorDialog tableEditorDialog">
+      <div id="developmentBody" class="table">${renderEditorHeader({ dialogId, columns })}</div>
       <div id="developmentFooter" class="totalLine">
         <div data-tip="${t("Average development of the people, rural and urban")}" style="margin-left: 12px">
           ${t("Average")}:&nbsp;<span id="developmentFooterMean">0</span>
@@ -112,7 +111,7 @@ function renderDialog(): void {
           ${t("Cells")}:&nbsp;<span id="developmentFooterCells">0</span>
         </div>
       </div>
-      <div id="developmentBottom">
+      <div id="developmentBottom" class="editorToolbar">
         <button id="developmentRefresh" data-tip="${t("Refresh")}" class="icon-cw"></button>
         <button
           id="developmentOverlayToggle"
@@ -139,7 +138,7 @@ function renderDialog(): void {
   initColumnVisibility({
     dialogId,
     columns,
-    onUpdate: () => Dialog.update(dialogId, { width: "fit-content", position })
+    onUpdate: () => Dialog.update(dialogId, { position })
   });
 
   ensureEl("developmentRefresh").addEventListener("click", refresh);
@@ -258,7 +257,13 @@ function addLines(view: TableView<Era>): void {
   }
 
   const body = ensureEl("developmentBody");
-  body.innerHTML = lines || `<div style="padding: 0.5em 12px">${t("No development on the map")}</div>`;
+  body.querySelectorAll(":scope > .states, :scope > .empty").forEach(el => {
+    el.remove();
+  });
+  body.insertAdjacentHTML(
+    "beforeend",
+    lines || `<div class="empty" style="padding: 0.5em 12px">${t("No development on the map")}</div>`
+  );
   const mean = rn(statistics.mean);
   ensureEl("developmentFooterMean").textContent = `${mean}, ${eraLabel(mean)}`;
   ensureEl("developmentFooterCells").textContent = String(statistics.cells);
@@ -267,7 +272,7 @@ function addLines(view: TableView<Era>): void {
     line.addEventListener("mouseenter", () => highlightEra(+line.dataset.id!, true));
     line.addEventListener("mouseleave", () => highlightEra(+line.dataset.id!, false));
   });
-  Dialog.update(dialogId, { width: "fit-content", position });
+  Dialog.update(dialogId, { position });
 }
 
 function highlightEra(index: number, on: boolean): void {

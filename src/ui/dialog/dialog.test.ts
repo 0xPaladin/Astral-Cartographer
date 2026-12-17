@@ -63,6 +63,21 @@ describe("Dialog", () => {
     expect(windowOf("editor").style.width).toBe("fit-content");
   });
 
+  it("enforces fixed 1000px width and no resize handles for .tableEditorDialog", async () => {
+    const content = addContent("tableStd", `<div class="table"><div id="tableStdHeader" class="header"></div></div>`);
+    content.classList.add("tableEditorDialog");
+    Dialog.open("tableStd", { title: "Table Editor", width: "fit-content", resizable: true });
+
+    const win = windowOf("tableStd");
+    expect(win.classList.contains("dialog-table-editor")).toBe(true);
+    expect(win.style.width).toBe("1000px");
+    expect(win.querySelectorAll(".dialog-resize")).toHaveLength(0);
+
+    const { initColumnVisibility } = await import("./table");
+    initColumnVisibility({ dialogId: "tableStd", columns: [{ key: "name", label: "Name" }] });
+    expect(win.style.width).toBe("1000px");
+  });
+
   it("updates an open dialog instead of creating a second window", () => {
     addContent("test");
     Dialog.open("test", { title: "First", resizable: true });

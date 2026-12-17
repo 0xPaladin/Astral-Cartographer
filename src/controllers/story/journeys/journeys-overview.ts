@@ -68,11 +68,11 @@ const columns: EditorColumn<Journey>[] = [
     mobileHidden: true,
     sortBy: j => Journeys.getTotals(j).elapsedHours
   },
-  { key: "edit", width: "1.4em" },
-  { key: "locate", width: "1.4em" },
-  { key: "visible", width: "1.4em" },
-  { key: "lock", width: "1.4em" },
-  { key: "remove", width: "1.4em", permanent: true }
+  { key: "edit", width: "1.4em", sortBy: j => j.i },
+  { key: "locate", width: "1.4em", sortBy: j => j.i },
+  { key: "visible", width: "1.4em", sortBy: j => (j.visible === false ? 1 : 0) },
+  { key: "lock", width: "1.4em", sortBy: j => (j.lock ? 1 : 0) },
+  { key: "remove", width: "1.4em", permanent: true, sortBy: j => j.i }
 ];
 
 const journeysTable = initEditorTable<Journey>({
@@ -101,17 +101,21 @@ function open(): void {
   renderDialog();
   journeysTable.reset();
 
-  Dialog.open(dialogId, { title: t("Journeys Overview"), position, onClose: onClose });
+  Dialog.open(dialogId, { title: t("Journeys Overview"), width: 1000, resizable: false, position, onClose: onClose });
 }
 
 function renderDialog(): void {
   Dialog.destroy(dialogId);
 
-  const html = /* html */ `<div id="${dialogId}" class="dialog stable editorDialog">
+  const html = /* html */ `<div id="${dialogId}" class="dialog stable editorDialog tableEditorDialog">
+    <div id="journeysTopBar" class="editorTopBar">
+      <button id="journeyCreateNew" data-tip="${t("Create a new journey")}" class="icon-plus"></button>
+      <button id="journeysRemoveAll" data-tip="${t("Remove all unlocked journeys")}" class="icon-trash"></button>
+    </div>
     <div id="journeysBody" class="table">${renderEditorHeader({ dialogId, columns })}</div>
 
     <div id="journeysFilters" class="editorFilters">
-      <label for="journeysSearch" data-tip="${t("Filter by journey name, type or endpoint")}" style="grid-template-columns: 6em 12em">${t("Search")}: <input id="journeysSearch" type="search" /></label>
+      <label for="journeysSearch" data-tip="${t("Filter by journey name, type or endpoint")}">${t("Search")}: <input id="journeysSearch" type="search" /></label>
     </div>
 
     <div id="journeysFooter" class="totalLine">
@@ -123,13 +127,11 @@ function renderDialog(): void {
 
     <div id="journeysBottom" class="editorToolbar">
       <button id="journeysOverviewRefresh" data-tip="${t("Refresh")}" class="icon-cw"></button>
-      <button id="journeyCreateNew" data-tip="${t("Create a new journey")}" class="icon-plus"></button>
       <button id="journeyGenerateStory" data-tip="${t("Generate a random journey")}" class="icon-shuffle"></button>
       <button id="journeysEditStyle" data-tip="${t("Edit style in Style Editor")}" class="icon-adjust"></button>
       <button id="journeysEditTransport" data-tip="${t("Edit transport types (add custom modes like Magic Carpet)")}" class="icon-cog"></button>
       <button id="journeysExport" data-tip="${t("Save data as a CSV file")}" class="icon-download"></button>
       <button id="journeysLockAll" data-tip="${t("Lock or unlock all journeys")}" class="icon-lock"></button>
-      <button id="journeysRemoveAll" data-tip="${t("Remove all unlocked journeys")}" class="icon-trash"></button>
     </div>
   </div>`;
   ensureEl("dialogs").insertAdjacentHTML("beforeend", html);
@@ -145,7 +147,7 @@ function renderDialog(): void {
   initColumnVisibility({
     dialogId,
     columns,
-    onUpdate: () => Dialog.update(dialogId, { width: "fit-content", position })
+    onUpdate: () => Dialog.update(dialogId, { position })
   });
   ensureEl("journeyCreateNew").addEventListener("click", createEmptyJourney);
   ensureEl("journeyGenerateStory").addEventListener("click", generateRandomJourney);

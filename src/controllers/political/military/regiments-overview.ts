@@ -59,7 +59,8 @@ function open(state?: number): void {
 
   Dialog.open("regimentsOverview", {
     title: t("Regiments Overview"),
-    width: "fit-content",
+    width: 1000,
+    resizable: false,
     onClose: closeRegimentsOverview,
     position
   });
@@ -68,7 +69,10 @@ function open(state?: number): void {
 function renderDialog(): void {
   columns = getRegimentColumns();
   Dialog.destroy("regimentsOverview");
-  const editorHtml = /* html */ `<div id="${dialogId}" class="dialog stable editorDialog">
+  const editorHtml = /* html */ `<div id="${dialogId}" class="dialog stable editorDialog tableEditorDialog">
+      <div id="regimentsTopBar" class="editorTopBar">
+        <button id="regimentsAddNew" data-tip="${t("Add")}" class="icon-user-plus"></button>
+      </div>
       <div id="regimentsBody" class="table" data-type="absolute">
         ${renderEditorHeader({ dialogId, columns })}
       </div>
@@ -88,7 +92,6 @@ function renderDialog(): void {
           data-tip="${t("Toggle percentage / absolute values views")}"
           class="icon-percent"
         ></button>
-        <button id="regimentsAddNew" data-tip="${t("Add")}" class="icon-user-plus"></button>
         <button
           id="regimentsRecalculate"
           data-tip="${t("Recalculate military forces of the selected state, or of all states")}"
@@ -107,7 +110,7 @@ function renderDialog(): void {
   initColumnVisibility({
     dialogId,
     columns,
-    onUpdate: () => Dialog.update(dialogId, { width: "fit-content", position })
+    onUpdate: () => Dialog.update(dialogId, { position })
   });
 
   const body = ensureEl("regimentsBody");
@@ -214,7 +217,7 @@ function getRegimentColumns(): EditorColumn<RegimentRow>[] {
   }));
 
   return [
-    { key: "color", width: "1.2em", permanent: true },
+    { key: "color", width: "1.2em", permanent: true, sortBy: row => row.state.color || "", sortType: "alpha" },
     {
       key: "state",
       label: t("State"),
@@ -223,7 +226,7 @@ function getRegimentColumns(): EditorColumn<RegimentRow>[] {
       sortBy: row => row.state.name || "",
       sortType: "alpha"
     },
-    { key: "emblem", width: "1.2em" },
+    { key: "emblem", width: "1.2em", sortBy: row => row.state.name || "", sortType: "alpha" },
     {
       key: "name",
       label: t("Name"),
@@ -272,7 +275,7 @@ function getRegimentColumns(): EditorColumn<RegimentRow>[] {
       sortBy: row => (row.regiment.hidden ? 1 : 0),
       tip: t("Toggle visibility")
     },
-    { key: "edit", width: "1.4em", permanent: true }
+    { key: "edit", width: "1.4em", permanent: true, sortBy: row => row.regiment.i }
   ];
 }
 

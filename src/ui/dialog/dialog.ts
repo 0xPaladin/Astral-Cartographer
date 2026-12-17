@@ -464,7 +464,7 @@ class DialogManager {
   #renderResizeHandles(instance: Instance): void {
     const { window: element, options } = instance;
     for (const handle of element.querySelectorAll(":scope > .dialog-resize")) handle.remove();
-    if (!options.resizable) return;
+    if (!options.resizable || instance.content.classList.contains("tableEditorDialog")) return;
 
     for (const edge of RESIZE_EDGES) {
       const handle = document.createElement("div");
@@ -479,11 +479,14 @@ class DialogManager {
 
   /** The content takes what `height` leaves after the titlebar and button pane */
   #size({ window: element, content, options }: Instance): void {
+    const isTableEditor = content.classList.contains("tableEditorDialog");
+    element.classList.toggle("dialog-table-editor", isTableEditor);
     const { width, height = "auto", minWidth = 150, minHeight, maxHeight } = options;
     Object.assign(content.style, { width: "auto", minHeight: "0", maxHeight: "none", height: "0" });
-    // a table dialog's columns decide its width; an explicit size still wins
-    const fitted = content.hasAttribute("data-editor-table") && (width === undefined || width === "auto");
-    const sizedWidth = fitted ? "fit-content" : width;
+    // a table dialog's columns decide its width unless standardized via .tableEditorDialog (fixed 1000px)
+    const fitted =
+      !isTableEditor && content.hasAttribute("data-editor-table") && (width === undefined || width === "auto");
+    const sizedWidth = isTableEditor ? 1000 : fitted ? "fit-content" : width;
     const finalWidth = typeof sizedWidth === "number" && minWidth > sizedWidth ? minWidth : sizedWidth;
     element.style.height = "auto";
     element.style.width = typeof finalWidth === "number" ? `${finalWidth}px` : (finalWidth ?? "");
@@ -491,7 +494,12 @@ class DialogManager {
     const nonContentHeight = element.getBoundingClientRect().height;
     if (height === "auto") {
       content.style.minHeight = minHeight === undefined ? "" : `${Math.max(0, minHeight - nonContentHeight)}px`;
-      content.style.maxHeight = maxHeight === undefined ? "none" : `${Math.max(0, maxHeight - nonContentHeight)}px`;
+      content.style.maxHeight =
+        isTableEditor && maxHeight === undefined
+          ? ""
+          : maxHeight === undefined
+            ? "none"
+            : `${Math.max(0, maxHeight - nonContentHeight)}px`;
       content.style.height = "auto";
     } else {
       content.style.height = `${Math.max(0, height - nonContentHeight)}px`;

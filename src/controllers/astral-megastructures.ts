@@ -165,8 +165,8 @@ function livingBurgs() {
 }
 
 const columns: EditorColumn<MegastructureRow>[] = [
-  { key: "color", width: "1.2em", permanent: true },
-  { key: "locate", width: "1.1em", permanent: true },
+  { key: "color", width: "1.2em", permanent: true, sortBy: r => r.kindKey, sortType: "alpha" },
+  { key: "locate", width: "1.1em", permanent: true, sortBy: r => r.id, sortType: "alpha" },
   {
     key: "name",
     label: t("Structure"),
@@ -286,10 +286,10 @@ const columns: EditorColumn<MegastructureRow>[] = [
     sortBy: r => r.notes,
     sortType: "alpha"
   },
-  { key: "plot", width: "1.2em" },
-  { key: "editSystem", width: "1.2em" },
-  { key: "lock", width: "1.4em", permanent: true },
-  { key: "remove", width: "1.4em", permanent: true }
+  { key: "plot", width: "1.2em", sortBy: r => r.id, sortType: "alpha" },
+  { key: "editSystem", width: "1.2em", sortBy: r => r.entry.systemName, sortType: "alpha" },
+  { key: "lock", width: "1.4em", permanent: true, sortBy: r => (r.locked ? 1 : 0) },
+  { key: "remove", width: "1.4em", permanent: true, sortBy: r => r.id, sortType: "alpha" }
 ];
 
 let activeController: AstralShellController = astralShell;
@@ -623,8 +623,8 @@ function open(controller: AstralShellController = astralShell): void {
 
   Dialog.open(dialogId, {
     title: t("Megastructures"),
-    width: "fit-content",
-    resizable: true,
+    width: 1000,
+    resizable: false,
     onClose: closeDialog,
     position
   });
@@ -633,7 +633,19 @@ function open(controller: AstralShellController = astralShell): void {
 function renderDialog(): void {
   Dialog.destroy(dialogId);
 
-  const html = /* html */ `<div id="${dialogId}" class="dialog stable editorDialog">
+  const html = /* html */ `<div id="${dialogId}" class="dialog stable editorDialog tableEditorDialog">
+    <div id="sectorMegastructTopBar" class="editorTopBar">
+      <select id="sectorMegastructAddSystem" aria-label="Target star system"></select>
+      <select id="sectorMegastructAddKind" aria-label="Megastructure kind to add">
+        <optgroup label="System Structures">
+          ${STRUCTURE_KINDS.map(k => `<option value="${k}">${STRUCTURE_KIND_LABELS[k]}</option>`).join("")}
+        </optgroup>
+        <optgroup label="Mobile Megaships">
+          ${VESSEL_CLASSES.map(c => `<option value="vessel:${c}">${VESSEL_CLASS_LABELS[c]}</option>`).join("")}
+        </optgroup>
+      </select>
+      <button id="sectorMegastructAdd" data-tip="${t("Add megastructure or megaship")}" class="icon-plus"></button>
+    </div>
     <div id="sectorMegastructBody" class="table">${renderEditorHeader({ dialogId, columns })}</div>
     <div id="sectorMegastructFilters" class="editorFilters" data-tip="${t("Apply a filter")}">
       <label for="sectorMegastructSearch">${t("Search")}: <input id="sectorMegastructSearch" type="search" autocomplete="off" /></label>
@@ -655,19 +667,9 @@ function renderDialog(): void {
       <div style="margin-left: 12px" data-col="population">${t("Population")}:&nbsp;<span id="sectorMegastructPop">—</span></div>
       <div style="margin-left: 12px" data-col="area">${t("Area")}:&nbsp;<span id="sectorMegastructArea">—</span></div>
     </div>
-    <div id="sectorMegastructBottom" class="editorToolbar" style="display:flex;align-items:center;gap:0.35em">
+    <div id="sectorMegastructBottom" class="editorToolbar">
       <button id="sectorMegastructRefresh" data-tip="${t("Refresh")}" class="icon-cw"></button>
       <button id="sectorMegastructExport" data-tip="${t("Save data as a CSV file")}" class="icon-download"></button>
-      <select id="sectorMegastructAddSystem" aria-label="Target star system"></select>
-      <select id="sectorMegastructAddKind" aria-label="Megastructure kind to add">
-        <optgroup label="System Structures">
-          ${STRUCTURE_KINDS.map(k => `<option value="${k}">${STRUCTURE_KIND_LABELS[k]}</option>`).join("")}
-        </optgroup>
-        <optgroup label="Mobile Megaships">
-          ${VESSEL_CLASSES.map(c => `<option value="vessel:${c}">${VESSEL_CLASS_LABELS[c]}</option>`).join("")}
-        </optgroup>
-      </select>
-      <button id="sectorMegastructAdd" data-tip="${t("Add megastructure or megaship")}" class="icon-plus"></button>
     </div>
   </div>`;
   ensureDialogsHost().insertAdjacentHTML("beforeend", html);

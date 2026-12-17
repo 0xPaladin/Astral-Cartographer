@@ -5,6 +5,7 @@ import { DEVELOPMENTS, DEVELOPMENTS_BY_ID } from "@/data/developments";
 import { STRUCTURES_BY_ID } from "@/data/kingmaker-structures";
 import { structureName } from "@/data/settings/terms";
 import { developmentAnchorKey, validateDevelopmentAnchor } from "@/model/system/system-developments";
+import { Csv } from "@/services/io/csv";
 import {
   DEVELOPMENT_STATUSES,
   DEVELOPMENT_TIERS,
@@ -60,7 +61,7 @@ interface DevelopmentRow {
 }
 
 const columns: EditorColumn<DevelopmentRow>[] = [
-  { key: "icon", width: "1.2em", permanent: true },
+  { key: "icon", width: "1.2em", permanent: true, sortBy: r => r.template, sortType: "alpha" },
   {
     key: "name",
     label: "Development",
@@ -83,7 +84,7 @@ const columns: EditorColumn<DevelopmentRow>[] = [
     sortBy: r => r.settlement,
     sortType: "alpha"
   },
-  { key: "remove", width: "1.4em", permanent: true }
+  { key: "remove", width: "1.4em", permanent: true, sortBy: r => r.development.id, sortType: "alpha" }
 ];
 
 function dialogsHost(): HTMLElement {
@@ -349,14 +350,14 @@ export function openSystemDevelopmentsEditor(
 
   Dialog.close(developmentsDialogId);
   Dialog.destroy(developmentsDialogId);
-  const html = /* html */ `<div id="${developmentsDialogId}" class="dialog stable editorDialog" style="width: fit-content"><div class="editorMount"></div></div>`;
+  const html = /* html */ `<div id="${developmentsDialogId}" class="dialog stable editorDialog tableEditorDialog"><div class="editorMount"></div></div>`;
   dialogsHost().insertAdjacentHTML("beforeend", html);
   const mountEl = ensureEl(developmentsDialogId).querySelector<HTMLElement>(".editorMount")!;
   const panel = mountSystemDevelopmentsEditorPanel(controller, mountEl, focus?.burgId);
   Dialog.open(developmentsDialogId, {
     title: "System Developments Editor",
-    width: "fit-content",
-    resizable: true,
+    width: 1000,
+    resizable: false,
     position: DIALOG_POSITION,
     onClose: () => panel.destroy()
   });
@@ -479,7 +480,19 @@ export function mountSystemDevelopmentsEditorPanel(
       ? `<span class="astral-caption">Filter active</span> <button type="button" id="sysDevClearFilters">Clear</button>`
       : "";
 
+  container.classList.add("tableEditorDialog");
   container.innerHTML = /* html */ `
+    <div id="sysDevAddBar" class="editorTopBar">
+      <label for="sysDevHost" style="display: flex; align-items: center; gap: 0.3em; flex: 1 1 0; min-width: 0; white-space: nowrap;">Add to: <select id="sysDevHost" style="flex: 1 1 0; min-width: 0;"></select></label>
+      <select id="sysDevZone" title="Orbit" style="flex: 0 0 auto;">
+        <option value="low">low orbit</option>
+        <option value="high">high orbit</option>
+        <option value="lagrange">Lagrange</option>
+      </select>
+      <input id="sysDevOrbit" type="number" min="0.01" step="0.05" value="1" title="Orbit AU" style="width: 5em; flex: 0 0 auto;" />
+      <select id="sysDevTemplate" style="flex: 1 1 0; min-width: 0;"></select>
+      <button type="button" id="sysDevAdd" style="flex: 0 0 auto; white-space: nowrap;">Add development</button>
+    </div>
     <div id="sysDevBody" class="table">${renderEditorHeader({ dialogId: developmentsDialogId, columns })}</div>
     <div id="sysDevFilters" class="editorFilters">
       <label for="sysDevSearch">Search: <input id="sysDevSearch" type="search" autocomplete="off" /></label>
@@ -491,17 +504,6 @@ export function mountSystemDevelopmentsEditorPanel(
       </select></label>
       ${activeFilters}
     </div>
-    <div id="sysDevAddBar" style="display: flex; flex-direction: row; align-items: center; gap: 0.4em; width: 0; min-width: 100%; padding-block: 0.1em;">
-      <label for="sysDevHost" style="display: flex; align-items: center; gap: 0.3em; flex: 1 1 0; min-width: 0; white-space: nowrap;">Add to: <select id="sysDevHost" style="flex: 1 1 0; min-width: 0;"></select></label>
-      <select id="sysDevZone" title="Orbit" style="flex: 0 0 auto;">
-        <option value="low">low orbit</option>
-        <option value="high">high orbit</option>
-        <option value="lagrange">Lagrange</option>
-      </select>
-      <input id="sysDevOrbit" type="number" min="0.01" step="0.05" value="1" title="Orbit AU" style="width: 5em; flex: 0 0 auto;" />
-      <select id="sysDevTemplate" style="flex: 1 1 0; min-width: 0;"></select>
-      <button type="button" id="sysDevAdd" style="flex: 0 0 auto; white-space: nowrap;">Add development</button>
-    </div>
     <div id="sysDevFooter" class="totalLine">
       <div style="margin-left: 5px">Developments:&nbsp;<span id="sysDevCount">0</span></div>
     </div>
@@ -512,6 +514,7 @@ export function mountSystemDevelopmentsEditorPanel(
           ? `<button id="sysDevAdoptLegacy" data-tip="Adopt the system's legacy FMG installations">Adopt legacy</button>`
           : ""
       }
+      <button id="sysDevExport" data-tip="Save data as a CSV file" class="icon-download"></button>
     </div>`;
   ensureEl<HTMLInputElement>("sysDevSearch").value = filterState.search;
   ensureEl<HTMLSelectElement>("sysDevAnchorType").value = filterState.anchorType;
@@ -606,6 +609,25 @@ export function mountSystemDevelopmentsEditorPanel(
     table.reset();
   });
   ensureEl("sysDevRefresh").addEventListener("click", () => table.refresh());
+  ensureEl("sysDevExport").addEventListener("click", () => {
+    const rows = getRows().map(r => [
+      r.development.id,
+      r.development.name ?? r.template,
+      r.template,
+      r.location,
+      r.category,
+      r.development.status,
+      r.development.tier ?? "",
+      r.development.ownerPolityId ?? "",
+      r.development.notes ?? "",
+      r.settlement
+    ]);
+    Csv.download(
+      "System_Developments",
+      ["Id", "Name", "Template", "Location", "Category", "Status", "Tier", "Owner", "Notes", "Settlement"],
+      rows
+    );
+  });
   document.getElementById("sysDevAdoptLegacy")?.addEventListener("click", () => {
     if (burgId === undefined) return;
     controller.adoptLegacySystemDevelopments(burgId);

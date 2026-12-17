@@ -57,7 +57,7 @@ type MarketDealRow = {
 const tips = tradeColumnTips();
 const marketIncomeTip = sentences(t("Market revenue"), t("Positive when the market sells, negative when it buys"));
 const columns: EditorColumn<MarketDealRow>[] = [
-  { key: "icon", width: "2em", permanent: true },
+  { key: "icon", width: "2em", permanent: true, sortBy: row => row.good.name, sortType: "alpha" },
   { key: "good", label: t("Good"), width: "6.8em", permanent: true, sortBy: row => row.good.name, sortType: "alpha" },
   {
     key: "side",
@@ -117,7 +117,7 @@ const columns: EditorColumn<MarketDealRow>[] = [
     width: "6em",
     sortBy: row => row.income
   },
-  { key: "actions", width: "1.4em", permanent: true, hidden: true }
+  { key: "actions", width: "1.4em", permanent: true, hidden: true, sortBy: row => row.income }
 ];
 
 const marketDealsTable = initEditorTable<MarketDealRow>({
@@ -140,6 +140,8 @@ function open(marketId: number): void {
 
   Dialog.open(dialogId, {
     title: t("{{- market}} Market Deals", { market: Markets.getName(market) }),
+    width: 1000,
+    resizable: false,
     position,
     onClose: closeMarketDeals
   });
@@ -147,19 +149,16 @@ function open(marketId: number): void {
 
 function renderDialog(): void {
   Dialog.destroy(dialogId);
-  const editorHtml = /* html */ `<div id="${dialogId}" class="dialog stable editorDialog">
+  const editorHtml = /* html */ `<div id="${dialogId}" class="dialog stable editorDialog tableEditorDialog">
       <style>
         #${dialogId} .marketBadge { display: inline-block; border-radius: 3px; padding: 0 0.4em; font-size: 0.8em; font-weight: bold; line-height: 1.35 }
       </style>
-      <div>
-        ${renderEditorHeader({ dialogId, columns })}
-        <div id="marketDealsBody" class="table" style="max-height:30em"></div>
-        <div id="marketDealsFooter" class="totalLine"></div>
-        <div id="marketDealsBottom">
-          <button id="marketDealsRefresh" data-tip="${t("Refresh")}" class="icon-cw"></button>
-          <button id="marketDealsExport" data-tip="${t("Save data as a CSV file")}" class="icon-download"></button>
-          ${economyWikiButton("marketDealsWiki")}
-        </div>
+      <div id="marketDealsBody" class="table">${renderEditorHeader({ dialogId, columns })}</div>
+      <div id="marketDealsFooter" class="totalLine"></div>
+      <div id="marketDealsBottom" class="editorToolbar">
+        <button id="marketDealsRefresh" data-tip="${t("Refresh")}" class="icon-cw"></button>
+        <button id="marketDealsExport" data-tip="${t("Save data as a CSV file")}" class="icon-download"></button>
+        ${economyWikiButton("marketDealsWiki")}
       </div>
   </div>`;
   ensureEl("dialogs").insertAdjacentHTML("beforeend", editorHtml);
@@ -167,7 +166,7 @@ function renderDialog(): void {
   initColumnVisibility({
     dialogId,
     columns,
-    onUpdate: () => Dialog.update(dialogId, { width: "fit-content", position })
+    onUpdate: () => Dialog.update(dialogId, { position })
   });
 
   ensureEl("marketDealsRefresh").addEventListener("click", marketDealsTable.refresh);
@@ -248,10 +247,17 @@ function getIncomeFormula(deal: Deal, income: number): string {
 }
 
 function renderMarketDealsPage(view: TableView<MarketDealRow>): void {
-  ensureEl("marketDealsBody").innerHTML = view.rows.map(renderDealLine).join("") || t("No market deals recorded");
+  const body = ensureEl("marketDealsBody");
+  body.querySelectorAll(":scope > .states, :scope > .empty").forEach(el => {
+    el.remove();
+  });
+  body.insertAdjacentHTML(
+    "beforeend",
+    view.rows.map(renderDealLine).join("") || `<div class="empty">${t("No market deals recorded")}</div>`
+  );
   renderTotals(view.all);
   renderEditorPagination(ensureEl("marketDealsFooter"), view, marketDealsTable.goto);
-  Dialog.update(dialogId, { width: "fit-content", position });
+  Dialog.update(dialogId, { position });
 }
 
 function renderDealLine(row: MarketDealRow): string {

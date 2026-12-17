@@ -140,14 +140,14 @@ export function openSystemCharactersEditor(controller: AstralShellController, fo
   if (!controller.getState().system?.society) return;
   Dialog.close(dialogId);
   Dialog.destroy(dialogId);
-  const html = /* html */ `<div id="${dialogId}" class="dialog stable editorDialog" style="width: fit-content"><div class="editorMount"></div></div>`;
+  const html = /* html */ `<div id="${dialogId}" class="dialog stable editorDialog tableEditorDialog"><div class="editorMount"></div></div>`;
   ensureDialogsHost().insertAdjacentHTML("beforeend", html);
   const mountEl = ensureEl(dialogId).querySelector<HTMLElement>(".editorMount")!;
   const panel = mountSystemCharactersEditorPanel(controller, mountEl);
   Dialog.open(dialogId, {
     title: t("System Characters"),
-    width: "fit-content",
-    resizable: true,
+    width: 1000,
+    resizable: false,
     position: DIALOG_POSITION,
     onClose: () => panel.destroy()
   });
@@ -164,7 +164,7 @@ export function mountSystemCharactersEditorPanel(
   const suppressRef = { active: false };
 
   const columns: EditorColumn<SystemCharacterRecord>[] = [
-    { key: "locate", width: "1.2em", permanent: true },
+    { key: "locate", width: "1.2em", permanent: true, sortBy: c => c.id, sortType: "alpha" },
     { key: "name", label: t("Name"), width: "11em", permanent: true, sortBy: c => c.name, sortType: "alpha" },
     { key: "status", label: t("Status"), width: "5.5em", sortBy: statusOf, sortType: "alpha" },
     {
@@ -199,9 +199,9 @@ export function mountSystemCharactersEditorPanel(
     },
     { key: "tier", label: t("Tier"), width: "7em", sortBy: c => c.powerTier ?? 0, sortType: "number" },
     { key: "hero", label: t("Hero"), width: "4em", sortBy: c => (c.hero ? 1 : 0), sortType: "number" },
-    { key: "lock", width: "1.2em" },
-    { key: "details", width: "1.2em" },
-    { key: "remove", width: "1.2em", permanent: true }
+    { key: "lock", width: "1.2em", sortBy: c => (c.lock ? 1 : 0) },
+    { key: "details", width: "1.2em", sortBy: c => c.id, sortType: "alpha" },
+    { key: "remove", width: "1.2em", permanent: true, sortBy: c => (c.removed ? 1 : 0) }
   ];
 
   const getRows = (): SystemCharacterRecord[] => {
@@ -286,7 +286,11 @@ export function mountSystemCharactersEditorPanel(
     onUpdate: renderRows
   });
 
+  container.classList.add("tableEditorDialog");
   container.innerHTML = /* html */ `
+    <div id="sysCharactersTopBar" class="editorTopBar">
+      <button id="sysCharactersAdd" data-tip="${t("Add character")}" class="icon-plus"></button>
+    </div>
     <div id="sysCharactersBody" class="table">
       ${renderEditorHeader({ dialogId, columns })}
       <div id="sysCharactersRows"></div>
@@ -312,9 +316,8 @@ export function mountSystemCharactersEditorPanel(
     </div>
     <div id="sysCharactersBottom" class="editorToolbar">
       <button id="sysCharactersRefresh" data-tip="${t("Refresh")}" class="icon-cw"></button>
-      <button id="sysCharactersAdd" data-tip="${t("Add character")}" class="icon-plus"></button>
       <button id="sysCharactersReset" data-tip="${t("Regenerate unlocked characters")}" class="icon-retweet"></button>
-      <button id="sysCharactersExport" data-tip="${t("Export CSV")}" class="icon-download"></button>
+      <button id="sysCharactersExport" data-tip="${t("Save data as a CSV file")}" class="icon-download"></button>
     </div>`;
 
   ensureEl<HTMLInputElement>("sysCharactersSearch").value = filterState.search;

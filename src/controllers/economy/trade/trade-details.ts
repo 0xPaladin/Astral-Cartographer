@@ -8,6 +8,7 @@ import { formatPrice } from "@/model/units";
 import { goodBadge } from "@/renderers/draw-goods";
 import { clearHighlight, highlight } from "@/renderers/draw-trade-animation";
 import { TradeAnimation } from "@/renderers/trade-animation";
+import { Csv } from "@/services/io/csv";
 import type { Deal } from "@/types/economy";
 import { Dialog } from "@/ui/dialog/dialog";
 import { bindColumnSorting, sortDataByColumns } from "@/ui/dialog/sorting";
@@ -58,7 +59,7 @@ type TradeDetailRow = {
 };
 const tips = tradeColumnTips();
 const columns: EditorColumn<TradeDetailRow>[] = [
-  { key: "icon", width: "2.5em", permanent: true },
+  { key: "icon", width: "2.5em", permanent: true, sortBy: item => item.good, sortType: "alpha" },
   { key: "good", label: t("Good"), width: "9em", permanent: true, sortBy: item => item.good, sortType: "alpha" },
   {
     key: "units",
@@ -103,7 +104,7 @@ const columns: EditorColumn<TradeDetailRow>[] = [
     sortBy: item => Math.abs(item.income),
     defaultSort: "desc"
   },
-  { key: "actions", width: "1.4em", permanent: true, hidden: true }
+  { key: "actions", width: "1.4em", permanent: true, hidden: true, sortBy: item => item.goodId }
 ];
 
 const tradeDetailsTable = initEditorTable<TradeDetailRow>({
@@ -151,6 +152,8 @@ function open(deal: Deal): void {
         : !Taxes.isImport(deal)
           ? t("Trade: {{- burg}} buys from {{- market}}", names)
           : t("Trade: {{- burg}} imports from {{- market}}", names),
+    width: 1000,
+    resizable: false,
     position,
     onClose: closeTradeDetails
   });
@@ -158,28 +161,40 @@ function open(deal: Deal): void {
 
 function renderDialog(): void {
   Dialog.destroy(dialogId);
-  const editorHtml = /* html */ `<div id="${dialogId}" class="dialog stable editorDialog">
-      <style>
-      </style>
-      <div>
-        <div id="tradeDetailsSummary" class="totalLine"></div>
-        ${renderEditorHeader({ dialogId, columns })}
-        <div id="tradeDetailsBody" class="table" style="max-height:30em"></div>
-        <div id="tradeDetailsFooter" class="totalLine">
-          <div style="margin-left: 5px">${t("Distance")}: <span id="tradeDetailsFooterDistance">0</span></div>
-          <div data-col="units" style="margin-left: 12px" data-tip="${t("Total traded units")}">${t("Units")}: <span id="tradeDetailsFooterUnits">0</span></div>
-          <div data-col="income" style="margin-left: 12px" data-tip="${tips.income}">${t("Revenue")}: <span id="tradeDetailsFooterIncome">0</span></div>
-        </div>
-        <div id="tradeDetailsBottom">${economyWikiButton("tradeDetailsWiki")}</div>
+  const editorHtml = /* html */ `<div id="${dialogId}" class="dialog stable editorDialog tableEditorDialog">
+      <div id="tradeDetailsBody" class="table">${renderEditorHeader({ dialogId, columns })}</div>
+      <div id="tradeDetailsFooter" class="totalLine">
+        <span id="tradeDetailsSummary" style="display:inline-flex; gap:5px; margin-right: 10px;"></span>
+        <div style="margin-left: 5px">${t("Distance")}: <span id="tradeDetailsFooterDistance">0</span></div>
+        <div data-col="units" style="margin-left: 12px" data-tip="${t("Total traded units")}">${t("Units")}: <span id="tradeDetailsFooterUnits">0</span></div>
+        <div data-col="income" style="margin-left: 12px" data-tip="${tips.income}">${t("Revenue")}: <span id="tradeDetailsFooterIncome">0</span></div>
+      </div>
+      <div id="tradeDetailsBottom" class="editorToolbar">
+        <button id="tradeDetailsRefresh" data-tip="${t("Refresh")}" class="icon-cw"></button>
+        <button id="tradeDetailsExport" data-tip="${t("Save data as a CSV file")}" class="icon-download"></button>
+        ${economyWikiButton("tradeDetailsWiki")}
       </div>
   </div>`;
   ensureEl("dialogs").insertAdjacentHTML("beforeend", editorHtml);
   bindEconomyWiki("tradeDetailsWiki");
+  ensureEl("tradeDetailsRefresh").addEventListener("click", tradeDetailsTable.refresh);
+  ensureEl("tradeDetailsExport").addEventListener("click", () => {
+    const rows = getTradeDetails().map(item => [
+      item.good,
+      rn(item.units, 2),
+      rn(item.price, 2),
+      rn(item.carriage, 2),
+      rn(item.tax, 2),
+      rn(item.tariff, 2),
+      rn(item.income, 2)
+    ]);
+    Csv.download("Trade_Details", ["Good", "Units", "Net", "Carriage", "Tax", "Tariff", "Revenue"], rows);
+  });
   bindColumnSorting(dialogId, tradeDetailsTable.reset);
   initColumnVisibility({
     dialogId,
     columns,
-    onUpdate: () => Dialog.update(dialogId, { width: "fit-content", position })
+    onUpdate: () => Dialog.update(dialogId, { position })
   });
 
   ensureEl("tradeDetailsSummary").addEventListener("click", event => {
@@ -282,7 +297,11 @@ function renderTradeDetailsPage(view: TableView<TradeDetailRow>): void {
   const totalUnits = view.all.reduce((total, row) => total + row.units, 0);
   const totalIncome = view.all.reduce((total, row) => total + row.income, 0);
 
-  ensureEl("tradeDetailsBody").innerHTML = html.join("");
+  const body = ensureEl("tradeDetailsBody");
+  body.querySelectorAll(":scope > .states").forEach(el => {
+    el.remove();
+  });
+  body.insertAdjacentHTML("beforeend", html.join(""));
   ensureEl("tradeDetailsFooterDistance").innerHTML =
     `${rn(length * options.map.units.distance.scale)} ${options.map.units.distance.unit}`;
   ensureEl("tradeDetailsFooterUnits").innerHTML = String(rn(totalUnits, 2));
@@ -290,7 +309,7 @@ function renderTradeDetailsPage(view: TableView<TradeDetailRow>): void {
     `<span class="${tone(totalIncome)}">${formatPrice(rn(totalIncome, 2))}</span>`;
 
   renderEditorPagination(ensureEl("tradeDetailsFooter"), view, tradeDetailsTable.goto);
-  Dialog.update(dialogId, { width: "fit-content", position });
+  Dialog.update(dialogId, { position });
 }
 
 function closeTradeDetails(): void {

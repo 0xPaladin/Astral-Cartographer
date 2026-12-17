@@ -5,6 +5,7 @@ import { LABEL_TYPES, type Label, Labels, type LabelType } from "@/model/annotat
 import { getLabelsData, getLabelsIndex } from "@/renderers/labels/label-data";
 import type { LabelData } from "@/renderers/labels/labels";
 import { Layers } from "@/renderers/layers";
+import { Csv } from "@/services/io/csv";
 import { Dialog } from "@/ui/dialog/dialog";
 
 import { bindColumnSorting, sortDataByColumns } from "@/ui/dialog/sorting";
@@ -30,7 +31,7 @@ const ALL = "";
 let filterState: { group: string; type: string; search: string };
 
 const columns: EditorColumn<LabelData>[] = [
-  { key: "selection", width: "1.5em", permanent: true },
+  { key: "selection", width: "1.5em", permanent: true, sortBy: label => label.id, sortType: "alpha" },
   {
     key: "text",
     label: t("Text"),
@@ -53,9 +54,9 @@ const columns: EditorColumn<LabelData>[] = [
     sortBy: label => label.group,
     sortType: "alpha"
   },
-  { key: "visibility", width: "1.1em" },
-  { key: "reset", width: "1.1em" },
-  { key: "locate", width: "1.4em", permanent: true }
+  { key: "visibility", width: "1.1em", sortBy: label => (label.hidden ? 1 : 0) },
+  { key: "reset", width: "1.1em", sortBy: label => (Labels.hasOverride(label.type, label.entityId) ? 1 : 0) },
+  { key: "locate", width: "1.4em", permanent: true, sortBy: label => label.id, sortType: "alpha" }
 ];
 
 const listedLabels = new Map<string, LabelData>(); // currently listed labels, keyed by line id
@@ -88,6 +89,8 @@ function open(group: string = ALL): void {
 
   Dialog.open(dialogId, {
     title: t("Labels Overview"),
+    width: 1000,
+    resizable: false,
     position,
     onClose: close
   });
@@ -96,19 +99,12 @@ function open(group: string = ALL): void {
 function renderDialog(): void {
   Dialog.destroy(dialogId);
 
-  const html = /* html */ `<div id="${dialogId}" class="dialog stable editorDialog">
-    ${renderEditorHeader({ dialogId, columns })}
-    <div id="labelsBody" class="table"></div>
-    <div
-      id="labelsFilters"
-      style="display:grid; grid-template-columns:1fr 3fr; gap:.2em .4em; align-items:center; padding-top:.4em; width: 100%"
-    >
-      <label for="labelsFilterType" data-tip="${t("Show only labels of the selected type")}">${t("Type")}:</label>
-      <select id="labelsFilterType" data-tip="${t("Show only labels of the selected type")}"></select>
-      <label for="labelsFilterGroup" data-tip="${t("Show only labels of the selected group")}">${t("Group")}:</label>
-      <select id="labelsFilterGroup" data-tip="${t("Show only labels of the selected group")}"></select>
-      <label for="labelsSearch" data-tip="${t("Show only labels containing the entered text")}">${t("Search")}:</label>
-      <input id="labelsSearch" type="search" data-tip="${t("Show only labels containing the entered text")}" />
+  const html = /* html */ `<div id="${dialogId}" class="dialog stable editorDialog tableEditorDialog">
+    <div id="labelsBody" class="table">${renderEditorHeader({ dialogId, columns })}</div>
+    <div id="labelsFilters" class="editorFilters">
+      <label for="labelsSearch" data-tip="${t("Show only labels containing the entered text")}">${t("Search")}: <input id="labelsSearch" type="search" /></label>
+      <label for="labelsFilterType" data-tip="${t("Show only labels of the selected type")}">${t("Type")}: <select id="labelsFilterType"></select></label>
+      <label for="labelsFilterGroup" data-tip="${t("Show only labels of the selected group")}">${t("Group")}: <select id="labelsFilterGroup"></select></label>
     </div>
     <div id="labelsBulkBar" style="display:none; gap:.4em; align-items:center; padding-top:.4em;">
       <button id="labelsSelectAll" data-tip="${t("Select or deselect all listed labels")}" class="icon-check-empty"></button>
@@ -121,7 +117,7 @@ function renderDialog(): void {
         ${t("Labels")}:&nbsp;${t("{{- shown}} of {{- total}}", { shown: `<span id="labelsFooterNumber">0</span>`, total: `<span id="labelsFooterTotal">0</span>` })}
       </div>
     </div>
-    <div id="labelsBottom">
+    <div id="labelsBottom" class="editorToolbar">
       <button id="labelsOverviewRefresh" data-tip="${t("Refresh")}" class="icon-cw"></button>
       <button
         id="labelsBulkToggle"
@@ -137,6 +133,7 @@ function renderDialog(): void {
         <button id="labelsSpreadCancel" data-tip="${t("Restore label placement from before the spread")}" class="icon-cancel"> ${t("Cancel")}</button>
       </span>
       <button id="labelsGroupsConfig" data-tip="${t("Configure Label Groups")}" class="icon-cog"></button>
+      <button id="labelsExport" data-tip="${t("Save data as a CSV file")}" class="icon-download"></button>
     </div>
   </div>`;
   ensureEl("dialogs").insertAdjacentHTML("beforeend", html);
@@ -144,7 +141,7 @@ function renderDialog(): void {
   initColumnVisibility({
     dialogId,
     columns,
-    onUpdate: () => Dialog.update(dialogId, { width: "fit-content", position })
+    onUpdate: () => Dialog.update(dialogId, { position })
   });
 
   ensureEl("labelsBody").addEventListener("click", onBodyClick);
@@ -153,6 +150,16 @@ function renderDialog(): void {
   ensureEl("labelsFilterType").addEventListener("change", onFilterChange);
   ensureEl("labelsSearch").addEventListener("input", onSearchInput);
   ensureEl("labelsOverviewRefresh").addEventListener("click", refresh);
+  ensureEl("labelsExport").addEventListener("click", () => {
+    const rows = getFilteredLabels().map(label => [
+      label.id,
+      label.text.replaceAll("|", ""),
+      LABEL_TYPE_LABELS[label.type],
+      label.group,
+      label.hidden ? "hidden" : "visible"
+    ]);
+    Csv.download("Labels", ["Id", "Text", "Type", "Group", "Visibility"], rows);
+  });
   ensureEl("labelsBulkToggle").addEventListener("click", toggleBulkMode);
   ensureEl("labelsSpread").addEventListener("click", () => void spreadLabels());
   ensureEl("labelsSpreadApply").addEventListener("click", applySpread);
@@ -241,13 +248,17 @@ function renderLabelsPage(view: TableView<LabelData>): void {
   listedLabels.clear();
   for (const label of rows) listedLabels.set(label.id, label);
 
-  ensureEl("labelsBody").innerHTML = rows.map(createLine).join("");
+  const body = ensureEl("labelsBody");
+  body.querySelectorAll(":scope > .states").forEach(el => {
+    el.remove();
+  });
+  body.insertAdjacentHTML("beforeend", rows.map(createLine).join(""));
   ensureEl("labelsFooterNumber").innerHTML = String(all.length);
   ensureEl("labelsFooterTotal").innerHTML = String(totalLabels);
   renderEditorPagination(ensureEl("labelsFooter"), view, labelsTable.goto);
 
   updateSelectedCount();
-  Dialog.update(dialogId, { width: "fit-content", position });
+  Dialog.update(dialogId, { position });
 }
 
 function createLine(label: LabelData): string {

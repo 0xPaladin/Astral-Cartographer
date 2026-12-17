@@ -86,7 +86,7 @@ type RelationKind = (typeof RELATION_KINDS)[number];
 let filterState: { search: string; status: string; kind: string };
 
 const columns: EditorColumn<HistoricalFigure>[] = [
-  { key: "locate", width: "1.2em", permanent: true },
+  { key: "locate", width: "1.2em", permanent: true, sortBy: c => c.i, sortType: "number" },
   { key: "name", label: t("Name"), width: "12em", permanent: true, sortBy: c => c.name, sortType: "alpha" },
   { key: "status", label: t("Status"), width: "6em", sortBy: statusOf, sortType: "alpha" },
   { key: "age", label: t("Age"), width: "4em", sortBy: ageOf, sortType: "number" },
@@ -104,8 +104,8 @@ const columns: EditorColumn<HistoricalFigure>[] = [
   { key: "tier", label: t("Tier"), width: "7em", sortBy: c => c.powerTier ?? 0, sortType: "number" },
   { key: "hero", label: t("Hero"), width: "4em", sortBy: c => (c.hero ? 1 : 0), sortType: "number" },
   { key: "villain", label: t("Villain"), width: "5em", sortBy: c => (villainScheme(c) ? 1 : 0), sortType: "number" },
-  { key: "details", width: "1.2em" },
-  { key: "remove", width: "1.2em", permanent: true }
+  { key: "details", width: "1.2em", sortBy: c => c.i, sortType: "number" },
+  { key: "remove", width: "1.2em", permanent: true, sortBy: c => c.i, sortType: "number" }
 ];
 
 const charactersTable = initEditorTable<HistoricalFigure>({
@@ -243,7 +243,7 @@ function open(focusId?: number): void {
   updateFilters();
   charactersTable.reset();
 
-  Dialog.open(dialogId, { title: t("Characters"), onClose: close, position });
+  Dialog.open(dialogId, { title: t("Characters"), width: 1000, resizable: false, onClose: close, position });
   if (focusId !== undefined) focusRow(focusId);
 }
 
@@ -271,8 +271,11 @@ function renderDialog(): void {
   document.body.insertAdjacentHTML(
     "beforeend",
     /* html */ `
-    <div id="${dialogId}" class="dialog stable editorDialog">
-      <div id="charactersBodySection" class="table" data-type="absolute" style="max-height: 480px; overflow-y: auto;">
+    <div id="${dialogId}" class="dialog stable editorDialog tableEditorDialog">
+      <div id="charactersTopBar" class="editorTopBar">
+        <button id="addCharacterButton" data-tip="${t("Add a background character")}">${t("+ Character")}</button>
+      </div>
+      <div id="charactersBodySection" class="table" data-type="absolute">
         ${renderEditorHeader({ dialogId, columns })}
         <div id="charactersRows"></div>
       </div>
@@ -296,7 +299,7 @@ function renderDialog(): void {
         <div style="margin-left: 5px">${t("Characters")}:&nbsp;<span id="charactersFooterCount">0</span> | ${t("Heroes")}:&nbsp;<span id="charactersFooterHeroes">0</span></div>
       </div>
       <div id="charactersBottom" class="editorToolbar">
-        <button id="addCharacterButton" data-tip="${t("Add a background character")}">${t("+ Character")}</button>
+        <button id="charactersRefresh" data-tip="${t("Refresh")}" class="icon-cw"></button>
         <button id="importCharactersCsv" data-tip="${t("Import characters from CSV")}">${t("Import")}</button>
         <button id="exportCharactersCsv" class="icon-download" data-tip="${t("Download CSV data")}"></button>
       </div>
@@ -305,6 +308,7 @@ function renderDialog(): void {
 
   initColumnVisibility({ dialogId, columns, onUpdate: () => charactersTable.refresh() });
   bindColumnSorting(dialogId, charactersTable.reset);
+  ensureEl("charactersRefresh").addEventListener("click", () => charactersTable.refresh());
 
   ensureEl<HTMLInputElement>("charactersSearch").addEventListener("input", function () {
     filterState.search = this.value;

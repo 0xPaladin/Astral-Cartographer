@@ -87,7 +87,7 @@ const position = { my: "right top", at: "right-10 top+10", of: "svg" };
 let filterState: FilterState;
 
 const columns: EditorColumn<Burg>[] = [
-  { key: "locate", width: "0.8em", permanent: true },
+  { key: "locate", width: "0.8em", permanent: true, sortBy: b => b.i },
   {
     key: "name",
     label: t("Burg"),
@@ -211,9 +211,9 @@ const columns: EditorColumn<Burg>[] = [
     sortBy: b => Tags.format(b.tags),
     sortType: "alpha"
   },
-  { key: "edit", width: "1.1em" },
-  { key: "lock", width: "1.1em" },
-  { key: "remove", width: "1.4em", permanent: true }
+  { key: "edit", width: "1.1em", sortBy: b => b.i },
+  { key: "lock", width: "1.1em", sortBy: b => (b.lock ? 1 : 0) },
+  { key: "remove", width: "1.4em", permanent: true, sortBy: b => b.i }
 ];
 
 const burgsTable = initEditorTable<Burg>({
@@ -248,14 +248,31 @@ function open(filters: Filters = {}): void {
   Dialog.open(dialogId, {
     title: t("Burgs Overview"),
     onClose: closeBurgsOverview,
-    width: "fit-content",
+    width: 1000,
+    resizable: false,
     position
   });
 }
 
 function renderDialog(): void {
   Dialog.destroy("burgsOverview");
-  const HTML = /* html */ `<div id="burgsOverview" class="dialog stable editorDialog">
+  const HTML = /* html */ `<div id="burgsOverview" class="dialog stable editorDialog tableEditorDialog">
+      <div id="burgsTopBar" class="editorTopBar">
+        <button id="addNewBurg" data-tip="${sentences(t("Add"), t("Hold Shift to add multiple"))}" class="icon-plus"></button>
+        <select id="addBurgRealm" title="${t("Realm for the next burg")}" class="compact">
+          <option value="surface">${t("Surface")}</option>
+          <option value="sky">${t("Sky")}</option>
+          <option value="underdark">${t("Underdark")}</option>
+          <option value="underwater">${t("Underwater")}</option>
+          <option value="titan">${t("Titan")}</option>
+          <option value="horde">${t("Horde")}</option>
+        </select>
+        <button
+          id="burgsRemoveAll"
+          data-tip="${t("Remove all unlocked burgs except for capitals. To remove a capital remove its state first")}"
+          class="icon-trash"
+        ></button>
+      </div>
       <div id="burgsBody" class="table">${renderEditorHeader({ dialogId, columns })}</div>
       <div id="burgsFilters" data-tip="${t("Apply a filter")}" class="editorFilters">
         <label for="burgsSearch" data-tip="${t("Filter by name, province, state, culture, group, or tag")}"
@@ -317,15 +334,6 @@ function renderDialog(): void {
           data-tip="${t("Regenerate burg names based on assigned culture")}"
           class="icon-retweet"
         ></button>
-        <button id="addNewBurg" data-tip="${sentences(t("Add"), t("Hold Shift to add multiple"))}" class="icon-plus"></button>
-        <select id="addBurgRealm" title="${t("Realm for the next burg")}" class="compact">
-          <option value="surface">${t("Surface")}</option>
-          <option value="sky">${t("Sky")}</option>
-          <option value="underdark">${t("Underdark")}</option>
-          <option value="underwater">${t("Underwater")}</option>
-          <option value="titan">${t("Titan")}</option>
-          <option value="horde">${t("Horde")}</option>
-        </select>
         <button
           id="burgsExport"
           data-tip="${t("Save data as a CSV file")}"
@@ -333,11 +341,6 @@ function renderDialog(): void {
         ></button>
         <button id="burgsImport" data-tip="${t("Upload data from a CSV file")}" class="icon-upload"></button>
         <button id="burgsLockAll" data-tip="${t("Lock or unlock all burgs")}" class="icon-lock"></button>
-        <button
-          id="burgsRemoveAll"
-          data-tip="${t("Remove all unlocked burgs except for capitals. To remove a capital remove its state first")}"
-          class="icon-trash"
-        ></button>
       </div>
     </div>`;
   ensureEl("dialogs").insertAdjacentHTML("beforeend", HTML);
@@ -353,7 +356,7 @@ function renderDialog(): void {
   initColumnVisibility({
     dialogId,
     columns,
-    onUpdate: () => Dialog.update(dialogId, { width: "fit-content", position })
+    onUpdate: () => Dialog.update(dialogId, { position })
   });
 
   ensureEl("burgsOverviewRefresh").addEventListener("click", refreshBurgsEditor);

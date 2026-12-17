@@ -24,7 +24,7 @@ import { escapeHtml } from "@/utils/string-utils";
 const dialogId = "marketsGoodCompare" as const;
 const position = { my: "right top", at: "left-10 top" };
 const columns: EditorColumn<Market>[] = [
-  { key: "color", width: "1.6em", permanent: true },
+  { key: "color", width: "1.6em", permanent: true, sortBy: market => market.color || "", sortType: "alpha" },
   {
     key: "market",
     label: t("Market"),
@@ -49,7 +49,7 @@ const columns: EditorColumn<Market>[] = [
     tip: sentences(t("Price, or its share of the base price"), t("Click to sort")),
     sortBy: market => market.goods[activeGoodId]?.price ?? 0
   },
-  { key: "actions", width: "1.4em", permanent: true, hidden: true }
+  { key: "actions", width: "1.4em", permanent: true, hidden: true, sortBy: market => market.i }
 ];
 
 let activeGoodId = -1;
@@ -72,6 +72,8 @@ function open(goodId?: number, anchor = "#marketsOverview"): void {
 
   Dialog.open(dialogId, {
     title: t("Compare Prices"),
+    width: 1000,
+    resizable: false,
     position: { ...position, of: anchor },
     onClose: closeComparePrices
   });
@@ -79,20 +81,20 @@ function open(goodId?: number, anchor = "#marketsOverview"): void {
 
 function renderDialog(): void {
   Dialog.destroy(dialogId);
-  const editorHtml = /* html */ `<div id="${dialogId}" class="dialog editorDialog">
-      <div style="display:flex; align-items:center; gap:.5em; padding:.2em 0 .4em; font-size:.9em;">
-        <label for="marketsGoodCompareSelect" data-tip="${t("Select good to compare stock across markets")}">${t("Good")}:</label>
-        <svg id="marketsGoodCompareIcon" width="1.6em" height="1.6em"></svg>
-        <select id="marketsGoodCompareSelect" style="flex:1; min-width:8em;"></select>
-        <span data-tip="${t("Base price in {{money}}", { money: getMoneyUnit() })}">${t("Base Price")}: <span id="marketsGoodCompareBase"></span></span>
+  const editorHtml = /* html */ `<div id="${dialogId}" class="dialog editorDialog tableEditorDialog">
+      <div id="marketsGoodCompareBody" class="table" data-type="absolute">${renderEditorHeader({ dialogId, columns })}</div>
+      <div id="marketsGoodCompareFilters" class="editorFilters">
+        <label for="marketsGoodCompareSelect" data-tip="${t("Select good to compare stock across markets")}">${t("Good")}:
+          <svg id="marketsGoodCompareIcon" width="1.4em" height="1.4em"></svg>
+          <select id="marketsGoodCompareSelect"></select>
+        </label>
+        <div data-tip="${t("Base price in {{money}}", { money: getMoneyUnit() })}">${t("Base Price")}: <span id="marketsGoodCompareBase"></span></div>
       </div>
-      ${renderEditorHeader({ dialogId, columns })}
-      <div id="marketsGoodCompareBody" class="table" data-type="absolute" style="max-height:40em;"></div>
       <div id="marketsGoodCompareFooter" class="totalLine">
         <div data-col="stock" data-tip="${t("Total stock of this good across all markets")}" style="margin-left:5px">${t("Total Stock")}:&nbsp;<span id="marketsGoodCompareFooterStock">0</span></div>
         <div data-col="price" data-tip="${t("Average price of this good across markets")}" style="margin-left:12px">${t("Avg Price")}:&nbsp;<span id="marketsGoodCompareFooterPrice">0</span></div>
       </div>
-      <div id="marketsGoodCompareBottom">
+      <div id="marketsGoodCompareBottom" class="editorToolbar">
         <button id="marketsGoodCompareRefresh" data-tip="${t("Refresh")}" class="icon-cw"></button>
         <button id="marketsGoodComparePercentage" data-tip="${t("Toggle percentage / absolute values views")}" class="icon-percent"></button>
         <button id="marketsGoodCompareExport" data-tip="${t("Save data as a CSV file")}" class="icon-download"></button>
@@ -104,7 +106,7 @@ function renderDialog(): void {
   initColumnVisibility({
     dialogId,
     columns,
-    onUpdate: () => Dialog.update(dialogId, { width: "fit-content", position: { ...position, of: activeAnchor } })
+    onUpdate: () => Dialog.update(dialogId, { position: { ...position, of: activeAnchor } })
   });
 
   ensureEl("marketsGoodCompareSelect").addEventListener("change", () => {
@@ -130,8 +132,11 @@ function renderComparePricesPage(view: TableView<Market>): void {
   const good = activeGoodId >= 0 ? Goods.get(activeGoodId) : undefined;
   ensureEl("marketsGoodCompareIcon").innerHTML = good ? goodBadge(good) : "";
   ensureEl("marketsGoodCompareBase").innerHTML = good ? formatPrice(good.value) : "";
+  body.querySelectorAll(":scope > .states, :scope > .empty").forEach(el => {
+    el.remove();
+  });
   if (!good) {
-    body.innerHTML = t("Select a good");
+    body.insertAdjacentHTML("beforeend", `<div class="empty">${t("Select a good")}</div>`);
     ensureEl("marketsGoodCompareFooterStock").innerHTML = "0";
     ensureEl("marketsGoodCompareFooterPrice").innerHTML = formatPrice(0);
     renderEditorPagination(ensureEl("marketsGoodCompareFooter"), view, comparePricesTable.goto);
@@ -158,12 +163,12 @@ function renderComparePricesPage(view: TableView<Market>): void {
       <div data-col="price" data-tip="${sentences(`${t("Market price")}: ${formatPrice(price)}`, t("{{percent}} of the base price", { percent: ofBase(price) }))}">${priceText(price)}</div>
     </div>`;
   });
-  body.innerHTML = lines.join("");
+  body.insertAdjacentHTML("beforeend", lines.join(""));
   const avgPrice = view.all.length ? rn(priceSum / view.all.length, 2) : 0;
   ensureEl("marketsGoodCompareFooterStock").innerHTML = String(rn(totalStock, 2));
   ensureEl("marketsGoodCompareFooterPrice").innerHTML = priceText(avgPrice);
   renderEditorPagination(ensureEl("marketsGoodCompareFooter"), view, comparePricesTable.goto);
-  Dialog.update(dialogId, { width: "fit-content", position: { ...position, of: activeAnchor } });
+  Dialog.update(dialogId, { position: { ...position, of: activeAnchor } });
 }
 
 function togglePercentageMode(): void {

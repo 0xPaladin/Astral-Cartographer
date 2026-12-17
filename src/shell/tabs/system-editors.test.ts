@@ -344,10 +344,12 @@ describe("system-editors (Belts & Structures)", () => {
     const controller = await createSystemController("DevelopmentsLegacySys");
     const adopt = vi.spyOn(controller, "adoptLegacySystemDevelopments").mockImplementation(() => {});
     openSystemDevelopmentsEditor(controller, { burgId: 7 });
+    const dialog = document.getElementById("systemDevelopmentsEditor")!;
+    const win = dialog.closest<HTMLElement>(".dialog-window")!;
+    expect(win.style.width).toBe("1000px");
+    expect(win.querySelectorAll(".dialog-resize")).toHaveLength(0);
     const addBar = document.getElementById("sysDevAddBar")!;
-    expect(addBar.style.display).toBe("flex");
-    expect(addBar.style.flexDirection).toBe("row");
-    expect(addBar.style.minWidth).toBe("100%");
+    expect(addBar.classList.contains("editorTopBar")).toBe(true);
     document.getElementById("sysDevAdoptLegacy")!.click();
     expect(adopt).toHaveBeenCalledWith(7);
   });

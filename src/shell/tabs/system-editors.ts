@@ -46,6 +46,7 @@ import type { OffworldGateway } from "@/model/system/wildland-economy";
 import type { RegionDetail, WorldRegion } from "@/model/system/world-regions";
 import { Tags } from "@/model/tags";
 import { goodBadge } from "@/renderers/draw-goods";
+import { Csv } from "@/services/io/csv";
 import type { OriginGoodFlow, OriginGoodRecord, PlanetaryArchetype } from "@/types/planetary";
 import { Dialog } from "@/ui/dialog/dialog";
 import { bindColumnSorting, sortDataByColumns } from "@/ui/dialog/sorting";
@@ -414,7 +415,7 @@ interface SystemCultureRow {
 }
 
 const cultureColumns: EditorColumn<SystemCultureRow>[] = [
-  { key: "color", width: "1.2em", permanent: true },
+  { key: "color", width: "1.2em", permanent: true, sortBy: r => r.culture.color, sortType: "alpha" },
   {
     key: "name",
     label: "Culture",
@@ -475,8 +476,8 @@ const cultureColumns: EditorColumn<SystemCultureRow>[] = [
     width: "7em",
     sortBy: r => r.areaKm2
   },
-  { key: "lock", width: "1.4em", permanent: true },
-  { key: "remove", width: "1.4em", permanent: true }
+  { key: "lock", width: "1.4em", permanent: true, sortBy: r => (r.culture.lock ? 1 : 0) },
+  { key: "remove", width: "1.4em", permanent: true, sortBy: r => r.culture.id, sortType: "alpha" }
 ];
 
 /** Open the FMG table-based System Cultures Editor for the active star system. */
@@ -484,14 +485,14 @@ export function openSystemCulturesEditor(controller: AstralShellController): voi
   if (!controller.getState().system?.society) return;
   Dialog.close(culturesDialogId); // runs onClose so a previously mounted panel unsubscribes
   Dialog.destroy(culturesDialogId);
-  const html = /* html */ `<div id="${culturesDialogId}" class="dialog stable editorDialog" style="width: fit-content"><div class="editorMount"></div></div>`;
+  const html = /* html */ `<div id="${culturesDialogId}" class="dialog stable editorDialog tableEditorDialog"><div class="editorMount"></div></div>`;
   ensureDialogsHost().insertAdjacentHTML("beforeend", html);
   const mountEl = ensureEl(culturesDialogId).querySelector<HTMLElement>(".editorMount")!;
   const panel = mountSystemCulturesEditorPanel(controller, mountEl);
   Dialog.open(culturesDialogId, {
     title: "System Cultures Editor",
-    width: "fit-content",
-    resizable: true,
+    width: 1000,
+    resizable: false,
     position: DIALOG_POSITION,
     onClose: () => panel.destroy()
   });
@@ -608,7 +609,11 @@ export function mountSystemCulturesEditorPanel(
     onUpdate: renderRows
   });
 
+  container.classList.add("tableEditorDialog");
   container.innerHTML = /* html */ `
+    <div id="sysCulturesTopBar" class="editorTopBar">
+      <button id="sysCulturesAdd" data-tip="Add culture" class="icon-plus"></button>
+    </div>
     <div id="sysCulturesBody" class="table">${renderEditorHeader({ dialogId: culturesDialogId, columns: cultureColumns })}</div>
     <div id="sysCulturesFilters" class="editorFilters">
       <label for="sysCulturesSearch">Search: <input id="sysCulturesSearch" type="search" autocomplete="off" /></label>
@@ -621,9 +626,16 @@ export function mountSystemCulturesEditorPanel(
     </div>
     <div id="sysCulturesBottom" class="editorToolbar">
       <button id="sysCulturesRefresh" data-tip="Refresh" class="icon-cw"></button>
-      <button id="sysCulturesAdd" data-tip="Add culture" class="icon-plus"></button>
       <button id="sysCulturesReset" data-tip="Reset system society" class="icon-retweet"></button>
+      <button id="sysCulturesExport" data-tip="Save data as a CSV file" class="icon-download"></button>
     </div>`;
+  ensureEl("sysCulturesExport").addEventListener("click", () => {
+    Csv.download(
+      "System_Cultures",
+      ["Id", "Culture", "Type", "Population", "Area"],
+      getRows().map(r => [r.culture.id, r.culture.name, r.culture.type, r.people, r.areaKm2])
+    );
+  });
   ensureEl<HTMLInputElement>("sysCulturesSearch").value = filterState.search;
 
   bindColumnSorting(culturesDialogId, table.reset);
@@ -751,7 +763,7 @@ interface CultureClaimRow {
 }
 
 const cultureClaimColumns: EditorColumn<CultureClaimRow>[] = [
-  { key: "color", width: "1.2em", permanent: true },
+  { key: "color", width: "1.2em", permanent: true, sortBy: r => r.polity.color, sortType: "alpha" },
   {
     key: "name",
     label: "State",
@@ -783,8 +795,8 @@ const cultureClaimColumns: EditorColumn<CultureClaimRow>[] = [
   },
   { key: "people", label: "Population", width: "6.5em", sortBy: r => r.people },
   { key: "area", label: "Area", width: "7em", sortBy: r => r.areaKm2 },
-  { key: "lock", width: "1.4em", permanent: true },
-  { key: "remove", width: "1.4em", permanent: true }
+  { key: "lock", width: "1.4em", permanent: true, sortBy: r => (r.polity.lock ? 1 : 0) },
+  { key: "remove", width: "1.4em", permanent: true, sortBy: r => r.polity.id, sortType: "alpha" }
 ];
 
 /** Open the FMG table-based claims editor filtered to a single culture, with live share % editing. */
@@ -907,7 +919,10 @@ export function openCultureClaimsEditor(controller: AstralShellController, cultu
   });
 
   Dialog.destroy(cultureClaimsDialogId);
-  const html = /* html */ `<div id="${cultureClaimsDialogId}" class="dialog stable editorDialog">
+  const html = /* html */ `<div id="${cultureClaimsDialogId}" class="dialog stable editorDialog tableEditorDialog">
+    <div id="sysCultClaimsTopBar" class="editorTopBar">
+      <button id="sysCultClaimsAdd" data-tip="Add claim for this culture" class="icon-plus"></button>
+    </div>
     <div id="sysCultClaimsBody" class="table">${renderEditorHeader({ dialogId: cultureClaimsDialogId, columns: cultureClaimColumns })}</div>
     <div id="sysCultClaimsFilters" class="editorFilters">
       <label for="sysCultClaimsSearch">Search: <input id="sysCultClaimsSearch" type="search" autocomplete="off" /></label>
@@ -920,10 +935,17 @@ export function openCultureClaimsEditor(controller: AstralShellController, cultu
     </div>
     <div id="sysCultClaimsBottom" class="editorToolbar">
       <button id="sysCultClaimsRefresh" data-tip="Refresh" class="icon-cw"></button>
-      <button id="sysCultClaimsAdd" data-tip="Add claim for this culture" class="icon-plus"></button>
+      <button id="sysCultClaimsExport" data-tip="Save data as a CSV file" class="icon-download"></button>
     </div>
   </div>`;
   ensureDialogsHost().insertAdjacentHTML("beforeend", html);
+  ensureEl("sysCultClaimsExport").addEventListener("click", () => {
+    Csv.download(
+      "System_Culture_Claims",
+      ["State", "Target", "Share", "Population", "Area"],
+      getRows().map(r => [r.polity.name, r.targetName, r.polity.share, r.people, r.areaKm2])
+    );
+  });
   ensureEl<HTMLInputElement>("sysCultClaimsSearch").value = filterState.search;
 
   bindColumnSorting(cultureClaimsDialogId, table.reset);
@@ -1057,8 +1079,8 @@ export function openCultureClaimsEditor(controller: AstralShellController, cultu
   const onClose = subscribeDialogLifecycle(controller, cultureClaimsDialogId, suppressRef, () => table.refresh());
   Dialog.open(cultureClaimsDialogId, {
     title: `${initialCulture.name} — Claims`,
-    width: "fit-content",
-    resizable: true,
+    width: 1000,
+    resizable: false,
     position: { my: "left top", at: "left+10 top+10", of: window },
     onClose
   });
@@ -1084,7 +1106,7 @@ interface PolityClaimRow {
 }
 
 const polityColumns: EditorColumn<PolityClaimRow>[] = [
-  { key: "color", width: "1.2em", permanent: true },
+  { key: "color", width: "1.2em", permanent: true, sortBy: r => r.polity.color, sortType: "alpha" },
   {
     key: "name",
     label: "State",
@@ -1147,8 +1169,8 @@ const polityColumns: EditorColumn<PolityClaimRow>[] = [
     sortBy: r => r.areaKm2
   },
   ...profileStatColumns<PolityClaimRow>(),
-  { key: "lock", width: "1.4em", permanent: true },
-  { key: "remove", width: "1.4em", permanent: true }
+  { key: "lock", width: "1.4em", permanent: true, sortBy: r => (r.polity.lock ? 1 : 0) },
+  { key: "remove", width: "1.4em", permanent: true, sortBy: r => r.polity.id, sortType: "alpha" }
 ];
 
 /** Open the FMG table-based System Polities & Claims Editor. */
@@ -1156,14 +1178,14 @@ export function openSystemPolitiesEditor(controller: AstralShellController): voi
   if (!controller.getState().system?.society) return;
   Dialog.close(politiesDialogId); // runs onClose so a previously mounted panel unsubscribes
   Dialog.destroy(politiesDialogId);
-  const html = /* html */ `<div id="${politiesDialogId}" class="dialog stable editorDialog" style="width: fit-content"><div class="editorMount"></div></div>`;
+  const html = /* html */ `<div id="${politiesDialogId}" class="dialog stable editorDialog tableEditorDialog"><div class="editorMount"></div></div>`;
   ensureDialogsHost().insertAdjacentHTML("beforeend", html);
   const mountEl = ensureEl(politiesDialogId).querySelector<HTMLElement>(".editorMount")!;
   const panel = mountSystemPolitiesEditorPanel(controller, mountEl);
   Dialog.open(politiesDialogId, {
     title: "System States & Claims Editor",
-    width: "fit-content",
-    resizable: true,
+    width: 1000,
+    resizable: false,
     position: DIALOG_POSITION,
     onClose: () => panel.destroy()
   });
@@ -1348,8 +1370,12 @@ export function mountSystemPolitiesEditorPanel(
     onUpdate: renderRows
   });
 
+  container.classList.add("tableEditorDialog");
   const modelNow = controller.getState().system!;
   container.innerHTML = /* html */ `
+    <div id="sysPolitiesTopBar" class="editorTopBar">
+      <button id="sysPolitiesAdd" data-tip="Add claim to selected world or belt (defaults to homeworld)" class="icon-plus"></button>
+    </div>
     <div id="sysPolitiesBody" class="table">${renderEditorHeader({ dialogId: politiesDialogId, columns: polityColumns })}</div>
     <div id="sysPolitiesFilters" class="editorFilters">
       <label for="sysPolitiesSearch">Search: <input id="sysPolitiesSearch" type="search" autocomplete="off" /></label>
@@ -1363,9 +1389,16 @@ export function mountSystemPolitiesEditorPanel(
     </div>
     <div id="sysPolitiesBottom" class="editorToolbar">
       <button id="sysPolitiesRefresh" data-tip="Refresh" class="icon-cw"></button>
-      <button id="sysPolitiesAdd" data-tip="Add claim to selected world or belt (defaults to homeworld)" class="icon-plus"></button>
       <button id="sysPolitiesReset" data-tip="Reset system society" class="icon-retweet"></button>
+      <button id="sysPolitiesExport" data-tip="Save data as a CSV file" class="icon-download"></button>
     </div>`;
+  ensureEl("sysPolitiesExport").addEventListener("click", () => {
+    Csv.download(
+      "System_Polities",
+      ["State", "Target", "Kind", "Share", "Population", "Area"],
+      getRows().map(r => [r.polity.name, r.targetName, r.polity.kind ?? "nation", r.polity.share, r.people, r.areaKm2])
+    );
+  });
   ensureEl<HTMLInputElement>("sysPolitiesSearch").value = filterState.search;
 
   bindColumnSorting(politiesDialogId, table.reset);
@@ -1621,8 +1654,8 @@ const routeColumns: EditorColumn<SystemRouteRow>[] = [
     hidden: true,
     sortBy: r => r.route.synodicDays
   },
-  { key: "lock", width: "1.4em", permanent: true },
-  { key: "remove", width: "1.4em", permanent: true }
+  { key: "lock", width: "1.4em", permanent: true, sortBy: r => (r.route.lock ? 1 : 0) },
+  { key: "remove", width: "1.4em", permanent: true, sortBy: r => r.route.id, sortType: "alpha" }
 ];
 
 /** Open the FMG table-based System Routes (Delta-V Lanes) Editor. */
@@ -1630,14 +1663,14 @@ export function openSystemRoutesEditor(controller: AstralShellController): void 
   if (!controller.getState().system) return;
   Dialog.close(routesDialogId); // runs onClose so a previously mounted panel unsubscribes
   Dialog.destroy(routesDialogId);
-  const html = /* html */ `<div id="${routesDialogId}" class="dialog stable editorDialog" style="width: fit-content"><div class="editorMount"></div></div>`;
+  const html = /* html */ `<div id="${routesDialogId}" class="dialog stable editorDialog tableEditorDialog"><div class="editorMount"></div></div>`;
   ensureDialogsHost().insertAdjacentHTML("beforeend", html);
   const mountEl = ensureEl(routesDialogId).querySelector<HTMLElement>(".editorMount")!;
   const panel = mountSystemRoutesEditorPanel(controller, mountEl);
   Dialog.open(routesDialogId, {
     title: "System Routes Editor",
-    width: "fit-content",
-    resizable: true,
+    width: 1000,
+    resizable: false,
     position: DIALOG_POSITION,
     onClose: () => panel.destroy()
   });
@@ -1708,7 +1741,11 @@ export function mountSystemRoutesEditorPanel(
     onUpdate: renderRows
   });
 
+  container.classList.add("tableEditorDialog");
   container.innerHTML = /* html */ `
+    <div id="sysRoutesTopBar" class="editorTopBar">
+      <button id="sysRoutesAdd" data-tip="Add delta-V route" class="icon-plus"></button>
+    </div>
     <div id="sysRoutesBody" class="table">${renderEditorHeader({ dialogId: routesDialogId, columns: routeColumns })}</div>
     <div id="sysRoutesFilters" class="editorFilters">
       <label for="sysRoutesSearch">Search: <input id="sysRoutesSearch" type="search" autocomplete="off" /></label>
@@ -1719,9 +1756,16 @@ export function mountSystemRoutesEditorPanel(
     </div>
     <div id="sysRoutesBottom" class="editorToolbar">
       <button id="sysRoutesRefresh" data-tip="Refresh" class="icon-cw"></button>
-      <button id="sysRoutesAdd" data-tip="Add delta-V route" class="icon-plus"></button>
       <button id="sysRoutesReset" data-tip="Reset auto delta-V lanes" class="icon-retweet"></button>
+      <button id="sysRoutesExport" data-tip="Save data as a CSV file" class="icon-download"></button>
     </div>`;
+  ensureEl("sysRoutesExport").addEventListener("click", () => {
+    Csv.download(
+      "System_Routes",
+      ["From", "To", "Kind", "DeltaV(m/s)", "Transit(d)"],
+      getRows().map(r => [r.fromName, r.toName, r.route.kind, r.route.deltaVMs, r.route.transferDays])
+    );
+  });
   ensureEl<HTMLInputElement>("sysRoutesSearch").value = filterState.search;
 
   bindColumnSorting(routesDialogId, table.reset);
@@ -1857,9 +1901,9 @@ const portalColumns: EditorColumn<SystemPortalRow>[] = [
     sortBy: r => r.toName,
     sortType: "alpha"
   },
-  { key: "locate", width: "1.1em" },
-  { key: "lock", width: "1.4em", permanent: true },
-  { key: "remove", width: "1.4em", permanent: true }
+  { key: "locate", width: "1.1em", sortBy: r => r.portal.id, sortType: "alpha" },
+  { key: "lock", width: "1.4em", permanent: true, sortBy: r => (r.portal.lock ? 1 : 0) },
+  { key: "remove", width: "1.4em", permanent: true, sortBy: r => r.portal.id, sortType: "alpha" }
 ];
 
 /** Open the FMG table-based System Portals Editor. */
@@ -1867,14 +1911,14 @@ export function openSystemPortalsEditor(controller: AstralShellController): void
   if (!controller.getState().system) return;
   Dialog.close(portalsDialogId); // runs onClose so a previously mounted panel unsubscribes
   Dialog.destroy(portalsDialogId);
-  const html = /* html */ `<div id="${portalsDialogId}" class="dialog stable editorDialog" style="width: fit-content"><div class="editorMount"></div></div>`;
+  const html = /* html */ `<div id="${portalsDialogId}" class="dialog stable editorDialog tableEditorDialog"><div class="editorMount"></div></div>`;
   ensureDialogsHost().insertAdjacentHTML("beforeend", html);
   const mountEl = ensureEl(portalsDialogId).querySelector<HTMLElement>(".editorMount")!;
   const panel = mountSystemPortalsEditorPanel(controller, mountEl);
   Dialog.open(portalsDialogId, {
     title: "System Portals Editor",
-    width: "fit-content",
-    resizable: true,
+    width: 1000,
+    resizable: false,
     position: DIALOG_POSITION,
     onClose: () => panel.destroy()
   });
@@ -1946,7 +1990,11 @@ export function mountSystemPortalsEditorPanel(
     onUpdate: renderRows
   });
 
+  container.classList.add("tableEditorDialog");
   container.innerHTML = /* html */ `
+    <div id="sysPortalsTopBar" class="editorTopBar">
+      <button id="sysPortalsAdd" data-tip="Add portal between two bodies" class="icon-plus"></button>
+    </div>
     <div id="sysPortalsBody" class="table">${renderEditorHeader({ dialogId: portalsDialogId, columns: portalColumns })}</div>
     <div id="sysPortalsFilters" class="editorFilters">
       <label for="sysPortalsSearch">Search: <input id="sysPortalsSearch" type="search" autocomplete="off" /></label>
@@ -1956,9 +2004,16 @@ export function mountSystemPortalsEditorPanel(
     </div>
     <div id="sysPortalsBottom" class="editorToolbar">
       <button id="sysPortalsRefresh" data-tip="Refresh" class="icon-cw"></button>
-      <button id="sysPortalsAdd" data-tip="Add portal between two bodies" class="icon-plus"></button>
       <button id="sysPortalsPick" data-tip="Pick two worlds on the 2D Chart" class="icon-map-pin"></button>
+      <button id="sysPortalsExport" data-tip="Save data as a CSV file" class="icon-download"></button>
     </div>`;
+  ensureEl("sysPortalsExport").addEventListener("click", () => {
+    Csv.download(
+      "System_Portals",
+      ["Portal", "From", "To"],
+      getRows().map(r => [r.label, r.fromName, r.toName])
+    );
+  });
   ensureEl<HTMLInputElement>("sysPortalsSearch").value = filterState.search;
 
   bindColumnSorting(portalsDialogId, table.reset);
@@ -2064,7 +2119,7 @@ const coverageText = (demand: OriginGoodRecord["demand"]): string =>
   }).join(" ");
 
 const goodColumns: EditorColumn<SystemGoodRow>[] = [
-  { key: "display", width: "1.6em" },
+  { key: "display", width: "1.6em", sortBy: row => row.good.name, sortType: "alpha" },
   { key: "name", label: "Good", width: "12em", permanent: true, sortBy: row => row.good.name, sortType: "alpha" },
   { key: "type", label: "Type", width: "5.5em", permanent: true, sortBy: row => row.good.flow, sortType: "alpha" },
   { key: "unit", label: "Unit", width: "5.5em", sortBy: row => row.good.unit, sortType: "alpha" },
@@ -2138,7 +2193,7 @@ interface WildlandGoodRow {
 }
 
 const wildlandGoodColumns: EditorColumn<WildlandGoodRow>[] = [
-  { key: "display", width: "1.6em" },
+  { key: "display", width: "1.6em", sortBy: row => row.name, sortType: "alpha" },
   { key: "name", label: "Good", width: "12em", permanent: true, sortBy: row => row.name, sortType: "alpha" },
   { key: "status", label: "Status", width: "5.5em", permanent: true, sortBy: row => row.status, sortType: "alpha" },
   { key: "unit", label: "Unit", width: "5.5em", sortBy: row => row.unit, sortType: "alpha" },
@@ -2222,14 +2277,14 @@ export function openSystemGoodsEditor(controller: AstralShellController): void {
   if (!controller.getState().system) return;
   Dialog.close(goodsDialogId);
   Dialog.destroy(goodsDialogId);
-  const html = /* html */ `<div id="${goodsDialogId}" class="dialog stable editorDialog" style="width: fit-content"><div class="editorMount"></div></div>`;
+  const html = /* html */ `<div id="${goodsDialogId}" class="dialog stable editorDialog tableEditorDialog"><div class="editorMount"></div></div>`;
   ensureDialogsHost().insertAdjacentHTML("beforeend", html);
   const mountEl = ensureEl(goodsDialogId).querySelector<HTMLElement>(".editorMount")!;
   const panel = mountSystemGoodsEditorPanel(controller, mountEl);
   Dialog.open(goodsDialogId, {
     title: "System Goods Editor",
-    width: "fit-content",
-    resizable: true,
+    width: 1000,
+    resizable: false,
     position: DIALOG_POSITION,
     onClose: () => panel.destroy()
   });
@@ -2308,6 +2363,7 @@ export function mountSystemGoodsEditorPanel(
     onUpdate: renderRows
   });
 
+  container.classList.add("tableEditorDialog");
   container.innerHTML = /* html */ `
     <div id="sysGoodsBody" class="table">${renderEditorHeader({ dialogId: goodsDialogId, columns: goodColumns })}</div>
     <div id="sysGoodsFilters" class="editorFilters">
@@ -2328,7 +2384,23 @@ export function mountSystemGoodsEditorPanel(
     </div>
     <div id="sysGoodsBottom" class="editorToolbar">
       <button id="sysGoodsRefresh" data-tip="Refresh" class="icon-cw"></button>
+      <button id="sysGoodsExport" data-tip="Save data as a CSV file" class="icon-download"></button>
     </div>`;
+  ensureEl("sysGoodsExport").addEventListener("click", () => {
+    Csv.download(
+      "System_Goods",
+      ["Good", "Type", "Unit", "Produced", "Bought", "Sold", "Price"],
+      getRows().map(r => [
+        r.good.name,
+        r.good.flow,
+        r.good.unit,
+        r.good.produced,
+        r.good.bought,
+        r.good.sold,
+        r.good.price ?? r.good.value
+      ])
+    );
+  });
   ensureEl<HTMLInputElement>("sysGoodsSearch").value = filterState.search;
   ensureEl<HTMLSelectElement>("sysGoodsFlow").value = filterState.flow;
 
@@ -2424,6 +2496,7 @@ function mountWildlandGoodsPanel(controller: AstralShellController, container: H
     onUpdate: renderRows
   });
 
+  container.classList.add("tableEditorDialog");
   container.innerHTML = /* html */ `
     <div id="sysGoodsBody" class="table">${renderEditorHeader({ dialogId: goodsDialogId, columns: wildlandGoodColumns })}</div>
     <div id="sysGoodsFilters" class="editorFilters">
@@ -2442,7 +2515,15 @@ function mountWildlandGoodsPanel(controller: AstralShellController, container: H
     </div>
     <div id="sysGoodsBottom" class="editorToolbar">
       <button id="sysGoodsRefresh" data-tip="Refresh" class="icon-cw"></button>
+      <button id="sysGoodsExport" data-tip="Save data as a CSV file" class="icon-download"></button>
     </div>`;
+  ensureEl("sysGoodsExport").addEventListener("click", () => {
+    Csv.download(
+      "System_Wildland_Goods",
+      ["Good", "Status", "Unit", "Producers", "Importers", "Routes", "Value"],
+      getRows().map(r => [r.name, r.status, r.unit, r.producers, r.importers, r.routes, r.value])
+    );
+  });
   ensureEl<HTMLInputElement>("sysGoodsSearch").value = filterState.search;
   ensureEl<HTMLSelectElement>("sysGoodsStatus").value = currentStatus;
 
@@ -2514,14 +2595,14 @@ export function openSystemGoodEditor(controller: AstralShellController, key: str
     if (!good) return;
     Dialog.close(goodDialogId);
     Dialog.destroy(goodDialogId);
-    const html = /* html */ `<div id="${goodDialogId}" class="dialog stable editorDialog" style="width: fit-content"><div class="editorMount"></div></div>`;
+    const html = /* html */ `<div id="${goodDialogId}" class="dialog stable editorDialog tableEditorDialog"><div class="editorMount"></div></div>`;
     ensureDialogsHost().insertAdjacentHTML("beforeend", html);
     const mountEl = ensureEl(goodDialogId).querySelector<HTMLElement>(".editorMount")!;
     const panel = mountWildlandGoodEditorPanel(controller, mountEl, good.id, good.name);
     Dialog.open(goodDialogId, {
       title: `${good.name} Gateways`,
-      width: "fit-content",
-      resizable: true,
+      width: 1000,
+      resizable: false,
       position: DIALOG_POSITION,
       onClose: () => panel.destroy()
     });
@@ -2531,14 +2612,14 @@ export function openSystemGoodEditor(controller: AstralShellController, key: str
   if (!good) return;
   Dialog.close(goodDialogId);
   Dialog.destroy(goodDialogId);
-  const html = /* html */ `<div id="${goodDialogId}" class="dialog stable editorDialog" style="width: fit-content"><div class="editorMount"></div></div>`;
+  const html = /* html */ `<div id="${goodDialogId}" class="dialog stable editorDialog tableEditorDialog"><div class="editorMount"></div></div>`;
   ensureDialogsHost().insertAdjacentHTML("beforeend", html);
   const mountEl = ensureEl(goodDialogId).querySelector<HTMLElement>(".editorMount")!;
   const panel = mountSystemGoodEditorPanel(controller, mountEl, good);
   Dialog.open(goodDialogId, {
     title: `${good.name} Editor`,
-    width: "fit-content",
-    resizable: true,
+    width: 1000,
+    resizable: false,
     position: DIALOG_POSITION,
     onClose: () => panel.destroy()
   });
@@ -2634,6 +2715,7 @@ export function mountSystemGoodEditorPanel(
     onUpdate: renderRows
   });
 
+  container.classList.add("tableEditorDialog");
   container.innerHTML = /* html */ `
     <div id="sysGoodRegionBody" class="table">${renderEditorHeader({ dialogId: goodDialogId, columns: goodRegionColumns })}</div>
     <div id="sysGoodRegionFilters" class="editorFilters">
@@ -2646,7 +2728,15 @@ export function mountSystemGoodEditorPanel(
     </div>
     <div id="sysGoodRegionBottom" class="editorToolbar">
       <button id="sysGoodRegionRefresh" data-tip="Refresh" class="icon-cw"></button>
+      <button id="sysGoodRegionExport" data-tip="Save data as a CSV file" class="icon-download"></button>
     </div>`;
+  ensureEl("sysGoodRegionExport").addEventListener("click", () => {
+    Csv.download(
+      `${good.name}_Regions`,
+      ["Region", "Node", "Produced", "Deposits"],
+      getRows().map(r => [r.region.name ?? r.region.id, r.location, r.produced, r.deposits ?? 0])
+    );
+  });
   ensureEl<HTMLInputElement>("sysGoodRegionSearch").value = filterState.search;
 
   bindColumnSorting(goodDialogId, table.reset);
@@ -2767,6 +2857,7 @@ function mountWildlandGoodEditorPanel(
     onUpdate: renderRows
   });
 
+  container.classList.add("tableEditorDialog");
   container.innerHTML = /* html */ `
     <div id="sysGoodRegionBody" class="table">${renderEditorHeader({ dialogId: goodDialogId, columns: wildlandGatewayColumns })}</div>
     <div id="sysGoodRegionFilters" class="editorFilters">
@@ -2778,7 +2869,15 @@ function mountWildlandGoodEditorPanel(
     </div>
     <div id="sysGoodRegionBottom" class="editorToolbar">
       <button id="sysGoodRegionRefresh" data-tip="Refresh" class="icon-cw"></button>
+      <button id="sysGoodRegionExport" data-tip="Save data as a CSV file" class="icon-download"></button>
     </div>`;
+  ensureEl("sysGoodRegionExport").addEventListener("click", () => {
+    Csv.download(
+      `${goodName}_Gateways`,
+      ["Gateway", "Direction", "Route Cost"],
+      getRows().map(r => [r.gateway.name, r.direction, r.routeCost ?? ""])
+    );
+  });
   ensureEl<HTMLInputElement>("sysGoodRegionSearch").value = filterState.search;
 
   bindColumnSorting(goodDialogId, table.reset);
@@ -2829,7 +2928,7 @@ interface SystemRegionRow {
 }
 
 const regionColumns: EditorColumn<SystemRegionRow>[] = [
-  { key: "map", width: "1.1em" },
+  { key: "map", width: "1.1em", sortBy: row => row.location, sortType: "alpha" },
   {
     key: "region",
     label: "Region",
@@ -2909,14 +3008,14 @@ export function openSystemRegionsEditor(controller: AstralShellController): void
   if (!controller.getState().system) return;
   Dialog.close(regionsDialogId);
   Dialog.destroy(regionsDialogId);
-  const html = /* html */ `<div id="${regionsDialogId}" class="dialog stable editorDialog" style="width: fit-content"><div class="editorMount"></div></div>`;
+  const html = /* html */ `<div id="${regionsDialogId}" class="dialog stable editorDialog tableEditorDialog"><div class="editorMount"></div></div>`;
   ensureDialogsHost().insertAdjacentHTML("beforeend", html);
   const mountEl = ensureEl(regionsDialogId).querySelector<HTMLElement>(".editorMount")!;
   const panel = mountSystemRegionsEditorPanel(controller, mountEl);
   Dialog.open(regionsDialogId, {
     title: "System Regions Editor",
-    width: "fit-content",
-    resizable: true,
+    width: 1000,
+    resizable: false,
     position: DIALOG_POSITION,
     onClose: () => panel.destroy()
   });
@@ -3058,6 +3157,7 @@ export function mountSystemRegionsEditorPanel(
     .map(world => `<option value="${escapeHtml(world.id)}">${escapeHtml(world.name)}</option>`)
     .join("");
 
+  container.classList.add("tableEditorDialog");
   container.innerHTML = /* html */ `
     <div id="sysRegionsBody" class="table">${renderEditorHeader({ dialogId: regionsDialogId, columns: regionColumns })}</div>
     <div id="sysRegionsFilters" class="editorFilters">
@@ -3071,7 +3171,23 @@ export function mountSystemRegionsEditorPanel(
     </div>
     <div id="sysRegionsBottom" class="editorToolbar">
       <button id="sysRegionsRefresh" data-tip="Refresh" class="icon-cw"></button>
+      <button id="sysRegionsExport" data-tip="Save data as a CSV file" class="icon-download"></button>
     </div>`;
+  ensureEl("sysRegionsExport").addEventListener("click", () => {
+    Csv.download(
+      "System_Regions",
+      ["Region", "Location", "Terrain", "Culture", "State", "Burg", "Population"],
+      getRows().map(r => [
+        r.region.name ?? r.region.id,
+        r.location,
+        r.region.terrain,
+        r.culture,
+        r.state,
+        r.burg,
+        r.region.population
+      ])
+    );
+  });
   ensureEl<HTMLInputElement>("sysRegionsSearch").value = filterState.search;
   ensureEl<HTMLSelectElement>("sysRegionsWorld").value = filterState.bodyId;
 
@@ -3215,9 +3331,9 @@ const celestialStatColumns: EditorColumn<CelestialRow>[] = [
 ];
 
 const planetColumns: EditorColumn<CelestialRow>[] = [
-  { key: "locate", width: "1.1em" },
-  { key: "globe", width: "1.1em" },
-  { key: "color", width: "1.2em", permanent: true },
+  { key: "locate", width: "1.1em", sortBy: r => r.body.orbit.semiMajorAxisAU },
+  { key: "globe", width: "1.1em", sortBy: r => r.body.name, sortType: "alpha" },
+  { key: "color", width: "1.2em", permanent: true, sortBy: r => bodySwatchColor(r.body), sortType: "alpha" },
   { key: "name", label: "Planet", width: "9.5em", permanent: true, sortBy: r => r.body.name, sortType: "alpha" },
   {
     key: "archetype",
@@ -3272,16 +3388,16 @@ const planetColumns: EditorColumn<CelestialRow>[] = [
   ...celestialStatColumns,
   { key: "gravity", label: "g", width: "4em", hidden: true, sortBy: r => Number(r.body.astro.g) || 0 },
   { key: "temp", label: "Temp", width: "4.5em", hidden: true, sortBy: r => Number(r.body.astro.tempC) || 0 },
-  { key: "lock", width: "1.4em", permanent: true },
-  { key: "remove", width: "1.4em", permanent: true }
+  { key: "lock", width: "1.4em", permanent: true, sortBy: r => r.body.id, sortType: "alpha" },
+  { key: "remove", width: "1.4em", permanent: true, sortBy: r => r.body.id, sortType: "alpha" }
 ];
 
 const moonsDialogId = "systemMoonsEditor" as const;
 
 const moonColumns: EditorColumn<CelestialRow>[] = [
-  { key: "locate", width: "1.1em" },
-  { key: "globe", width: "1.1em" },
-  { key: "color", width: "1.2em", permanent: true },
+  { key: "locate", width: "1.1em", sortBy: r => r.body.orbit.semiMajorAxisAU },
+  { key: "globe", width: "1.1em", sortBy: r => r.body.name, sortType: "alpha" },
+  { key: "color", width: "1.2em", permanent: true, sortBy: r => bodySwatchColor(r.body), sortType: "alpha" },
   { key: "name", label: "Moon", width: "9.5em", permanent: true, sortBy: r => r.body.name, sortType: "alpha" },
   { key: "planet", label: "Planet", width: "7.5em", sortBy: r => r.planetName, sortType: "alpha" },
   { key: "archetype", label: "Type", width: "7em", sortBy: r => r.body.archetype, sortType: "alpha" },
@@ -3297,8 +3413,8 @@ const moonColumns: EditorColumn<CelestialRow>[] = [
   ...celestialStatColumns,
   { key: "gravity", label: "g", width: "4em", hidden: true, sortBy: r => Number(r.body.astro.g) || 0 },
   { key: "temp", label: "Temp", width: "4.5em", hidden: true, sortBy: r => Number(r.body.astro.tempC) || 0 },
-  { key: "lock", width: "1.4em", permanent: true },
-  { key: "remove", width: "1.4em", permanent: true }
+  { key: "lock", width: "1.4em", permanent: true, sortBy: r => r.body.id, sortType: "alpha" },
+  { key: "remove", width: "1.4em", permanent: true, sortBy: r => r.body.id, sortType: "alpha" }
 ];
 
 function renderCelestialRow(
@@ -3458,14 +3574,14 @@ export function openSystemPlanetsEditor(controller: AstralShellController): void
   if (!controller.getState().system) return;
   Dialog.close(planetsDialogId); // runs onClose so a previously mounted panel unsubscribes
   Dialog.destroy(planetsDialogId);
-  const html = /* html */ `<div id="${planetsDialogId}" class="dialog stable editorDialog" style="width: fit-content"><div class="editorMount"></div></div>`;
+  const html = /* html */ `<div id="${planetsDialogId}" class="dialog stable editorDialog tableEditorDialog"><div class="editorMount"></div></div>`;
   ensureDialogsHost().insertAdjacentHTML("beforeend", html);
   const mountEl = ensureEl(planetsDialogId).querySelector<HTMLElement>(".editorMount")!;
   const panel = mountSystemPlanetsEditorPanel(controller, mountEl);
   Dialog.open(planetsDialogId, {
     title: "System Planets Editor",
-    width: "fit-content",
-    resizable: true,
+    width: 1000,
+    resizable: false,
     position: DIALOG_POSITION,
     onClose: () => panel.destroy()
   });
@@ -3532,7 +3648,11 @@ export function mountSystemPlanetsEditorPanel(
     onUpdate: renderRows
   });
 
+  container.classList.add("tableEditorDialog");
   container.innerHTML = /* html */ `
+    <div id="sysPlanetsTopBar" class="editorTopBar">
+      <button id="sysPlanetsAdd" data-tip="Add planet" class="icon-plus"></button>
+    </div>
     <div id="sysPlanetsBody" class="table">${renderEditorHeader({ dialogId: planetsDialogId, columns: planetColumns })}</div>
     <div id="sysPlanetsFilters" class="editorFilters">
       <label for="sysPlanetsSearch">Search: <input id="sysPlanetsSearch" type="search" autocomplete="off" /></label>
@@ -3542,8 +3662,21 @@ export function mountSystemPlanetsEditorPanel(
     </div>
     <div id="sysPlanetsBottom" class="editorToolbar">
       <button id="sysPlanetsRefresh" data-tip="Refresh" class="icon-cw"></button>
-      <button id="sysPlanetsAdd" data-tip="Add planet" class="icon-plus"></button>
+      <button id="sysPlanetsExport" data-tip="Save data as a CSV file" class="icon-download"></button>
     </div>`;
+  ensureEl("sysPlanetsExport").addEventListener("click", () => {
+    Csv.download(
+      "System_Planets",
+      ["Planet", "Type", "Orbit(AU)", "Radius(km)", "Population"],
+      getRows().map(r => [
+        r.body.name,
+        r.body.archetype,
+        r.body.orbit.semiMajorAxisAU,
+        r.body.astro.radius,
+        r.population
+      ])
+    );
+  });
   ensureEl<HTMLInputElement>("sysPlanetsSearch").value = filterState.search;
 
   bindColumnSorting(planetsDialogId, table.reset);
@@ -3583,14 +3716,14 @@ export function openSystemMoonsEditor(controller: AstralShellController): void {
   if (!controller.getState().system) return;
   Dialog.close(moonsDialogId); // runs onClose so a previously mounted panel unsubscribes
   Dialog.destroy(moonsDialogId);
-  const html = /* html */ `<div id="${moonsDialogId}" class="dialog stable editorDialog" style="width: fit-content"><div class="editorMount"></div></div>`;
+  const html = /* html */ `<div id="${moonsDialogId}" class="dialog stable editorDialog tableEditorDialog"><div class="editorMount"></div></div>`;
   ensureDialogsHost().insertAdjacentHTML("beforeend", html);
   const mountEl = ensureEl(moonsDialogId).querySelector<HTMLElement>(".editorMount")!;
   const panel = mountSystemMoonsEditorPanel(controller, mountEl);
   Dialog.open(moonsDialogId, {
     title: "System Moons Editor",
-    width: "fit-content",
-    resizable: true,
+    width: 1000,
+    resizable: false,
     position: DIALOG_POSITION,
     onClose: () => panel.destroy()
   });
@@ -3672,9 +3805,13 @@ export function mountSystemMoonsEditorPanel(
   });
 
   const modelNow = controller.getState().system!;
+  container.classList.add("tableEditorDialog");
   container.innerHTML = /* html */ `
+    <div id="sysMoonsTopBar" class="editorTopBar">
+      <button id="sysMoonsAdd" data-tip="Add moon" class="icon-plus"></button>
+    </div>
     <div id="sysMoonsBody" class="table">${renderEditorHeader({ dialogId: moonsDialogId, columns: moonColumns })}</div>
-    <div id="sysMoonsFilters" class="editorFilters" style="display: flex; flex-direction: column; align-items: flex-start; gap: 0.35em">
+    <div id="sysMoonsFilters" class="editorFilters">
       <label for="sysMoonsSearch">Search: <input id="sysMoonsSearch" type="search" autocomplete="off" /></label>
       <label for="sysMoonsPlanet">Planet: <select id="sysMoonsPlanet">${planetOptionsHtml(modelNow)}</select></label>
     </div>
@@ -3683,8 +3820,22 @@ export function mountSystemMoonsEditorPanel(
     </div>
     <div id="sysMoonsBottom" class="editorToolbar">
       <button id="sysMoonsRefresh" data-tip="Refresh" class="icon-cw"></button>
-      <button id="sysMoonsAdd" data-tip="Add moon" class="icon-plus"></button>
+      <button id="sysMoonsExport" data-tip="Save data as a CSV file" class="icon-download"></button>
     </div>`;
+  ensureEl("sysMoonsExport").addEventListener("click", () => {
+    Csv.download(
+      "System_Moons",
+      ["Moon", "Planet", "Type", "Orbit", "Radius(km)", "Population"],
+      getRows().map(r => [
+        r.body.name,
+        r.planetName,
+        r.body.archetype,
+        r.body.orbit.semiMajorAxisAU,
+        r.body.astro.radius,
+        r.population
+      ])
+    );
+  });
   ensureEl<HTMLInputElement>("sysMoonsSearch").value = filterState.search;
 
   bindColumnSorting(moonsDialogId, table.reset);
@@ -3755,7 +3906,7 @@ export function mountSystemEditorPanel(
   id: SystemEditorPanelId,
   container: HTMLElement
 ): EditorPanelMount {
-  container.classList.add("editorDialog");
+  container.classList.add("editorDialog", "tableEditorDialog");
   switch (id) {
     case "planets":
       return mountSystemPlanetsEditorPanel(controller, container);
@@ -3813,7 +3964,7 @@ interface BeltRow {
 }
 
 const beltColumns: EditorColumn<BeltRow>[] = [
-  { key: "color", width: "1.2em", permanent: true },
+  { key: "color", width: "1.2em", permanent: true, sortBy: r => BELT_SWATCH[r.composition], sortType: "alpha" },
   { key: "name", label: "Belt", width: "10em", permanent: true, sortBy: r => r.belt.name, sortType: "alpha" },
   { key: "innerAU", label: "Inner (AU)", width: "5.5em", defaultSort: "asc", sortBy: r => r.belt.innerAU },
   { key: "outerAU", label: "Outer (AU)", width: "5.5em", sortBy: r => r.belt.outerAU },
@@ -3824,9 +3975,9 @@ const beltColumns: EditorColumn<BeltRow>[] = [
   { key: "population", label: "Population", width: "7em", sortBy: r => r.population },
   { key: "populationShare", label: "% Pop", width: "5em", sortBy: r => r.populationShare },
   { key: "developments", label: "Developments", width: "7em", sortBy: r => r.developments },
-  { key: "locate", width: "1.1em" },
-  { key: "lock", width: "1.4em", permanent: true },
-  { key: "remove", width: "1.4em", permanent: true }
+  { key: "locate", width: "1.1em", sortBy: r => r.belt.innerAU },
+  { key: "lock", width: "1.4em", permanent: true, sortBy: r => (r.belt.lock ? 1 : 0) },
+  { key: "remove", width: "1.4em", permanent: true, sortBy: r => r.belt.id, sortType: "alpha" }
 ];
 
 /** Open the FMG table-based Asteroid Belts Editor. */
@@ -3834,14 +3985,14 @@ export function openSystemBeltsEditor(controller: AstralShellController): void {
   if (!controller.getState().system) return;
   Dialog.close(beltsDialogId);
   Dialog.destroy(beltsDialogId);
-  const html = /* html */ `<div id="${beltsDialogId}" class="dialog stable editorDialog" style="width: fit-content"><div class="editorMount"></div></div>`;
+  const html = /* html */ `<div id="${beltsDialogId}" class="dialog stable editorDialog tableEditorDialog"><div class="editorMount"></div></div>`;
   ensureDialogsHost().insertAdjacentHTML("beforeend", html);
   const mountEl = ensureEl(beltsDialogId).querySelector<HTMLElement>(".editorMount")!;
   const panel = mountSystemBeltsEditorPanel(controller, mountEl);
   Dialog.open(beltsDialogId, {
     title: "System Belts Editor",
-    width: "fit-content",
-    resizable: true,
+    width: 1000,
+    resizable: false,
     position: DIALOG_POSITION,
     onClose: () => panel.destroy()
   });
@@ -3944,7 +4095,11 @@ export function mountSystemBeltsEditorPanel(
     onUpdate: renderRows
   });
 
+  container.classList.add("tableEditorDialog");
   container.innerHTML = /* html */ `
+    <div id="sysBeltsTopBar" class="editorTopBar">
+      <button id="sysBeltsAdd" data-tip="Add custom asteroid belt" class="icon-plus"></button>
+    </div>
     <div id="sysBeltsBody" class="table">${renderEditorHeader({ dialogId: beltsDialogId, columns: beltColumns })}</div>
     <div id="sysBeltsFilters" class="editorFilters">
       <label for="sysBeltsSearch">Search: <input id="sysBeltsSearch" type="search" autocomplete="off" /></label>
@@ -3954,9 +4109,16 @@ export function mountSystemBeltsEditorPanel(
     </div>
     <div id="sysBeltsBottom" class="editorToolbar">
       <button id="sysBeltsRefresh" data-tip="Refresh" class="icon-cw"></button>
-      <button id="sysBeltsAdd" data-tip="Add custom asteroid belt" class="icon-plus"></button>
       <button id="sysBeltsRestore" data-tip="Restore removed procedural belts" class="icon-retweet"></button>
+      <button id="sysBeltsExport" data-tip="Save data as a CSV file" class="icon-download"></button>
     </div>`;
+  ensureEl("sysBeltsExport").addEventListener("click", () => {
+    Csv.download(
+      "System_Belts",
+      ["Belt", "Inner(AU)", "Outer(AU)", "Composition", "Density", "Population"],
+      getRows().map(r => [r.belt.name, r.belt.innerAU, r.belt.outerAU, r.composition, r.density, r.population])
+    );
+  });
   ensureEl<HTMLInputElement>("sysBeltsSearch").value = filterState.search;
 
   bindColumnSorting(beltsDialogId, table.reset);
@@ -4092,7 +4254,7 @@ interface StructureRow {
 }
 
 const structureColumns: EditorColumn<StructureRow>[] = [
-  { key: "color", width: "1.2em", permanent: true },
+  { key: "color", width: "1.2em", permanent: true, sortBy: r => STRUCTURE_SWATCH[r.structure.kind], sortType: "alpha" },
   {
     key: "name",
     label: "Structure",
@@ -4115,7 +4277,7 @@ const structureColumns: EditorColumn<StructureRow>[] = [
     defaultSort: "asc",
     sortBy: r => r.orbitAU
   },
-  { key: "detail", label: "Specs", width: "10em" },
+  { key: "detail", label: "Specs", width: "10em", sortBy: r => r.structure.kind, sortType: "alpha" },
   {
     key: "status",
     label: "Status",
@@ -4129,9 +4291,9 @@ const structureColumns: EditorColumn<StructureRow>[] = [
   { key: "populationShare", label: "% Pop", width: "5em", sortBy: r => r.populationShare },
   { key: "area", label: "Area", width: "7em", sortBy: r => r.areaKm2 },
   { key: "developments", label: "Developments", width: "7em", sortBy: r => r.developments },
-  { key: "locate", width: "1.1em" },
-  { key: "lock", width: "1.4em", permanent: true },
-  { key: "remove", width: "1.4em", permanent: true }
+  { key: "locate", width: "1.1em", sortBy: r => r.orbitAU },
+  { key: "lock", width: "1.4em", permanent: true, sortBy: r => (r.structure.lock ? 1 : 0) },
+  { key: "remove", width: "1.4em", permanent: true, sortBy: r => r.structure.id, sortType: "alpha" }
 ];
 
 function renderStructureDetailCell(structure: SystemStructure): string {
@@ -4161,14 +4323,14 @@ export function openSystemStructuresEditor(controller: AstralShellController): v
   if (!controller.getState().system) return;
   Dialog.close(structuresDialogId);
   Dialog.destroy(structuresDialogId);
-  const html = /* html */ `<div id="${structuresDialogId}" class="dialog stable editorDialog" style="width: fit-content"><div class="editorMount"></div></div>`;
+  const html = /* html */ `<div id="${structuresDialogId}" class="dialog stable editorDialog tableEditorDialog"><div class="editorMount"></div></div>`;
   ensureDialogsHost().insertAdjacentHTML("beforeend", html);
   const mountEl = ensureEl(structuresDialogId).querySelector<HTMLElement>(".editorMount")!;
   const panel = mountSystemStructuresEditorPanel(controller, mountEl);
   Dialog.open(structuresDialogId, {
     title: "System Structures Editor",
-    width: "fit-content",
-    resizable: true,
+    width: 1000,
+    resizable: false,
     position: DIALOG_POSITION,
     onClose: () => panel.destroy()
   });
@@ -4273,7 +4435,14 @@ export function mountSystemStructuresEditorPanel(
     onUpdate: renderRows
   });
 
+  container.classList.add("tableEditorDialog");
   container.innerHTML = /* html */ `
+    <div id="sysStructsTopBar" class="editorTopBar">
+      <select id="sysStructsAddKind" aria-label="Structure kind to add">
+        ${STRUCTURE_KINDS.map(k => `<option value="${k}">${STRUCTURE_KIND_LABELS[k]}</option>`).join("")}
+      </select>
+      <button id="sysStructsAdd" data-tip="Add selected structure kind" class="icon-plus"></button>
+    </div>
     <div id="sysStructsBody" class="table">${renderEditorHeader({ dialogId: structuresDialogId, columns: structureColumns })}</div>
     <div id="sysStructsFilters" class="editorFilters">
       <label for="sysStructsSearch">Search: <input id="sysStructsSearch" type="search" autocomplete="off" /></label>
@@ -4287,13 +4456,25 @@ export function mountSystemStructuresEditorPanel(
     <div id="sysStructsFooter" class="totalLine">
       <div style="margin-left: 5px">Structures:&nbsp;<span id="sysStructsCount">0</span></div>
     </div>
-    <div id="sysStructsBottom" class="editorToolbar" style="display:flex;align-items:center;gap:0.35em">
+    <div id="sysStructsBottom" class="editorToolbar">
       <button id="sysStructsRefresh" data-tip="Refresh" class="icon-cw"></button>
-      <select id="sysStructsAddKind" aria-label="Structure kind to add">
-        ${STRUCTURE_KINDS.map(k => `<option value="${k}">${STRUCTURE_KIND_LABELS[k]}</option>`).join("")}
-      </select>
-      <button id="sysStructsAdd" data-tip="Add selected structure kind" class="icon-plus"></button>
+      <button id="sysStructsExport" data-tip="Save data as a CSV file" class="icon-download"></button>
     </div>`;
+  ensureEl("sysStructsExport").addEventListener("click", () => {
+    Csv.download(
+      "System_Structures",
+      ["Structure", "Kind", "Orbit(AU)", "Status", "State", "Population", "Area"],
+      getRows().map(r => [
+        r.structure.name,
+        r.structure.kind,
+        r.orbitAU,
+        r.structure.status,
+        r.polity?.name ?? "",
+        r.population,
+        r.areaKm2
+      ])
+    );
+  });
   ensureEl<HTMLInputElement>("sysStructsSearch").value = filterState.search;
 
   bindColumnSorting(structuresDialogId, table.reset);

@@ -43,7 +43,11 @@ function open<T>(spec: TableSpec<T>): void {
     dialogId: id,
     getData: () => sortDataByColumns(id, rows(), columns),
     onUpdate: (view: TableView<T>) => {
-      ensureEl(`${id}Body`).innerHTML = view.rows.map(item => `<div class="states">${row(item)}</div>`).join("");
+      const body = ensureEl(`${id}Body`);
+      body.querySelectorAll(":scope > .states, :scope > .empty").forEach(el => {
+        el.remove();
+      });
+      body.insertAdjacentHTML("beforeend", view.rows.map(item => `<div class="states">${row(item)}</div>`).join(""));
       renderEditorPagination(ensureEl(`${id}Footer`), view, table.goto);
     }
   });
@@ -52,18 +56,17 @@ function open<T>(spec: TableSpec<T>): void {
   addListeners(spec, table);
   table.reset();
 
-  Dialog.open(id, { title, width: "fit-content", onClose: () => cleanup(id) });
+  Dialog.open(id, { title, width: 1000, resizable: false, onClose: () => cleanup(id) });
 }
 
 function renderDialog<T>({ id, columns }: TableSpec<T>): void {
   Dialog.destroy(id);
   ensureEl("dialogs").insertAdjacentHTML(
     "beforeend",
-    /* html */ `<div id="${id}" class="dialog editorDialog">
-      ${renderEditorHeader({ dialogId: id, columns })}
-      <div id="${id}Body" class="table" style="max-height: 40em"></div>
+    /* html */ `<div id="${id}" class="dialog editorDialog tableEditorDialog">
+      <div id="${id}Body" class="table">${renderEditorHeader({ dialogId: id, columns })}</div>
       <div id="${id}Footer" class="totalLine"></div>
-      <div>
+      <div id="${id}Bottom" class="editorToolbar">
         <button id="${id}Refresh" data-tip="${t("Refresh")}" class="icon-cw"></button>
         <button id="${id}Export" data-tip="${t("Save data as a CSV file")}" class="icon-download"></button>
         ${economyWikiButton(`${id}Wiki`)}
@@ -77,7 +80,7 @@ function addListeners<T>(
   table: ReturnType<typeof initEditorTable>
 ): void {
   bindColumnSorting(id, table.reset);
-  initColumnVisibility({ dialogId: id, columns, onUpdate: () => Dialog.update(id, { width: "fit-content" }) });
+  initColumnVisibility({ dialogId: id, columns, onUpdate: () => Dialog.update(id, {}) });
   ensureEl(`${id}Refresh`).addEventListener("click", table.refresh);
   ensureEl(`${id}Export`).addEventListener("click", () =>
     Csv.download(title.replace(/[:\s]+/g, "_"), csv.headers, rows().map(csv.row))
@@ -115,7 +118,7 @@ function openGoods(stateId: number, kind: GoodsKind): void {
     { key: "units", label: t("Units"), width: "5em", sortBy: row => row.units },
     { key: "value", label: t("Value"), width: "6em", sortBy: row => row.value, defaultSort: "desc" },
     { key: "share", label: t("Share", { context: "portion" }), width: "4em", sortBy: row => row.share },
-    { key: "actions", width: "1.4em", permanent: true }
+    { key: "actions", width: "1.4em", permanent: true, sortBy: row => row.goodId }
   ];
   const title = { exports: t("Exports"), imports: t("Imports"), made: t("Goods made") }[kind];
   open({
@@ -155,7 +158,13 @@ function openPartners(stateId: number): void {
   };
   const name = (row: PartnerRow) => stateName(row.stateId);
   const columns: EditorColumn<PartnerRow>[] = [
-    { key: "color", width: "1.2em", permanent: true },
+    {
+      key: "color",
+      width: "1.2em",
+      permanent: true,
+      sortBy: row => pack.states[row.stateId]?.color || "",
+      sortType: "alpha"
+    },
     { key: "state", label: t("State"), width: "9em", permanent: true, sortBy: name, sortType: "alpha" },
     { key: "exports", label: t("Exports"), width: "6em", sortBy: row => row.exports },
     { key: "imports", label: t("Imports"), width: "6em", sortBy: row => row.imports },
@@ -167,7 +176,7 @@ function openPartners(stateId: number): void {
       sortBy: row => row.share,
       defaultSort: "desc"
     },
-    { key: "actions", width: "1.4em", permanent: true }
+    { key: "actions", width: "1.4em", permanent: true, sortBy: row => row.stateId }
   ];
   open({
     id: "stateEconomyPartnersTable",
@@ -214,7 +223,7 @@ function openProsperity(stateId: number): void {
       { key: "needs", label: t("Needs met"), width: "6em", sortBy: row => row.needs },
       { key: "comfort", label: t("Comfort"), width: "6em", sortBy: row => row.comfort },
       { key: "variety", label: t("Goods"), width: "3.5em", sortBy: row => row.variety },
-      { key: "actions", width: "1.4em", permanent: true }
+      { key: "actions", width: "1.4em", permanent: true, sortBy: row => row.name, sortType: "alpha" }
     ],
     rows,
     row: row => `<div data-col="name">${escapeHtml(row.name)}</div>
