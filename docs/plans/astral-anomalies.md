@@ -1,8 +1,9 @@
 # Plan — Astral Anomalies: the markers read as anomalies
 
-Updated: 2026-10-26. Inputs: [docs/wiki/Astral-Cartographer.md](../wiki/Astral-Cartographer.md),
+Updated: 2026-12-16. Inputs: [docs/wiki/Astral-Cartographer.md](../wiki/Astral-Cartographer.md),
 [astral-system-dialog.md](astral-system-dialog.md) (the precedent for derived astral readings),
-[astral-ui-overhaul.md](astral-ui-overhaul.md) (the Anomalies layer button).
+[astral-ui-overhaul.md](astral-ui-overhaul.md) (the Anomalies layer button),
+[setting-markers.md](setting-markers.md) (native per-setting anomaly generation; `applyAstralMarkers()` / `AstralMarkers.apply()` reserved for legacy fantasy map conversion).
 
 ## Goal
 

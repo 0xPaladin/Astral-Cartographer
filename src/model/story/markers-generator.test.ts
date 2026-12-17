@@ -996,4 +996,51 @@ describe("MarkersModule sci-fi setting-native generation", () => {
     expect(spawnedTypes.has("warp-storm")).toBe(false);
     expect(spawnedTypes.has("dyson-fragment")).toBe(false);
   });
+
+  it("generates fantasy content under fantasy setting while writing native top-level legends under sci-fi settings", async () => {
+    await import("./markers-generator");
+    options.map.lore.history = { mode: "none", echoes: false, realms: 0 } as any;
+    const basePack = () =>
+      ({
+        cells: {
+          i: Uint16Array.from([0, 1]),
+          h: Uint8Array.from([20, 45]),
+          t: Int8Array.from([0, 2]),
+          c: [[1], [0]],
+          p: [
+            [10, 10],
+            [50, 50]
+          ],
+          state: Uint16Array.from([0, 1]),
+          culture: Uint16Array.from([0, 1]),
+          religion: Uint16Array.from([0, 0]),
+          burg: Uint16Array.from([0, 1]),
+          good: Uint16Array.from([0, 0]),
+          biome: Uint8Array.from([0, 5]),
+          pop: Float32Array.from([0, 10])
+        },
+        states: [undefined, { i: 1, name: "Helios" }],
+        cultures: [undefined, { i: 1, name: "Dune" }],
+        religions: [undefined],
+        burgs: [undefined, { i: 1, name: "Solis", cell: 1 }],
+        biomes: [{ name: "" }, { name: "" }, { name: "" }, { name: "" }, { name: "" }, { name: "Desert" }],
+        markers: []
+      }) as any;
+
+    // 1. Fantasy mode populates classic generated sub-type ("dungeon") and no <hr>
+    options.generation.setting = "fantasy";
+    globalThis.pack = basePack();
+    const fantasyMarker = Markers.add({ type: "dungeons", cell: 1 } as Marker);
+    expect(fantasyMarker.generated?.kind).toBe("dungeon");
+    expect(fantasyMarker.note).not.toContain(ANOMALY_DIVIDER);
+
+    // 2. Native sci-fi mode skips fantasy sub-recipes and writes top-level setting legends without <hr>
+    options.generation.setting = "swordAndPlanet";
+    globalThis.pack = basePack();
+    const barsoomMarker = Markers.add({ type: "ruins", cell: 1 } as Marker);
+    expect(barsoomMarker.generated).toBeUndefined();
+    expect(barsoomMarker.note).not.toContain(ANOMALY_DIVIDER);
+    expect(barsoomMarker.name).toMatch(/Red-Stone Citadel Dune|Sunken Canal Palace|Obsidian Ziggurat of Helios/);
+    expect(barsoomMarker.icon).toBe(Icons.reference(resolveMarkerReading("ruins", "swordAndPlanet")!.icon));
+  });
 });

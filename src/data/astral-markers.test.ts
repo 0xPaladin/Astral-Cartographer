@@ -140,4 +140,17 @@ describe("astral marker legends", () => {
       }
     }
   });
+
+  it("produces deterministic setting legends and distinct prose across settings", () => {
+    const trekA = resolveAstralLegend("warp-storm", "42|Tempest", "astralTrek", { state: "Andoria" });
+    const trekB = resolveAstralLegend("warp-storm", "42|Tempest", "astralTrek", { state: "Andoria" });
+    expect(trekA).toBeTruthy();
+    expect(trekA).toBe(trekB);
+
+    const grimA = resolveAstralLegend("warp-storm", "42|Tempest", "grimdark", { state: "Cadia" });
+    const grimB = resolveAstralLegend("warp-storm", "42|Tempest", "grimdark", { state: "Cadia" });
+    expect(grimA).toBeTruthy();
+    expect(grimA).toBe(grimB);
+    expect(grimA).not.toBe(trekA);
+  });
 });

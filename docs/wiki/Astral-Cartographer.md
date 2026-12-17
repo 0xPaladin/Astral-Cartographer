@@ -425,10 +425,7 @@ restores the map exactly, and the marker keeps its type. A renamed kind gets a n
 is a **lane span** 🏗️, a lighthouse a **beacon relay** 📡 — while a kind that keeps its word keeps
 its icon. A marker with a hand-picked icon keeps it in both views.
 
-_Options_ → _Tools_ → **Astral Anomalies** is the conversion: it rewrites every marker's legend in
-the sector register and sets its anomaly icon in the record. The original text is kept below a
-divider, authored names survive, and applying it twice changes nothing the second time. It is
-one-way — the converted icon lives in the marker, so Standard view shows it too.
+_Options_ → _Tools_ → **Astral Anomalies** (`AstralMarkers.apply`) and `applyAstralMarkers()` on legacy Astral entry handle migrating existing fantasy `.map` markers cleanly: rewriting legends in the active setting's register (keeping original text below an `<hr>` divider), updating icons in state, preserving authored names, and staying idempotent. For newly generated maps under any sci-fi `SettingPack`, `SettingPack.markers` drives marker generation natively—per-setting multipliers, readings, icons, names, and legends across all archetypes plus six sci-fi-gated types (`listening-array`, `sleeper-ark`, `quarantine-buoy`, `dyson-fragment`, `warp-storm`, `conduit-anchor`) with no fantasy sub-recipes or divider split.
 
 ### The networks
 
@@ -520,6 +517,12 @@ As detailed in [`docs/plans/mod-merge-plan.md`](../plans/mod-merge-plan.md):
   concerns — with anomaly icons and a conversion action that rewrites legends and icons in state,
   keeping the original text. The design is in
   [`docs/plans/astral-anomalies.md`](../plans/astral-anomalies.md).
+- **Shipped (setting-driven markers)**: `SettingPack.markers` drives native top-level anomaly
+  generation per sci-fi setting (multipliers, icons, readings, templated names, and family
+  legends across all archetypes plus six sci-fi-gated types: `listening-array`, `sleeper-ark`,
+  `quarantine-buoy`, `dyson-fragment`, `warp-storm`, and `conduit-anchor`), leaving
+  `applyAstralMarkers()` / **Astral Anomalies** dedicated to migrating legacy fantasy `.map` files.
+  The design is in [`docs/plans/setting-markers.md`](../plans/setting-markers.md).
 - **Shipped (networks)**: the Networks tool places wormhole, hyperspace-lane and relay networks by
   Poisson-disc spacing over land, systems, cultures or states, with optional direct routes in the
   Routes store, per-network trade friction, and its own chart layer. The design is in
