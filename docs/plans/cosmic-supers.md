@@ -1,6 +1,6 @@
 # Plan — Cosmic Supers: A Superhero Sci-Fi Setting Pack
 
-Updated: 2026-12-16. **Status: draft, awaiting review.** Inputs:
+Updated: 2026-12-16. **Status: P1 reviewed; P2 shipped (name bases + `cosmicSupers` culture set + registry).** Inputs:
 [Astral-Cartographer.md](../wiki/Astral-Cartographer.md),
 [setting-content.md](setting-content.md),
 [setting-markers.md](setting-markers.md),
@@ -33,7 +33,8 @@ tone anchors, never proper nouns.
 3. Tone: **middle of the road** — earnest cosmic dread (world-devourers, doomsday cults, snapped
    worlds) and rogues'-gallery humor (freebooters, bounty guilds, ravager clans) in the same
    vocabulary.
-4. Own culture set `cosmicSupers` (10 cultures) and own name bases, registered as an astral set.
+4. Own culture set `cosmicSupers` (10 cultures) and own name bases — a shared **cosmic-core** root
+   plus ten species bases, all registered as astral bases.
 5. Economy: `mixed` (a treaty-bound core with market Rims reads right for the genre).
 
 ## 3. Tropes → where they land
@@ -147,8 +148,8 @@ the six setting-gated sector-scale types.
 
 ## 5. Culture set — `cosmicSupers`
 
-`CULTURE_SETS` entry (`max: 10, probability: 100`) and a `getDefaultSet` block with ten original
-cultures, one name base each:
+`CULTURE_SETS` entry (`max: 100, probability: 5`, matching the sibling astral sets) and a
+`getDefaultSet` block with ten original cultures, one name base each:
 
 | Culture | Ancestry register | Base | Dev | Odd | Habitat |
 |---|---|---|---:|---:|---|
@@ -167,21 +168,36 @@ Add `cosmicSupers` to `ASTRAL_CULTURE_SETS` so astral renaming, the astral devel
 and `isAstralMap` recognize it. Schema, Create/Options selects and the per-set scenario suite
 come free from the registry.
 
-## 6. Name bases
+## 6. Name bases — shipped
 
-Ten modules in `src/data/name-bases/cosmic-*.ts`, each a `WrittenNameBase` with its own syllable
-register (rowdy for Ravagers, rolling god-epithets for the Aeslings, cold administrative cadence
-for the Concord, arcane for the Mystic Circle, constructed/serial-flavored for Synthetics).
-Registration: `IDS` + `NAMES` in `src/data/name-bases/index.ts`, legacy 5-letter ids in
-`BASE_ID_ALIASES` and `ASTRAL_BASE_IDS`, pack `nameBases` list:
+Eleven modules in `src/data/name-bases/`, mirroring the trek/verse family shape: **cosmic-core**
+is the standalone root carrying the shared star-register vocabulary (100+ generic concepts, shared
+people), and the ten species bases `extend` it with their own places, lexicons, people, patterns
+and polities. Each is self-sufficient for semantic naming — the core fills gaps.
 
-`SUPCO, SUPTE, SUPAS, SUPGE, SUPRV, SUPMP, SUPMU, SUPMY, SUPSY, SUPPR`
+Registration: `IDS` + `NAMES` + `BASE_ID_ALIASES` in `src/data/name-bases/index.ts`, legacy
+entries at `i: 81..91` in `getDefaultNameBases()` (RPG bases renumbered to `92..102`), and the
+ids in `ASTRAL_BASE_IDS`:
+
+| Base | Legacy id | Register |
+|---|---|---|
+| cosmic-core | `SUPCC` | shared star-register root |
+| cosmic-terran | `SUPTE` | frontier drift humans |
+| cosmic-concord | `SUPCO` | Latinate peacekeeper administrators |
+| cosmic-dominion | `SUPAS` | guttural honor-conquerors |
+| cosmic-skysong | `SUPGE` | rolling sky-god epithets |
+| cosmic-ravager | `SUPRV` | rowdy salvage-creole ports |
+| cosmic-prime | `SUPPR` | serene ancient offshoot |
+| cosmic-morphic | `SUPMP` | liquid shapeshifter diaspora |
+| cosmic-gifted | `SUPMU` | urban-coined mutant quarters |
+| cosmic-mystic | `SUPMY` | arcane veils and sanctums |
+| cosmic-synthetic | `SUPSY` | lettered machine designations |
 
 ## 7. Delivery phases
 
-- **P1** — this plan, reviewed.
+- **P1** — this plan, reviewed. ✅
 - **P2** — name bases + `cosmicSupers` culture set + registry entries; tests
-  (`name-bases.test.ts` content rules, `cultures-generator.test.ts`, semantic set scenarios).
+  (`name-bases.test.ts` content rules, `cultures-generator` set tests, semantic set scenarios). ✅
 - **P3** — the pack file (vocabulary + `markers` profile), `COSMIC_SUPERS_ERAS`, organizations
   config, `SETTING_PACKS` registration, `settings.test.ts`/`vocabulary.test.ts` additions, wiki
   section.

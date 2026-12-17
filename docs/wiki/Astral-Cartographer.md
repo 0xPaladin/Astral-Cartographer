@@ -31,13 +31,14 @@
 Each base provides rich pools of star system designations, planetary bodies, and polity names.
 
 ### Culture Sets
-Four dedicated science-fiction culture sets available directly from the Cultures generator dropdown:
+Five dedicated science-fiction culture sets available directly from the Cultures generator dropdown:
 - **AstralTrek** (`astralTrek`): Space-opera coalition worlds, alien star-empires, honor-clans, synthetic intelligences, and cybernetic collectives (10 cultures).
 - **Astral Imperium** (`astralImperium`): High Imperial core worlds, marchwardens, noble houses, naval castes and client worlds (10 cultures).
 - **Grimdark** (`grimdark`): One decaying human gothic imperium alongside void-elves, corsairs, greenskins, tomb dynasties, bio-swarms, warp-sworn hosts, deep-kin, and caste enclaves (9 cultures).
 - **Verse** (`verse`): Celestial superpowers, Ancient interstellar civilizations, panhuman independents and thralls (26 cultures).
+- **Cosmic Supers** (`cosmicSupers`): A superhero sci-fi galaxy — terran drifters, peacekeeper concords, warrior dominions, sky-god enclaves, ravager clans, hidden offshoots, shapeshifters, gifted enclaves, mystics and synthetics (10 cultures).
 
-Each set generates distinct cultures with habitat scoring callbacks mapped to star-map preferences. All four sets are fully supported by options schema validation and persistent option pinning. See [Culture sets](Culture-sets.md) for the full lists.
+Each set generates distinct cultures with habitat scoring callbacks mapped to star-map preferences. All five sets are fully supported by options schema validation and persistent option pinning. See [Culture sets](Culture-sets.md) for the full lists.
 
 ### Setting Packs
 
