@@ -1,0 +1,574 @@
+/* Character sheet: compact tabbed dialog shared by sector and system character editors */
+
+.dialog-window > .dialog-content:has(> .astral-char-sheet) {
+  padding: var(--ac-space-4);
+  overflow: hidden;
+}
+
+.astral-char-sheet {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ac-space-3);
+  max-height: calc(100vh - 116px);
+  box-sizing: border-box;
+  font-family: var(--ac-font);
+  font-size: var(--ac-text-sm);
+  color: var(--ac-text);
+}
+
+/* Header strip */
+
+.astral-char-sheet__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ac-space-3);
+  flex-wrap: wrap;
+  flex: none;
+  padding: var(--ac-space-3) var(--ac-space-4);
+  border: 1px solid var(--ac-border-soft);
+  border-radius: var(--ac-radius-md);
+  background: var(--ac-well);
+}
+
+.astral-char-sheet__identity {
+  display: flex;
+  align-items: center;
+  gap: var(--ac-space-2);
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.astral-char-sheet__title {
+  color: var(--ac-text-bright);
+  font-size: var(--ac-text-lg);
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 240px;
+}
+
+.astral-char-sheet__pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px var(--ac-space-3);
+  border: 1px solid var(--ac-border);
+  border-radius: var(--ac-radius-full);
+  background: var(--ac-surface);
+  color: var(--ac-text);
+  font-size: var(--ac-text-xs);
+  font-weight: 600;
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.astral-char-sheet__pill--active {
+  border-color: var(--ac-ok-border, rgba(34, 197, 94, 0.45));
+  background: var(--ac-ok-bg, rgba(34, 197, 94, 0.16));
+  color: var(--ac-ok-text, #86efac);
+}
+
+.astral-char-sheet__pill--captive {
+  border-color: var(--ac-warn-border, rgba(245, 158, 11, 0.45));
+  background: var(--ac-warn-bg, rgba(245, 158, 11, 0.18));
+  color: var(--ac-warn-text, #fcd34d);
+}
+
+.astral-char-sheet__pill--dead {
+  border-color: var(--ac-danger-border, rgba(239, 68, 68, 0.45));
+  background: var(--ac-danger-bg, rgba(239, 68, 68, 0.18));
+  color: var(--ac-danger-text, #fca5a5);
+}
+
+.astral-char-sheet__pill--retired {
+  border-color: var(--ac-border-soft);
+  color: var(--ac-muted);
+}
+
+.astral-char-sheet__pill--hero {
+  border-color: rgba(129, 140, 248, 0.45);
+  background: rgba(129, 140, 248, 0.16);
+  color: var(--ac-accent-2);
+}
+
+.astral-char-sheet__flags {
+  display: flex;
+  align-items: center;
+  gap: var(--ac-space-4);
+  flex: none;
+}
+
+/* Tabs & scrollable body */
+
+.astral-char-sheet__tabs {
+  flex: none;
+  border: 1px solid var(--ac-border-soft);
+  border-radius: var(--ac-radius-sm);
+  overflow: hidden;
+}
+
+.astral-char-sheet__tabs > .astral-tabs__tab {
+  padding: var(--ac-space-2) var(--ac-space-4);
+  font-size: var(--ac-text-sm);
+  font-weight: 600;
+}
+
+.astral-char-sheet__body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.astral-char-sheet__panel {
+  gap: var(--ac-space-3);
+}
+
+.astral-char-sheet__card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ac-space-3);
+  padding: var(--ac-space-4);
+  border-color: var(--ac-border-soft);
+}
+
+.astral-char-sheet__section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ac-space-3);
+}
+
+/* Compact controls (two-class specificity beats legacy-content.css and dialog.css) */
+
+.astral-char-sheet .astral-control {
+  height: auto;
+  min-height: 26px;
+  padding: var(--ac-space-1) var(--ac-space-3);
+  border: 1px solid var(--ac-border);
+  border-radius: var(--ac-radius-sm);
+  background: var(--ac-well);
+  color: var(--ac-text);
+  font-family: var(--ac-font);
+  font-size: var(--ac-text-sm);
+  line-height: 1.35;
+}
+
+.astral-char-sheet .astral-control:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.astral-char-sheet input.astral-number[type="number"] {
+  width: 100%;
+  min-width: 0;
+  min-height: 26px;
+  padding: var(--ac-space-1) var(--ac-space-3);
+  border: 1px solid var(--ac-border);
+  border-radius: var(--ac-radius-sm);
+  background: var(--ac-well);
+  color: var(--ac-text);
+  font-family: var(--ac-font);
+  font-size: var(--ac-text-sm);
+}
+
+.astral-char-sheet__textarea {
+  min-height: 3.4em;
+  resize: vertical;
+  font-family: var(--ac-font);
+}
+
+.astral-char-sheet__textarea--tall {
+  min-height: 5.2em;
+}
+
+/* Form grids */
+
+.astral-char-sheet__grid {
+  display: grid;
+  gap: var(--ac-space-3);
+}
+
+.astral-char-sheet__grid--2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.astral-char-sheet__grid--3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.astral-char-sheet__grid--identity {
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+}
+
+.astral-char-sheet__grid--location {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+}
+
+.astral-char-sheet__grid--alignment {
+  grid-template-columns: minmax(0, 11em) minmax(0, 1fr);
+  align-items: center;
+}
+
+.astral-char-sheet__field {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  color: var(--ac-muted);
+  font-size: var(--ac-text-xs);
+  font-weight: 600;
+}
+
+/* Traits & faction chips */
+
+.astral-char-sheet__traits {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ac-space-2);
+  min-height: 24px;
+}
+
+.astral-char-sheet__pill--virtue {
+  border-color: var(--ac-ok-border, rgba(34, 197, 94, 0.45));
+  background: var(--ac-ok-bg, rgba(34, 197, 94, 0.16));
+  color: var(--ac-ok-text, #86efac);
+}
+
+.astral-char-sheet__pill--vice {
+  border-color: var(--ac-warn-border, rgba(245, 158, 11, 0.45));
+  background: var(--ac-warn-bg, rgba(245, 158, 11, 0.18));
+  color: var(--ac-warn-text, #fcd34d);
+}
+
+.astral-char-sheet__muted {
+  color: var(--ac-muted);
+  font-size: var(--ac-text-xs);
+  font-style: italic;
+}
+
+.astral-char-sheet__faction-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ac-space-2);
+}
+
+.astral-char-sheet__faction-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ac-space-2);
+  padding: 2px var(--ac-space-3);
+  border: 1px solid var(--ac-border);
+  border-radius: var(--ac-radius-sm);
+  background: var(--ac-well);
+  color: var(--ac-text);
+  font-size: var(--ac-text-xs);
+}
+
+.astral-char-sheet__faction-pill:has(input:checked) {
+  border-color: var(--ac-accent);
+  background: var(--ac-accent-tint);
+  color: var(--ac-text-bright);
+}
+
+/* Roles & Relations tables */
+
+.astral-char-sheet__table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+
+.astral-char-sheet__table:has(tbody:empty) thead {
+  display: none;
+}
+
+.astral-char-sheet__table th {
+  padding: var(--ac-space-1) var(--ac-space-2);
+  border-bottom: 1px solid var(--ac-border);
+  color: var(--ac-muted);
+  font-size: var(--ac-text-xs);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-align: left;
+  text-transform: uppercase;
+}
+
+.astral-char-sheet__table td {
+  padding: 3px var(--ac-space-2);
+  border-bottom: 1px solid var(--ac-border-soft);
+  vertical-align: middle;
+}
+
+.astral-char-sheet__table th:last-child,
+.astral-char-sheet__table td:last-child {
+  width: 26px;
+  text-align: right;
+  padding-right: 0;
+}
+
+.astral-char-sheet__table td > .astral-control,
+.astral-char-sheet__table td > input.astral-number[type="number"] {
+  min-height: 23px;
+  padding: 1px var(--ac-space-2);
+  font-size: var(--ac-text-xs);
+}
+
+.astral-char-sheet__empty {
+  display: none;
+  padding: var(--ac-space-2) 0;
+  color: var(--ac-muted);
+  font-size: var(--ac-text-xs);
+  font-style: italic;
+}
+
+.astral-char-sheet__table:has(tbody:empty) + .astral-char-sheet__empty {
+  display: block;
+}
+
+.astral-char-sheet__target-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.astral-char-sheet__target-hint {
+  color: var(--ac-muted);
+  font-size: var(--ac-text-xs);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.astral-char-sheet__add-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) minmax(0, 1fr) auto;
+  gap: var(--ac-space-2);
+  align-items: center;
+}
+
+.astral-char-sheet__add-row--system {
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) auto;
+}
+
+/* Relation tier tinting */
+
+.astral-char-sheet select[data-tier="Ally"] {
+  color: var(--ac-ok-text, #86efac);
+}
+
+.astral-char-sheet select[data-tier="Friendly"] {
+  color: var(--ac-accent);
+}
+
+.astral-char-sheet select[data-tier="Suspicion"],
+.astral-char-sheet select[data-tier="Rival"] {
+  color: var(--ac-warn-text, #fcd34d);
+}
+
+.astral-char-sheet select[data-tier="Enemy"] {
+  color: var(--ac-danger-text, #fca5a5);
+}
+
+/* Hero tab */
+
+.astral-char-sheet__archetype-row {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--ac-space-2);
+}
+
+.astral-char-sheet__archetype-row > .astral-char-sheet__field {
+  flex: 1 1 auto;
+}
+
+.astral-char-sheet__vitals {
+  display: grid;
+  grid-template-columns: minmax(0, 0.8fr) repeat(2, minmax(0, 1.1fr));
+  gap: var(--ac-space-3);
+}
+
+.astral-char-sheet__vital {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ac-space-2);
+  padding: var(--ac-space-3);
+  border: 1px solid var(--ac-border-soft);
+  border-radius: var(--ac-radius-sm);
+  background: var(--ac-well);
+}
+
+.astral-char-sheet__vital-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ac-space-2);
+}
+
+.astral-char-sheet__vital-pair {
+  display: flex;
+  align-items: center;
+  gap: var(--ac-space-1);
+}
+
+.astral-char-sheet__vital-sep {
+  color: var(--ac-muted);
+  font-size: var(--ac-text-xs);
+}
+
+.astral-char-sheet__meter {
+  height: 3px;
+  border-radius: var(--ac-radius-full);
+  background: var(--ac-border-soft);
+  overflow: hidden;
+}
+
+.astral-char-sheet__meter-fill {
+  height: 100%;
+  border-radius: var(--ac-radius-full);
+  background: var(--ac-accent);
+  transition: width var(--ac-transition);
+}
+
+.astral-char-sheet__meter-fill--stamina {
+  background: var(--ac-accent-2);
+}
+
+.astral-char-sheet__injuries {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ac-space-2);
+}
+
+.astral-char-sheet__injury {
+  padding: 1px var(--ac-space-3);
+  border: 1px solid var(--ac-danger-border, rgba(239, 68, 68, 0.45));
+  border-radius: var(--ac-radius-full);
+  background: var(--ac-danger-bg, rgba(239, 68, 68, 0.18));
+  color: var(--ac-danger-text, #fca5a5);
+  font-size: var(--ac-text-xs);
+}
+
+/* 2x2 Attribute-grouped action matrix */
+
+.astral-char-sheet__attr-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--ac-space-3);
+}
+
+.astral-char-sheet__attr-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ac-space-2);
+  padding: var(--ac-space-3);
+  border: 1px solid var(--ac-border-soft);
+  border-radius: var(--ac-radius-sm);
+  background: var(--ac-well);
+}
+
+.astral-char-sheet__attr-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ac-space-2);
+  padding-bottom: var(--ac-space-1);
+  border-bottom: 1px solid var(--ac-border-soft);
+}
+
+.astral-char-sheet__attr-head input.astral-number[type="number"] {
+  width: 3.4em;
+  min-height: 22px;
+  padding: 1px var(--ac-space-2);
+  font-weight: 700;
+}
+
+.astral-char-sheet__attr-head input[data-sign="pos"] {
+  border-color: rgba(var(--ac-accent-rgb), 0.45);
+  color: var(--ac-accent);
+}
+
+.astral-char-sheet__attr-head input[data-sign="neg"] {
+  border-color: var(--ac-warn-border, rgba(245, 158, 11, 0.45));
+  color: var(--ac-warn-text, #fcd34d);
+}
+
+.astral-char-sheet__action-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ac-space-1);
+}
+
+.astral-char-sheet__action-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ac-space-2);
+}
+
+.astral-char-sheet__action-name {
+  color: var(--ac-text);
+  font-size: var(--ac-text-sm);
+}
+
+.astral-char-sheet__action-row select.astral-control {
+  width: 4.4em;
+  min-height: 22px;
+  padding: 1px var(--ac-space-2);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.astral-char-sheet select[data-die="d4"] {
+  color: var(--ac-muted);
+}
+
+.astral-char-sheet select[data-die="d6"] {
+  color: var(--ac-text);
+}
+
+.astral-char-sheet select[data-die="d8"] {
+  border-color: rgba(var(--ac-accent-rgb), 0.45);
+  color: var(--ac-accent);
+}
+
+.astral-char-sheet select[data-die="d10"] {
+  border-color: rgba(129, 140, 248, 0.5);
+  color: var(--ac-accent-2);
+}
+
+.astral-char-sheet select[data-die="d12"] {
+  border-color: rgba(251, 191, 36, 0.55);
+  color: var(--ac-warning);
+}
+
+/* Sticky footer */
+
+.astral-char-sheet__footer {
+  display: flex;
+  align-items: center;
+  gap: var(--ac-space-3);
+  flex: none;
+  padding-top: var(--ac-space-3);
+  border-top: 1px solid var(--ac-border);
+}
+
+.astral-char-sheet__spacer {
+  flex: 1 1 auto;
+}
+
+.astral-char-sheet__danger {
+  color: var(--ac-danger-text, #fca5a5);
+}
+
+.astral-char-sheet__danger:where(:hover:not(:disabled)) {
+  border-color: rgba(var(--ac-danger-rgb), 0.55);
+  background: rgba(var(--ac-danger-rgb), 0.16);
+  color: var(--ac-danger-text, #fecaca);
+}

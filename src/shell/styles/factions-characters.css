@@ -78,7 +78,7 @@ body.astral-shell-active .dialog-window .factionLedger .muted {
   color: var(--ac-muted);
 }
 
-/* Characters overview & sheet */
+/* Characters overview */
 
 body.astral-shell-active .dialog-window #charactersEditor .characterSchemeBtn {
   color: var(--ac-accent);
@@ -86,37 +86,6 @@ body.astral-shell-active .dialog-window #charactersEditor .characterSchemeBtn {
 
 body.astral-shell-active .dialog-window #charactersEditor .characterMuted {
   color: var(--ac-muted);
-}
-
-body.astral-shell-active .dialog-window :is(#characterDetailsDialog, #systemCharacterDetailsDialog) .editorSection {
-  margin-bottom: var(--ac-space-5);
-  padding: var(--ac-space-4);
-  border: 1px solid var(--ac-border);
-  border-radius: var(--ac-radius-sm);
-  background: var(--ac-raised);
-}
-
-body.astral-shell-active .dialog-window :is(#characterDetailsDialog, #systemCharacterDetailsDialog) .editorSection h4 {
-  margin: 0 0 var(--ac-space-3);
-  padding-bottom: var(--ac-space-2);
-  border-bottom: 1px solid var(--ac-border);
-  color: var(--ac-text-bright);
-  font-size: var(--ac-text-md);
-  letter-spacing: 0.03em;
-}
-
-body.astral-shell-active .dialog-window :is(#characterDetailsDialog, #systemCharacterDetailsDialog) .characterTable th {
-  border-bottom-color: var(--ac-border);
-  color: var(--ac-muted);
-}
-
-body.astral-shell-active .dialog-window :is(#characterDetailsDialog, #systemCharacterDetailsDialog) .characterTable td {
-  border-bottom-color: var(--ac-border-soft);
-}
-
-body.astral-shell-active .dialog-window :is(#characterDetailsDialog, #systemCharacterDetailsDialog) label {
-  color: var(--ac-muted);
-  gap: 2px;
 }
 
 /* Shared Pathfinder Organizations & Facilities cards across 1x Burgs, 10x System/World, and 100x Sector */

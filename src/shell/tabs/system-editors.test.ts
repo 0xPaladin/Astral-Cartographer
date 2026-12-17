@@ -949,4 +949,35 @@ describe("system-editors (Belts & Structures)", () => {
     expect(afterDelete[0]!.buildingIds).toHaveLength(2);
     Dialog.close("systemFactionsEditor");
   });
+
+  it("renders tabbed System character sheet, rerolls traits, and promotes in-place", async () => {
+    if (!document.getElementById("dialogs")) document.body.insertAdjacentHTML("beforeend", '<div id="dialogs"></div>');
+    const controller = await createSystemController("SysCharTabs");
+    openSystemCharactersEditor(controller);
+
+    document.getElementById("sysCharactersAdd")!.click();
+    const dlg = document.querySelector("#systemCharacterDetailsDialog")!;
+    expect(dlg).toBeTruthy();
+
+    const tabs = [...dlg.querySelectorAll<HTMLButtonElement>("[data-char-tab]")].map(b => b.dataset.charTab);
+    expect(tabs).toEqual(["profile", "relations"]);
+
+    dlg.querySelector<HTMLInputElement>("#sysCharName")!.value = "Commander Vance";
+    dlg.querySelector<HTMLSelectElement>("#sysCharAlignment")!.value = "lawful";
+    dlg.querySelector<HTMLButtonElement>("#sysRerollTraitsBtn")!.click();
+    expect(dlg.querySelector("#sysCharTraitsBox")?.textContent?.trim().length).toBeGreaterThan(0);
+
+    dlg.querySelector<HTMLButtonElement>("#sysPromoteCharBtn")!.click();
+    expect(dlg.querySelector<HTMLInputElement>("#sysCharName")?.value).toBe("Commander Vance");
+    expect(dlg.querySelector('[data-char-tab="hero"]')?.classList.contains("astral-tabs__tab--active")).toBe(true);
+
+    dlg.querySelector<HTMLSelectElement>('[data-action="command"]')!.value = "d10";
+    dlg.querySelector<HTMLButtonElement>("#sysSaveCharBtn")!.click();
+
+    const saved = controller.getState().system!.characters!.find(c => c.name === "Commander Vance")!;
+    expect(saved).toBeDefined();
+    expect(saved.alignment).toBe("lawful");
+    expect(saved.hero?.actions.command).toBe("d10");
+    Dialog.close("systemCharactersEditor");
+  });
 });

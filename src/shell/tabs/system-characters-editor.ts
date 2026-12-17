@@ -1,9 +1,8 @@
 import { listSystemNodes } from "@/bridge/system/system-nodes";
-import { ACTION_DEFS, ACTIONS, DICE, heroStartingPackage, rollHeroAttributes } from "@/data/character-actions";
+import { heroStartingPackage, rollHeroAttributes } from "@/data/character-actions";
 import { ALIGNMENTS, type Alignment, rollAlignment, rollFigureTraits, traitsRng } from "@/data/culture-traits";
-import { HERO_ARCHETYPE_IDS, HERO_ARCHETYPES } from "@/data/hero-archetypes";
 import { defaultHeroCondition, figureLevel } from "@/data/hero-vitals";
-import { heroArchetypeLabel, roleName } from "@/data/settings/terms";
+import { roleName } from "@/data/settings/terms";
 import {
   buildSystemHeroSheet,
   type SystemCharacterRecord,
@@ -13,11 +12,19 @@ import {
 } from "@/model/system/system-characters";
 import { Csv } from "@/services/io/csv";
 import type { AstralShellController } from "@/shell/shell-state";
-import type { CharacterStatus, HeroCondition, HeroSheet } from "@/types/character";
-import type { ActionId, Die } from "@/types/character-actions";
+import type { CharacterStatus, HeroSheet } from "@/types/character";
 import type { FactionRelation } from "@/types/factions";
 import type { HistoricalRoleType } from "@/types/history";
 import type { HeroArchetypeId } from "@/types/living";
+import {
+  bindCharacterSheetChrome,
+  type CharacterSheetIds,
+  type CharacterSheetTab,
+  readHeroFromSheet,
+  readTraitDataset,
+  renderCharacterSheetHtml,
+  renderTraitPillsHtml
+} from "@/ui/character-sheet-view";
 import { Dialog } from "@/ui/dialog/dialog";
 import { bindColumnSorting, sortDataByColumns } from "@/ui/dialog/sorting";
 import { dialogState } from "@/ui/dialog/state";
@@ -435,6 +442,39 @@ export function mountSystemCharactersEditorPanel(
   };
 }
 
+const SYSTEM_SHEET_IDS: CharacterSheetIds = {
+  name: "sysCharName",
+  culture: "sysCharCulture",
+  birth: "sysCharBirth",
+  death: "sysCharDeath",
+  gender: "sysCharGender",
+  alignment: "sysCharAlignment",
+  rerollTraits: "sysRerollTraitsBtn",
+  traitsBox: "sysCharTraitsBox",
+  manual: "sysCharManual",
+  lock: "sysCharLock",
+  locate: "sysLocateCharBtn",
+  tags: "sysCharTags",
+  note: "sysCharNote",
+  rolesRows: "sysCharRolesRows",
+  addRole: "sysAddRoleBtn",
+  relationsRows: "sysCharRelationsRows",
+  addRelation: "sysAddRelBtn",
+  archetype: "sysCharArchetype",
+  rerollHero: "sysRerollHeroBtn",
+  xp: "sysHeroXp",
+  resolve: "sysHeroResolve",
+  stamina: "sysHeroStamina",
+  maxResolve: "sysHeroMaxResolve",
+  maxStamina: "sysHeroMaxStamina",
+  abilities: "sysHeroAbilities",
+  inventory: "sysHeroInventory",
+  remove: "sysDeleteCharBtn",
+  cancel: "sysCancelCharBtn",
+  promote: "sysPromoteCharBtn",
+  save: "sysSaveCharBtn"
+};
+
 /** Open the sheet dialog for a single system character. */
 export function openSystemCharacterDetails(controller: AstralShellController, characterId: string): void {
   const model = controller.getState().system;
@@ -446,217 +486,33 @@ export function openSystemCharacterDetails(controller: AstralShellController, ch
   const nodes = listSystemNodes(model);
   const factions = (model.organizations?.organizations ?? []).filter(f => !f.removed);
 
-  const roleRowHtml = (role: SystemCharacterRole): string => /* html */ `
-    <tr data-sys-role-row>
-      <td><select data-role="type">${ROLE_TYPES.map(type => `<option value="${type}"${role.type === type ? " selected" : ""}>${escapeHtml(roleName(type, capitalize(type), settingId))}</option>`).join("")}</select></td>
-      <td><select data-role="targetKind">${TARGET_KINDS.map(kind => `<option value="${kind}"${role.targetKind === kind ? " selected" : ""}>${kind === "polity" ? "State" : capitalize(kind)}</option>`).join("")}</select></td>
-      <td><input data-role="targetId" value="${escapeHtml(role.targetId)}" /></td>
-      <td><input data-role="from" type="number" value="${role.from}" style="width: 4.5em;" /></td>
-      <td><input data-role="to" type="number" value="${role.to ?? ""}" style="width: 4.5em;" /></td>
-      <td><input data-role="specialty" value="${escapeHtml(role.specialty ?? "")}" /></td>
-      <td><button type="button" class="btn icon-trash" data-remove-role></button></td>
-    </tr>`;
+  const roleRowHtml = (role: SystemCharacterRole): string => {
+    const resolved = roleTargetName(controller, role.targetKind, role.targetId);
+    return /* html */ `
+      <tr data-sys-role-row>
+        <td><select class="astral-control" data-role="type">${ROLE_TYPES.map(type => `<option value="${type}"${role.type === type ? " selected" : ""}>${escapeHtml(roleName(type, capitalize(type), settingId))}</option>`).join("")}</select></td>
+        <td><select class="astral-control" data-role="targetKind">${TARGET_KINDS.map(kind => `<option value="${kind}"${role.targetKind === kind ? " selected" : ""}>${kind === "polity" ? "State" : capitalize(kind)}</option>`).join("")}</select></td>
+        <td>
+          <div class="astral-char-sheet__target-cell">
+            <input class="astral-control" data-role="targetId" value="${escapeHtml(role.targetId)}" />
+            <span class="astral-char-sheet__target-hint" data-role-target-name title="${escapeHtml(resolved)}">${escapeHtml(resolved)}</span>
+          </div>
+        </td>
+        <td><input class="astral-control astral-number" data-role="from" type="number" value="${role.from}" /></td>
+        <td><input class="astral-control astral-number" data-role="to" type="number" value="${role.to ?? ""}" /></td>
+        <td><input class="astral-control" data-role="specialty" value="${escapeHtml(role.specialty ?? "")}" /></td>
+        <td><button type="button" class="astral-btn astral-btn--ghost astral-btn--icon icon-trash" data-remove-role data-tip="${t("Remove role")}"></button></td>
+      </tr>`;
+  };
 
   const relationRowHtml = (targetId: string, tier: FactionRelation): string => /* html */ `
     <tr data-sys-relation-row data-target="${escapeHtml(targetId)}">
       <td>${escapeHtml(factions.find(f => f.id === targetId)?.name ?? targetId)}</td>
-      <td><select data-relation-tier>${RELATIONS.map(rel => `<option value="${rel}"${tier === rel ? " selected" : ""}>${rel}</option>`).join("")}</select></td>
-      <td><button type="button" class="btn icon-trash" data-remove-relation></button></td>
+      <td><select class="astral-control" data-relation-tier data-tier="${tier}">${RELATIONS.map(rel => `<option value="${rel}"${tier === rel ? " selected" : ""}>${rel}</option>`).join("")}</select></td>
+      <td><button type="button" class="astral-btn astral-btn--ghost astral-btn--icon icon-trash" data-remove-relation data-tip="${t("Remove relation")}"></button></td>
     </tr>`;
 
-  const renderHero = (hero: HeroSheet): string => {
-    const archetypes = HERO_ARCHETYPE_IDS.map(
-      id =>
-        `<option value="${id}"${hero.archetype === id ? " selected" : ""}>${escapeHtml(heroArchetypeLabel(id, HERO_ARCHETYPES[id].name, settingId))}</option>`
-    ).join("");
-    const attributes = (["might", "agility", "wits", "presence"] as const)
-      .map(
-        attr =>
-          `<label style="flex: 1; display: flex; flex-direction: column;">${capitalize(attr)}<input data-attr="${attr}" type="number" min="-1" max="2" step="1" value="${hero.attributes[attr]}" style="width: 100%;" /></label>`
-      )
-      .join("");
-    const actionField = (action: ActionId) =>
-      `<label style="display: flex; flex-direction: column;">${escapeHtml(ACTION_DEFS[action].label)}<select data-action="${action}" style="width: 100%;">
-        ${DICE.map(die => `<option value="${die}"${hero.actions[action] === die ? " selected" : ""}>${die}</option>`).join("")}
-      </select></label>`;
-    const cond = hero.condition;
-    return /* html */ `
-      <div style="display: flex; gap: 4px; align-items: end; margin-bottom: 4px;">
-        <label style="flex: 1; display: flex; flex-direction: column;">${t("Archetype")}<select id="sysCharArchetype" style="width: 100%;">${archetypes}</select></label>
-        <button id="sysRerollHeroBtn" type="button" class="btn icon-cw" data-tip="${t("Reroll archetype stats")}"></button>
-      </div>
-      <div style="display: flex; gap: 4px; margin-bottom: 4px;">
-        <label style="flex: 1; display: flex; flex-direction: column;">${t("XP")}<input id="sysHeroXp" type="number" min="0" value="${hero.xp ?? 0}" /></label>
-        <label style="flex: 1; display: flex; flex-direction: column;">${t("Resolve")}<input id="sysHeroResolve" type="number" value="${cond?.resolve ?? 0}" /></label>
-        <label style="flex: 1; display: flex; flex-direction: column;">${t("Stamina")}<input id="sysHeroStamina" type="number" value="${cond?.stamina ?? 0}" /></label>
-        <label style="flex: 1; display: flex; flex-direction: column;">${t("Max Resolve")}<input id="sysHeroMaxResolve" type="number" value="${cond?.maxResolve ?? 0}" /></label>
-        <label style="flex: 1; display: flex; flex-direction: column;">${t("Max Stamina")}<input id="sysHeroMaxStamina" type="number" value="${cond?.maxStamina ?? 0}" /></label>
-      </div>
-      <div style="display: flex; gap: 4px; margin-bottom: 4px;">${attributes}</div>
-      <div style="display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; margin-bottom: 4px;">${ACTIONS.slice(0, 6).map(actionField).join("")}</div>
-      <div style="display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; margin-bottom: 4px;">${ACTIONS.slice(6).map(actionField).join("")}</div>
-      <label style="display: flex; flex-direction: column;">${t("Abilities")}<textarea id="sysHeroAbilities" style="width: 100%; height: 2.5em;">${escapeHtml((hero.abilities ?? []).join("\n"))}</textarea></label>
-      <label style="display: flex; flex-direction: column;">${t("Inventory")}<textarea id="sysHeroInventory" style="width: 100%; height: 2em;">${escapeHtml((hero.inventory ?? []).join("\n"))}</textarea></label>`;
-  };
-
-  Dialog.destroy(detailsId);
-  ensureDialogsHost().insertAdjacentHTML(
-    "beforeend",
-    /* html */ `
-    <div id="${detailsId}" class="dialog stable" style="padding: 8px; font-size: 0.85em;">
-      <style>
-        #${detailsId} .characterTable { width: 100%; border-collapse: collapse; margin-bottom: 4px; }
-        #${detailsId} .characterTable th { text-align: left; border-bottom: 1px solid var(--ac-border, var(--dark-solid)); padding: 2px 4px; }
-        #${detailsId} .characterTable td { padding: 2px 4px; border-bottom: 1px solid var(--ac-border-soft, #e5e5e5); }
-        #${detailsId} .characterTable td input, #${detailsId} .characterTable td select { width: 100%; margin: 0; }
-        #${detailsId} .characterTable th:last-child, #${detailsId} .characterTable td:last-child { width: 1.6em; text-align: right; }
-      </style>
-      <section class="editorSection">
-        <h4>${t("Identity")}</h4>
-        <div style="display: flex; gap: 6px; margin-bottom: 4px;">
-          <label style="flex: 2; display: flex; flex-direction: column;">${t("Name")}<input id="sysCharName" value="${escapeHtml(character.name)}" /></label>
-          <label style="flex: 2; display: flex; flex-direction: column;">${t("Culture")}<select id="sysCharCulture">
-            <option value="">${t("None")}</option>
-            ${cultures.map(c => `<option value="${escapeHtml(c.id)}"${c.id === character.cultureId ? " selected" : ""}>${escapeHtml(c.name)}</option>`).join("")}
-          </select></label>
-        </div>
-        <div style="display: flex; gap: 6px; margin-bottom: 4px;">
-          <label style="flex: 1; display: flex; flex-direction: column;">${t("Birth")}<input id="sysCharBirth" type="number" value="${character.birth}" /></label>
-          <label style="flex: 1; display: flex; flex-direction: column;">${t("Death")}<input id="sysCharDeath" type="number" value="${character.death ?? ""}" /></label>
-          <label style="flex: 1; display: flex; flex-direction: column;">${t("Gender")}<input id="sysCharGender" value="${escapeHtml(character.gender ?? "")}" /></label>
-        </div>
-        <div style="display: flex; gap: 6px; margin-bottom: 4px;">
-          <label style="flex: 1; display: flex; flex-direction: column;">${t("Location")}<select id="sysCharLocation">
-            <option value="">${t("None")}</option>
-            ${nodes.map(n => `<option value="${escapeHtml(n.id)}"${n.id === character.locationNodeId ? " selected" : ""}>${escapeHtml(n.name)}</option>`).join("")}
-          </select></label>
-        </div>
-        <div style="display: flex; gap: 8px; align-items: center; margin-bottom: 4px;">
-          <label><input id="sysCharManual" class="native" type="checkbox" ${character.manual ? "checked" : ""}/> ${t("Manual")}</label>
-          <label><input id="sysCharLock" class="native" type="checkbox" ${character.lock ? "checked" : ""}/> ${t("Locked")}</label>
-        </div>
-        <label style="display: flex; flex-direction: column;">${t("Tags")}<input id="sysCharTags" value="${escapeHtml((character.tags ?? []).join(", "))}" /></label>
-        <label style="display: flex; flex-direction: column;">${t("Notes")}<textarea id="sysCharNote" style="width: 100%; height: 2.5em;">${escapeHtml(character.note ?? "")}</textarea></label>
-      </section>
-
-      <section class="editorSection">
-        <h4>${t("Roles")}</h4>
-        <table class="characterTable">
-          <thead><tr><th>${t("Type")}</th><th>${t("Kind")}</th><th>${t("Target")}</th><th>${t("From")}</th><th>${t("To")}</th><th>${t("Specialty")}</th><th></th></tr></thead>
-          <tbody id="sysCharRolesRows">${character.roles.map(roleRowHtml).join("")}</tbody>
-        </table>
-        <button type="button" id="sysAddRoleBtn" class="btn">${t("+ Role")}</button>
-      </section>
-
-      <section class="editorSection">
-        <h4>${t("Factions & Relations")}</h4>
-        <div style="display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 6px;">
-          ${factions.map(f => `<label><input type="checkbox" class="native sysCharFactionCheck" value="${escapeHtml(f.id)}" ${character.factionIds.includes(f.id) ? "checked" : ""}/> ${escapeHtml(f.name)}</label>`).join("")}
-        </div>
-        <table class="characterTable">
-          <thead><tr><th>${t("Faction")}</th><th>${t("Relation")}</th><th></th></tr></thead>
-          <tbody id="sysCharRelationsRows">${Object.entries(character.relations ?? {})
-            .map(([tid, tier]) => relationRowHtml(tid, tier))
-            .join("")}</tbody>
-        </table>
-        <div style="display: flex; gap: 4px;">
-          <select id="sysNewRelTarget" style="flex: 1;">${factions.map(f => `<option value="${escapeHtml(f.id)}">${escapeHtml(f.name)}</option>`).join("")}</select>
-          <select id="sysNewRelTier" style="flex: 1;">${RELATIONS.map(r => `<option value="${r}">${r}</option>`).join("")}</select>
-          <button type="button" id="sysAddRelBtn" class="btn" ${factions.length ? "" : "disabled"}>${t("+ Relation")}</button>
-        </div>
-      </section>
-
-      ${character.hero ? `<section class="editorSection"><h4>${t("Hero")}</h4>${renderHero(character.hero)}</section>` : ""}
-
-      <div style="display: flex; gap: 6px; align-items: center; margin-top: 8px;">
-        <button type="button" id="sysDeleteCharBtn" class="btn icon-trash" data-tip="${t("Remove character")}"></button>
-        <span style="flex: 1;"></span>
-        <button type="button" id="sysCancelCharBtn" class="btn">${t("Cancel")}</button>
-        ${character.hero ? "" : `<button type="button" id="sysPromoteCharBtn" class="btn">${t("Promote to hero")}</button>`}
-        <button type="button" id="sysSaveCharBtn" class="btn">${t("Save")}</button>
-      </div>
-    </div>`
-  );
-
-  Dialog.open(detailsId, {
-    title: `${character.name} — ${t("Character Sheet")}`,
-    width: 560,
-    height: "auto",
-    maxHeight: window.innerHeight - 50,
-    resizable: true
-  });
-
-  ensureEl("sysAddRoleBtn").addEventListener("click", () => {
-    const defaultTarget = model.society?.cultures[0]?.id ?? model.homeworldId;
-    ensureEl("sysCharRolesRows").insertAdjacentHTML(
-      "beforeend",
-      roleRowHtml({
-        type: "specialist",
-        targetKind: "body",
-        targetId: model.homeworldId || defaultTarget,
-        from: currentYear()
-      })
-    );
-  });
-  ensureEl("sysCharRolesRows").addEventListener("click", event => {
-    (event.target as HTMLElement)?.closest("[data-remove-role]")?.closest("tr")?.remove();
-  });
-  ensureEl("sysAddRelBtn").addEventListener("click", () => {
-    const targetId = findEl<HTMLSelectElement>("sysNewRelTarget")?.value;
-    const tier = findEl<HTMLSelectElement>("sysNewRelTier")?.value as FactionRelation;
-    if (!targetId || !tier) return;
-    ensureEl("sysCharRelationsRows").insertAdjacentHTML("beforeend", relationRowHtml(targetId, tier));
-  });
-  ensureEl("sysCharRelationsRows").addEventListener("click", event => {
-    (event.target as HTMLElement)?.closest("[data-remove-relation]")?.closest("tr")?.remove();
-  });
-
-  findEl("sysPromoteCharBtn")?.addEventListener("click", () => {
-    const list = controller.getState().system?.characters ?? [];
-    controller.setSystemCharacters(
-      list.map(c =>
-        c.id === characterId
-          ? { ...c, hero: buildSystemHeroSheet(`${model.systemSeed}:${characterId}`), lock: true }
-          : c
-      )
-    );
-    openSystemCharacterDetails(controller, characterId);
-  });
-
-  findEl("sysRerollHeroBtn")?.addEventListener("click", () => {
-    const hero = character.hero;
-    if (!hero) return;
-    const archetype = (findEl<HTMLSelectElement>("sysCharArchetype")?.value ??
-      hero.archetype ??
-      "freeblade") as HeroArchetypeId;
-    const start = heroStartingPackage(archetype);
-    const level = figureLevel(hero.xp ?? 0);
-    const nextHero: HeroSheet = {
-      ...hero,
-      archetype,
-      attributes: rollHeroAttributes(createRng(`sys-hero-reroll:${characterId}:${Date.now()}`)),
-      actions: { ...start.actions },
-      abilities: [start.ability],
-      condition: defaultHeroCondition(archetype, level, hero.progression?.picks)
-    };
-    const list = controller.getState().system?.characters ?? [];
-    controller.setSystemCharacters(list.map(c => (c.id === characterId ? { ...c, hero: nextHero, lock: true } : c)));
-    openSystemCharacterDetails(controller, characterId);
-  });
-
-  ensureEl("sysCancelCharBtn").addEventListener("click", () => Dialog.close(detailsId));
-  ensureEl("sysDeleteCharBtn").addEventListener("click", () => {
-    Dialog.confirm({
-      message: `${t("Remove")} ${escapeHtml(character.name)}?`,
-      onConfirm: () => {
-        const list = controller.getState().system?.characters ?? [];
-        controller.setSystemCharacters(list.map(c => (c.id === characterId ? { ...c, removed: true, lock: true } : c)));
-        Dialog.close(detailsId);
-      }
-    });
-  });
-
-  ensureEl("sysSaveCharBtn").addEventListener("click", () => {
+  const snapshotSystemForm = (base: SystemCharacterRecord): SystemCharacterRecord => {
     const dlg = ensureEl(detailsId);
     const roles: SystemCharacterRole[] = [];
     for (const row of Array.from(dlg.querySelectorAll<HTMLElement>("[data-sys-role-row]"))) {
@@ -686,79 +542,243 @@ export function openSystemCharacterDetails(controller: AstralShellController, ch
     const factionIds = Array.from(dlg.querySelectorAll<HTMLInputElement>(".sysCharFactionCheck:checked")).map(
       el => el.value
     );
-
-    let hero = character.hero;
-    if (hero) {
-      const archetype = (findEl<HTMLSelectElement>("sysCharArchetype")?.value ??
-        hero.archetype ??
-        "freeblade") as HeroArchetypeId;
-      const attributes = { ...hero.attributes };
-      for (const inp of Array.from(dlg.querySelectorAll<HTMLInputElement>("[data-attr]"))) {
-        const k = inp.dataset.attr as keyof typeof attributes;
-        const v = Number(inp.value);
-        if (k in attributes && Number.isFinite(v)) attributes[k] = Math.max(-1, Math.min(2, v));
-      }
-      const actions = { ...hero.actions };
-      for (const sel of Array.from(dlg.querySelectorAll<HTMLSelectElement>("[data-action]"))) {
-        const k = sel.dataset.action as ActionId;
-        if (k in actions && DICE.includes(sel.value as Die)) actions[k] = sel.value as Die;
-      }
-      const numOr = (id: string, fb: number) => {
-        const v = Number(findEl<HTMLInputElement>(id)?.value);
-        return Number.isFinite(v) ? v : fb;
-      };
-      const condition: HeroCondition = {
-        ...(hero.condition ?? { resolve: 0, stamina: 0, maxResolve: 0, maxStamina: 0, injuries: [] }),
-        resolve: numOr("sysHeroResolve", hero.condition?.resolve ?? 0),
-        stamina: numOr("sysHeroStamina", hero.condition?.stamina ?? 0),
-        maxResolve: numOr("sysHeroMaxResolve", hero.condition?.maxResolve ?? 0),
-        maxStamina: numOr("sysHeroMaxStamina", hero.condition?.maxStamina ?? 0)
-      };
-      hero = {
-        ...hero,
-        archetype,
-        attributes,
-        actions,
-        xp: numOr("sysHeroXp", hero.xp ?? 0),
-        condition,
-        abilities: (findEl<HTMLTextAreaElement>("sysHeroAbilities")?.value ?? "")
-          .split(/\r?\n/)
-          .map(s => s.trim())
-          .filter(Boolean),
-        inventory: (findEl<HTMLTextAreaElement>("sysHeroInventory")?.value ?? "")
-          .split(/\r?\n/)
-          .map(s => s.trim())
-          .filter(Boolean)
-      };
-    }
-
-    const birthRaw = Number(findEl<HTMLInputElement>("sysCharBirth")?.value);
-    const deathRaw = findEl<HTMLInputElement>("sysCharDeath")?.value.trim();
-    const tags = (findEl<HTMLInputElement>("sysCharTags")?.value ?? "")
+    const birthRaw = Number(findEl<HTMLInputElement>(SYSTEM_SHEET_IDS.birth)?.value);
+    const deathRaw = findEl<HTMLInputElement>(SYSTEM_SHEET_IDS.death)?.value.trim();
+    const tags = (findEl<HTMLInputElement>(SYSTEM_SHEET_IDS.tags)?.value ?? "")
       .split(",")
       .map(s => s.trim())
       .filter(Boolean);
+    const traitsBox = findEl(SYSTEM_SHEET_IDS.traitsBox);
+    const alignment = (findEl<HTMLSelectElement>(SYSTEM_SHEET_IDS.alignment)?.value as Alignment) || undefined;
+    const hero = readHeroFromSheet(dlg, base.hero, SYSTEM_SHEET_IDS);
 
-    const updated: SystemCharacterRecord = {
-      ...character,
-      name: findEl<HTMLInputElement>("sysCharName")?.value.trim() || character.name,
-      cultureId: findEl<HTMLSelectElement>("sysCharCulture")?.value || undefined,
-      birth: Number.isFinite(birthRaw) ? birthRaw : character.birth,
+    return {
+      ...base,
+      name: findEl<HTMLInputElement>(SYSTEM_SHEET_IDS.name)?.value.trim() || base.name,
+      cultureId: findEl<HTMLSelectElement>(SYSTEM_SHEET_IDS.culture)?.value || undefined,
+      birth: Number.isFinite(birthRaw) ? birthRaw : base.birth,
       death: deathRaw ? Number(deathRaw) : undefined,
-      gender: findEl<HTMLInputElement>("sysCharGender")?.value.trim() || undefined,
+      gender: findEl<HTMLInputElement>(SYSTEM_SHEET_IDS.gender)?.value.trim() || undefined,
       locationNodeId: findEl<HTMLSelectElement>("sysCharLocation")?.value || undefined,
-      manual: Boolean(findEl<HTMLInputElement>("sysCharManual")?.checked),
-      lock: Boolean(findEl<HTMLInputElement>("sysCharLock")?.checked),
+      manual: Boolean(findEl<HTMLInputElement>(SYSTEM_SHEET_IDS.manual)?.checked),
+      lock: Boolean(findEl<HTMLInputElement>(SYSTEM_SHEET_IDS.lock)?.checked),
+      alignment,
+      virtues: readTraitDataset(traitsBox, "virtues"),
+      vices: readTraitDataset(traitsBox, "vices"),
       tags,
-      note: findEl<HTMLTextAreaElement>("sysCharNote")?.value.trim() || undefined,
+      note: findEl<HTMLTextAreaElement>(SYSTEM_SHEET_IDS.note)?.value.trim() || undefined,
       roles,
       factionIds,
       relations,
       ...(hero ? { hero } : {})
     };
+  };
 
-    const list = controller.getState().system?.characters ?? [];
-    controller.setSystemCharacters(list.map(c => (c.id === characterId ? updated : c)));
-    Dialog.close(detailsId);
+  let activeTab: CharacterSheetTab = "profile";
+  Dialog.destroy(detailsId);
+  ensureDialogsHost().insertAdjacentHTML(
+    "beforeend",
+    `<div id="${detailsId}" class="dialog stable astral-char-sheet"></div>`
+  );
+
+  const mountSheet = (draft: SystemCharacterRecord, tab: CharacterSheetTab) => {
+    activeTab = tab;
+    const root = ensureEl(detailsId);
+    const cultureOptionsHtml = `<option value="">${t("None")}</option>${cultures
+      .map(
+        c =>
+          `<option value="${escapeHtml(c.id)}"${c.id === draft.cultureId ? " selected" : ""}>${escapeHtml(c.name)}</option>`
+      )
+      .join("")}`;
+    const locationHtml = `<label class="astral-char-sheet__field" style="grid-column: 1 / -1;">${t("Location")}<select id="sysCharLocation" class="astral-control">
+      <option value="">${t("None")}</option>
+      ${nodes.map(n => `<option value="${escapeHtml(n.id)}"${n.id === draft.locationNodeId ? " selected" : ""}>${escapeHtml(n.name)}</option>`).join("")}
+    </select></label>`;
+    const factionsHtml = factions.length
+      ? `<div class="astral-char-sheet__faction-pills">${factions
+          .map(
+            f =>
+              `<label class="astral-char-sheet__faction-pill"><input type="checkbox" class="native astral-check__input sysCharFactionCheck" value="${escapeHtml(f.id)}"${draft.factionIds.includes(f.id) ? " checked" : ""} /> ${escapeHtml(f.name)}</label>`
+          )
+          .join("")}</div>`
+      : "";
+    const relationEntries = Object.entries(draft.relations ?? {});
+
+    root.innerHTML = renderCharacterSheetHtml({
+      ids: SYSTEM_SHEET_IDS,
+      activeTab,
+      name: draft.name,
+      status: systemCharacterStatus(draft),
+      age: (draft.death ?? currentYear()) - draft.birth,
+      birth: draft.birth,
+      death: draft.death,
+      gender: draft.gender,
+      alignment: draft.alignment,
+      virtues: draft.virtues,
+      vices: draft.vices,
+      manual: draft.manual,
+      lock: draft.lock,
+      canLocate: Boolean(draft.locationNodeId),
+      cultureOptionsHtml,
+      locationHtml,
+      tags: draft.tags,
+      note: draft.note,
+      rolesHeaderHtml: `<th style="width: 7.5em;">${t("Type")}</th><th style="width: 6.5em;">${t("Kind")}</th><th>${t("Target")}</th><th style="width: 4.5em;">${t("From")}</th><th style="width: 4.5em;">${t("To")}</th><th style="width: 7em;">${t("Specialty")}</th><th></th>`,
+      rolesRowsHtml: draft.roles.map(roleRowHtml).join(""),
+      rolesCount: draft.roles.length,
+      factionsHtml,
+      relationsHeaderHtml: `<th>${t("Faction")}</th><th style="width: 8.5em;">${t("Relation")}</th><th></th>`,
+      relationsRowsHtml: relationEntries.map(([tid, tier]) => relationRowHtml(tid, tier)).join(""),
+      relationsCount: relationEntries.length,
+      relationsTitle: t("Factions & Relations"),
+      relationAddHtml: /* html */ `
+        <div class="astral-char-sheet__add-row astral-char-sheet__add-row--system">
+          <select id="sysNewRelTarget" class="astral-control" ${factions.length ? "" : "disabled"}>${factions.map(f => `<option value="${escapeHtml(f.id)}">${escapeHtml(f.name)}</option>`).join("")}</select>
+          <select id="sysNewRelTier" class="astral-control">${RELATIONS.map(r => `<option value="${r}">${r}</option>`).join("")}</select>
+          <button type="button" id="sysAddRelBtn" class="astral-btn" ${factions.length ? "" : "disabled"}>${t("+ Relation")}</button>
+        </div>`,
+      hero: draft.hero,
+      settingId
+    });
+
+    bindCharacterSheetChrome(root, SYSTEM_SHEET_IDS, {
+      currentYear: currentYear(),
+      onTabChange: next => {
+        activeTab = next;
+      }
+    });
+
+    ensureEl(SYSTEM_SHEET_IDS.addRole).addEventListener("click", () => {
+      const defaultTarget = model.society?.cultures[0]?.id ?? model.homeworldId;
+      ensureEl(SYSTEM_SHEET_IDS.rolesRows).insertAdjacentHTML(
+        "beforeend",
+        roleRowHtml({
+          type: "specialist",
+          targetKind: "body",
+          targetId: model.homeworldId || defaultTarget,
+          from: currentYear()
+        })
+      );
+    });
+    const rolesBody = ensureEl(SYSTEM_SHEET_IDS.rolesRows);
+    rolesBody.addEventListener("click", event => {
+      (event.target as HTMLElement)?.closest("[data-remove-role]")?.closest("tr")?.remove();
+    });
+    const syncRoleHint = (event: Event) => {
+      const row = (event.target as HTMLElement)?.closest<HTMLElement>("[data-sys-role-row]");
+      if (!row) return;
+      const kind = row.querySelector<HTMLSelectElement>("[data-role='targetKind']")?.value as SystemRoleTargetKind;
+      const id = row.querySelector<HTMLInputElement>("[data-role='targetId']")?.value.trim() ?? "";
+      const hint = row.querySelector<HTMLElement>("[data-role-target-name]");
+      if (hint && kind && id) hint.textContent = roleTargetName(controller, kind, id);
+    };
+    rolesBody.addEventListener("input", syncRoleHint);
+    rolesBody.addEventListener("change", syncRoleHint);
+
+    ensureEl(SYSTEM_SHEET_IDS.addRelation).addEventListener("click", () => {
+      const targetId = findEl<HTMLSelectElement>("sysNewRelTarget")?.value;
+      const tier = findEl<HTMLSelectElement>("sysNewRelTier")?.value as FactionRelation;
+      if (!targetId || !tier) return;
+      const tbody = ensureEl(SYSTEM_SHEET_IDS.relationsRows);
+      const existing = Array.from(tbody.querySelectorAll<HTMLElement>("[data-sys-relation-row]")).find(
+        row => row.dataset.target === targetId
+      );
+      if (existing) {
+        const select = existing.querySelector<HTMLSelectElement>("[data-relation-tier]");
+        if (select) {
+          select.value = tier;
+          select.dataset.tier = tier;
+        }
+        return;
+      }
+      tbody.insertAdjacentHTML("beforeend", relationRowHtml(targetId, tier));
+    });
+    ensureEl(SYSTEM_SHEET_IDS.relationsRows).addEventListener("click", event => {
+      (event.target as HTMLElement)?.closest("[data-remove-relation]")?.closest("tr")?.remove();
+    });
+
+    findEl(SYSTEM_SHEET_IDS.locate)?.addEventListener("click", () => {
+      const nodeId = findEl<HTMLSelectElement>("sysCharLocation")?.value;
+      if (nodeId) controller.focusNode(nodeId);
+    });
+
+    findEl(SYSTEM_SHEET_IDS.rerollTraits)?.addEventListener("click", () => {
+      const alignSelect = ensureEl<HTMLSelectElement>(SYSTEM_SHEET_IDS.alignment);
+      const traitsBox = ensureEl(SYSTEM_SHEET_IDS.traitsBox);
+      const cultureId = findEl<HTMLSelectElement>(SYSTEM_SHEET_IDS.culture)?.value;
+      const cultureAlign = cultures.find(c => c.id === cultureId)?.alignment;
+      const rng = traitsRng(`${model.systemSeed}:${Math.random()}`, "figure", characterId);
+      const alignment = (alignSelect.value as Alignment) || rollAlignment(rng, cultureAlign);
+      alignSelect.value = alignment;
+      const { virtues, vices } = rollFigureTraits(rng, alignment);
+      traitsBox.dataset.virtues = JSON.stringify(virtues);
+      traitsBox.dataset.vices = JSON.stringify(vices);
+      traitsBox.innerHTML = renderTraitPillsHtml(virtues, vices);
+    });
+
+    findEl(SYSTEM_SHEET_IDS.promote)?.addEventListener("click", () => {
+      const current = controller.getState().system?.characters?.find(c => c.id === characterId);
+      if (!current) return;
+      const unsaved = snapshotSystemForm(current);
+      const hero = buildSystemHeroSheet(`${model.systemSeed}:${characterId}`);
+      const list = controller.getState().system?.characters ?? [];
+      controller.setSystemCharacters(list.map(c => (c.id === characterId ? { ...c, hero, lock: true } : c)));
+      mountSheet({ ...unsaved, hero, lock: true }, "hero");
+    });
+
+    findEl(SYSTEM_SHEET_IDS.rerollHero)?.addEventListener("click", () => {
+      const current = controller.getState().system?.characters?.find(c => c.id === characterId);
+      if (!current?.hero) return;
+      const unsaved = snapshotSystemForm(current);
+      const hero = unsaved.hero ?? current.hero;
+      const archetype = (findEl<HTMLSelectElement>(SYSTEM_SHEET_IDS.archetype)?.value ??
+        hero.archetype ??
+        "freeblade") as HeroArchetypeId;
+      const start = heroStartingPackage(archetype);
+      const level = figureLevel(hero.xp ?? 0);
+      const nextHero: HeroSheet = {
+        ...hero,
+        archetype,
+        attributes: rollHeroAttributes(createRng(`sys-hero-reroll:${characterId}:${Date.now()}`)),
+        actions: { ...start.actions },
+        abilities: [start.ability],
+        condition: defaultHeroCondition(archetype, level, hero.progression?.picks)
+      };
+      const list = controller.getState().system?.characters ?? [];
+      controller.setSystemCharacters(list.map(c => (c.id === characterId ? { ...c, hero: nextHero, lock: true } : c)));
+      mountSheet({ ...unsaved, hero: nextHero, lock: true }, "hero");
+    });
+
+    ensureEl(SYSTEM_SHEET_IDS.cancel).addEventListener("click", () => Dialog.close(detailsId));
+    ensureEl(SYSTEM_SHEET_IDS.remove).addEventListener("click", () => {
+      Dialog.confirm({
+        message: `${t("Remove")} ${escapeHtml(draft.name)}?`,
+        onConfirm: () => {
+          const list = controller.getState().system?.characters ?? [];
+          controller.setSystemCharacters(
+            list.map(c => (c.id === characterId ? { ...c, removed: true, lock: true } : c))
+          );
+          Dialog.close(detailsId);
+        }
+      });
+    });
+
+    ensureEl(SYSTEM_SHEET_IDS.save).addEventListener("click", () => {
+      const current = controller.getState().system?.characters?.find(c => c.id === characterId);
+      if (!current) return;
+      const updated = snapshotSystemForm(current);
+      const list = controller.getState().system?.characters ?? [];
+      controller.setSystemCharacters(list.map(c => (c.id === characterId ? updated : c)));
+      Dialog.close(detailsId);
+    });
+  };
+
+  mountSheet(character, activeTab);
+  Dialog.open(detailsId, {
+    title: `${character.name} — ${t("Character Sheet")}`,
+    width: 600,
+    height: "auto",
+    maxHeight: window.innerHeight - 50,
+    resizable: true
   });
 }
