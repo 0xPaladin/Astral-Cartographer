@@ -200,8 +200,7 @@ function onClick(event: MouseEvent): void {
     return;
   }
   if (target.closest("#fateKingdomCreate")) {
-    const nameInput = ensureEl(DIALOG_ID).querySelector<HTMLInputElement>("#fateKingdomCreateName");
-    FateSheets.createKingdom(currentStateId!, nameInput?.value);
+    FateSheets.createKingdom(currentStateId!);
     syncStatesEditorIcons();
     render();
     return;
@@ -402,11 +401,7 @@ function onChange(event: Event): void {
 }
 
 function createSheet(): void {
-  const root = ensureEl(DIALOG_ID);
-  const name = root.querySelector<HTMLInputElement>("#kingdomSheetName")?.value.trim();
-  const overrides: Partial<Pick<KingdomSheetData, "name">> = {};
-  if (name) overrides.name = name;
-  Kingdom.create(currentStateId!, overrides); // charter, government, heartland and reputation seed from the map
+  Kingdom.create(currentStateId!); // charter, government, heartland and reputation seed from the map
   activeTab = "overview";
   render();
 }
@@ -420,8 +415,11 @@ function shell(state: State): string {
       #${DIALOG_ID} .ksTitle { display: flex; align-items: baseline; gap: 0.5em; min-width: 0; }
       #${DIALOG_ID} .ksName { color: var(--ac-text-bright, #000); font-weight: 700; font-size: 1.15em; white-space: nowrap; }
       #${DIALOG_ID} .ksFullName { color: var(--ac-muted, inherit); opacity: 0.85; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-      #${DIALOG_ID} .ksBadges { display: flex; flex-wrap: wrap; gap: 0.35em; justify-content: flex-end; }
+      #${DIALOG_ID} .ksBadges { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35em; justify-content: flex-end; }
       #${DIALOG_ID} .ksBadge { border: 1px solid var(--ac-border, #d4d4d4); border-radius: 1em; padding: 0 0.55em; background: var(--ac-well, #f7f7f7); color: var(--ac-text, inherit); font-size: 0.88em; white-space: nowrap; }
+      #${DIALOG_ID} .ksCreate { border: 1px solid var(--ac-accent, #d4d4d4); border-radius: 1em; padding: 0 0.65em; background: var(--ac-accent-tint, #e3e3e3); color: var(--ac-text-bright, inherit); font: inherit; font-size: 0.85em; line-height: 1.6; cursor: pointer; white-space: nowrap; }
+      #${DIALOG_ID} .ksCreate:hover { background: var(--ac-accent-tint-strong, #d4d4d4); }
+      #${DIALOG_ID} .ksCreate:focus-visible { outline: 2px solid var(--ac-accent, #0284c7); outline-offset: 2px; }
       #${DIALOG_ID} .ksBadge.warn { color: var(--ac-warning, #8a5a00); border-color: rgba(251, 191, 36, 0.45); background: rgba(251, 191, 36, 0.12); }
       #${DIALOG_ID} .ksChips { display: flex; flex-wrap: wrap; gap: 2px; margin-bottom: 2px; }
       #${DIALOG_ID} .ksChip { display: inline-flex; align-items: center; gap: 0.2em; border: 1px solid var(--ac-border, #d4d4d4); border-radius: 1em; padding: 0 0.45em; background: var(--ac-well, #f7f7f7); color: var(--ac-text, inherit); font-size: 0.82em; white-space: nowrap; }
@@ -457,6 +455,7 @@ function shell(state: State): string {
       #${DIALOG_ID} .ksFeatAdd select { flex: 1 1 auto; min-width: 0; }
       #${DIALOG_ID} .ksRemove { border: 0; background: none; cursor: pointer; color: var(--ac-danger-text, #b71c1c); padding: 0 0.25em; font-weight: bold; }
       #${DIALOG_ID} .ksFooter { display: flex; gap: 0.5em; justify-content: flex-end; margin-top: 8px; }
+      #${DIALOG_ID} .ksFooter:empty { display: none; }
       #${DIALOG_ID} .ksTurnHead { display: flex; align-items: center; justify-content: space-between; gap: 1em; margin-bottom: 0.4em; }
       #${DIALOG_ID} .ksPhases { display: flex; flex-wrap: wrap; gap: 0.3em; }
       #${DIALOG_ID} .ksPhase { border: 1px solid var(--ac-border, #d4d4d4); border-radius: 1em; padding: 0 0.6em; font-size: 0.85em; background: var(--ac-well, #f7f7f7); color: var(--ac-text, inherit); }
@@ -468,9 +467,6 @@ function shell(state: State): string {
       #${DIALOG_ID} .ksGuide { margin: 4px 0 0 1.2em; padding: 0; }
       #${DIALOG_ID} .ksGuide li { margin: 0.2em 0; }
       #${DIALOG_ID} .ksLogLine { font-size: 0.88em; line-height: 1.5em; border-bottom: 1px solid var(--ac-border-soft, #eee); }
-      #${DIALOG_ID} .ksFoundBar { display: flex; align-items: flex-end; justify-content: space-between; gap: 1em; width: 100%; border: 1px solid var(--ac-border, #d4d4d4); border-radius: var(--ac-radius-md, 4px); background: var(--ac-well-soft, #fafafa); color: var(--ac-text, inherit); padding: 6px 10px; box-sizing: border-box; }
-      #${DIALOG_ID} .ksFoundBar label { display: flex; flex-direction: column; gap: 2px; font-size: 0.85em; color: var(--ac-muted, inherit); }
-      #${DIALOG_ID} .ksFoundBar input { min-width: 18em; }
       ${ruleSystemPillStyle(`#${DIALOG_ID}`)}
       ${fateSheetStyle(`#${DIALOG_ID}`)}
     </style>
@@ -488,11 +484,14 @@ function render(): void {
   const root = ensureEl(DIALOG_ID);
   clearProvinceHighlight();
   const tabs = root.querySelector<HTMLElement>(".dialogTabs")!;
+  const panels = root.querySelector<HTMLElement>(".ksPanels")!;
   if (isFateMode()) {
     const fateSheet = FateSheets.getKingdom(currentStateId!);
     renderFateHeader(fateSheet, state);
     tabs.style.display = "none";
-    ensureEl("ksBody").innerHTML = fateSheet ? renderFateKingdomCard(fateSheet) : renderFateCreation(state);
+    const content = fateSheet ? renderFateKingdomCard(fateSheet) : "";
+    ensureEl("ksBody").innerHTML = content;
+    panels.style.display = content ? "" : "none";
     ensureEl("ksFooter").innerHTML = fateSheet
       ? `<button id="fateKingdomRemove" data-tip="${t("Remove the FATE kingdom sheet from this state")}">${t("Remove sheet")}</button>`
       : "";
@@ -505,7 +504,9 @@ function render(): void {
   tabs.querySelectorAll<HTMLElement>(".tabBtn").forEach(button => {
     button.classList.toggle("active", button.dataset.tab === activeTab);
   });
-  ensureEl("ksBody").innerHTML = sheet ? renderTab(sheet, state) : renderCreation(state);
+  const content = sheet ? renderTab(sheet, state) : "";
+  ensureEl("ksBody").innerHTML = content;
+  panels.style.display = content ? "" : "none";
   ensureEl("ksFooter").innerHTML = sheet
     ? `<button id="kingdomSheetSync" data-tip="${t("Re-derive territory and relations from the map")}">${t("Sync from map")}</button>
        <button id="kingdomSheetRemove" data-tip="${t("Remove the kingdom sheet from this state")}">${t("Remove sheet")}</button>`
@@ -518,14 +519,9 @@ function renderFateHeader(sheet: FateSheet | undefined, state: State): void {
       <span class="ksName">${escapeHtml(sheet?.name ?? state.name)}</span>
       <span class="ksFullName">${escapeHtml(state.fullName || "")}</span>
     </div>
-    <div class="ksBadges">${renderRuleSystemPill("fate")}</div>
-  </div>`;
-}
-
-function renderFateCreation(state: State): string {
-  return `<div class="ksFoundBar">
-    <label>${t("Kingdom name")}<input id="fateKingdomCreateName" value="${escapeHtml(state.name)}" /></label>
-    <button id="fateKingdomCreate" type="button">${t("Create FATE Sheet")}</button>
+    <div class="ksBadges">${renderRuleSystemPill("fate")}${
+      sheet ? "" : `<button type="button" id="fateKingdomCreate" class="ksCreate">${t("Create")}</button>`
+    }</div>
   </div>`;
 }
 
@@ -574,26 +570,15 @@ function renderHeader(sheet: KingdomSheetData | undefined, state: State): void {
           ? `<span class="ksBadge warn">${t("Unrest {{unrest}}", { unrest: sheet.unrest })}</span>`
           : t("Unrest {{unrest}}", { unrest: sheet.unrest })
       ]
-    : [t("No kingdom sheet")];
+    : [];
   ensureEl("ksHeader").innerHTML = `<div class="ksHeader">
     <div class="ksTitle">
       <span class="ksName">${escapeHtml(sheet?.name ?? state.name)}</span>
       <span class="ksFullName">${escapeHtml(state.fullName || "")}</span>
     </div>
-    <div class="ksBadges">${badges.map(badge => `<span class="ksBadge">${badge}</span>`).join("")}${renderRuleSystemPill("pathfinder")}</div>
-  </div>`;
-}
-
-// --- creation ---
-
-function renderCreation(state: State): string {
-  const { sheet: suggestion } = Kingdom.suggest(state.i);
-  return `<div>
-    <div class="ksFoundBar">
-      <label>${t("Kingdom name")}<input id="kingdomSheetName" value="${escapeHtml(suggestion.name ?? state.name)}" /></label>
-      <button id="kingdomSheetCreate">${t("Found Kingdom")}</button>
-    </div>
-    <p class="ksMuted">${t("The kingdom is founded from the map's suggestions — charter, government, heartland and abilities can be adjusted in the Overview tab.")}</p>
+    <div class="ksBadges">${badges.map(badge => `<span class="ksBadge">${badge}</span>`).join("")}${renderRuleSystemPill("pathfinder")}${
+      sheet ? "" : `<button type="button" id="kingdomSheetCreate" class="ksCreate">${t("Create")}</button>`
+    }</div>
   </div>`;
 }
 
