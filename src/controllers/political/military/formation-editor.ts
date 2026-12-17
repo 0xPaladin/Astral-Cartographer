@@ -1,6 +1,6 @@
 import { Controllers } from "@/controllers";
 import { SPACE_POPULATION_SCALE } from "@/data/battle-options";
-import { powerTierLabel } from "@/data/character-powers";
+import { powerTierLabel, powerTierMax } from "@/data/character-powers";
 import { roleName } from "@/data/settings/terms";
 import { Pack } from "@/model/graph/pack-generator";
 import { Icons } from "@/model/icons";
@@ -9,6 +9,7 @@ import {
   formationComponentIds,
   formationTroops,
   isFormationGroup,
+  isHeroTeam,
   topLevelFormations
 } from "@/model/political/astral-forces";
 import { fleetHulls } from "@/model/political/fleet-support";
@@ -18,7 +19,7 @@ import {
   formationCharacters,
   generateFormationCharacter
 } from "@/model/political/formation-characters";
-import { Military } from "@/model/political/military-generator";
+import { HERO_TEAM_MAX, HERO_TEAM_MIN, Military } from "@/model/political/military-generator";
 import { isFleetBranch } from "@/model/political/military-units";
 import type { State } from "@/model/political/states-generator";
 import { Characters } from "@/model/society/characters";
@@ -35,9 +36,11 @@ import { type FormationLocationRole, setFormationLocation, systemSelectHtml } fr
 const dialogId = "formationEditor";
 
 type GroupDraft = { mode: "add"; kind: "strikeGroup" | "combinedArmsGroup" } | { mode: "edit"; groupId: number };
+type TeamDraft = { mode: "add" } | { mode: "edit"; teamId: number };
 
 let currentView: { stateId: number; formationId: number } | null = null;
 let draft: GroupDraft | null = null;
+let teamDraft: TeamDraft | null = null;
 
 function topFormation(state: State, formation: Formation): Formation {
   const formations = state.formations ?? [];
@@ -59,6 +62,7 @@ function open(stateId: number, formationId: number): void {
 
   currentView = { stateId, formationId: topFormation(state, formation).i };
   draft = null;
+  teamDraft = null;
   show(currentView.stateId, currentView.formationId);
 }
 
@@ -106,6 +110,10 @@ function renderDialog(state: State, formation: Formation): void {
   const groups = formations
     .filter(candidate => candidate.parent === formation.i && isFormationGroup(candidate))
     .sort((a, b) => a.i - b.i);
+  const teams = formations
+    .filter(candidate => candidate.parent === formation.i && isHeroTeam(candidate))
+    .sort((a, b) => a.i - b.i);
+  const powersActive = powerTierMax() > 0;
   const unassigned = unassignedForces(state, formation);
   const attached = formationCharacters(state.i, formation.i);
   const attachedIds = new Set(attached.map(character => character.i));
@@ -203,6 +211,33 @@ function renderDialog(state: State, formation: Formation): void {
         <span style="opacity:0.65">${t("Unassigned")}: ${escapeHtml(summaryOf(unassigned))}</span>
       </div>
       ${renderGroupDraft(state, formation)}
+      ${
+        powersActive
+          ? /* html */ `<div class="formationTeams" style="padding:6px; border-top:1px solid #8884; display:grid; gap:4px">
+        <div style="display:flex; align-items:center; gap:6px">
+          <strong>${t("Hero teams")}</strong>
+          <button id="formationAddTeam" data-tip="${t("Add hero team")}" class="icon-user-plus" style="padding:0 2px; margin-left:auto"></button>
+        </div>
+        <table style="width:100%">
+          <thead>
+            <tr>
+              <th style="text-align:left">${t("Team")}</th>
+              <th style="text-align:left">${t("Members")}</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            ${
+              teams.length
+                ? teams.map(renderTeamRow).join("")
+                : `<tr><td colspan="3" style="opacity:0.65">${t("No hero teams yet.")}</td></tr>`
+            }
+          </tbody>
+        </table>
+      </div>
+      ${renderTeamDraft(state, formation)}`
+          : ""
+      }
     </div>
     <div id="formationBottom" class="editorToolbar">
       <button id="formationEngage" data-tip="${t("Engage an enemy formation")}" class="icon-button-melee"></button>
@@ -397,6 +432,110 @@ function removeGroup(stateId: number, formationId: number, groupId: number): voi
   });
 }
 
+function renderTeamRow(team: Formation): string {
+  const members = (team.characterIds ?? [])
+    .map(id => Characters.get(id))
+    .filter((character): character is HistoricalFigure => Boolean(character && !character.removed));
+  const summary = members
+    .map(member => {
+      const tier = member.powerTier ?? 0;
+      return tier > 0 ? `${member.name} (${powerTierLabel(tier)})` : member.name;
+    })
+    .join(", ");
+  return /* html */ `<tr data-team-row="${team.i}">
+    <td><span translate="no">${Icons.html(team.icon, undefined, 'width="14px" height="14px"')}</span> <strong>${escapeHtml(team.name)}</strong></td>
+    <td>${escapeHtml(summary || "—")}</td>
+    <td>
+      <button class="icon-pencil" data-edit-team="${team.i}" data-tip="${t("Edit")}" style="padding:0 2px"></button>
+      <button class="icon-trash" data-remove-team="${team.i}" data-tip="${t("Disband")}" style="padding:0 2px"></button>
+    </td>
+  </tr>`;
+}
+
+function renderTeamDraft(state: State, formation: Formation): string {
+  const activeDraft = teamDraft;
+  if (!activeDraft) return "";
+  const formations = state.formations ?? [];
+  const team =
+    activeDraft.mode === "edit" ? formations.find(candidate => candidate.i === activeDraft.teamId) : undefined;
+  if (activeDraft.mode === "edit" && !team) return "";
+  const selected = new Set(team?.characterIds ?? []);
+  const busy = new Set(
+    formations
+      .filter(candidate => isHeroTeam(candidate) && candidate.i !== team?.i)
+      .flatMap(candidate => candidate.characterIds ?? [])
+  );
+  const choices = Characters.active().filter(character => !busy.has(character.i));
+  const title =
+    activeDraft.mode === "add" ? t("Add hero team to {{name}}", { name: formation.name }) : t("Edit hero team");
+  const rows = choices
+    .map(character => {
+      const tier = character.powerTier ?? 0;
+      const tierText = tier > 0 ? ` — ${powerTierLabel(tier)}` : "";
+      return /* html */ `<label style="display:flex; align-items:center; gap:6px">
+        <input type="checkbox" class="native" data-team-member="${character.i}" ${selected.has(character.i) ? "checked" : ""} />
+        <span>${escapeHtml(character.name)}${escapeHtml(tierText)}</span>
+      </label>`;
+    })
+    .join("");
+  return /* html */ `<div id="formationTeamDraft" style="padding:6px; border-top:1px solid #8884; display:grid; gap:4px">
+    <strong>${escapeHtml(title)}</strong>
+    <label>${t("Name")} <input id="formationTeamDraftName" value="${escapeHtml(team?.name ?? "")}" placeholder="${escapeHtml(t("Automatic"))}" autocorrect="off" spellcheck="false" /></label>
+    <div style="display:grid; grid-template-columns:1fr 1fr; gap:2px 10px; max-height:9em; overflow:auto">${rows}</div>
+    <span style="opacity:0.65">${escapeHtml(t("Pick {{min}} to {{max}} living characters", { min: HERO_TEAM_MIN, max: HERO_TEAM_MAX }))}</span>
+    <div style="display:flex; gap:6px">
+      <button id="formationTeamDraftSave">${t(activeDraft.mode === "add" ? "Add" : "Save")}</button>
+      <button id="formationTeamDraftCancel">${t("Cancel")}</button>
+    </div>
+  </div>`;
+}
+
+function saveTeamDraft(stateId: number, formationId: number): void {
+  const activeDraft = teamDraft;
+  if (!activeDraft) return;
+  const name = findEl<HTMLInputElement>("formationTeamDraftName")?.value.trim() ?? "";
+  const memberIds: number[] = [];
+  findEl("formationTeamDraft")
+    ?.querySelectorAll<HTMLInputElement>("input[data-team-member]")
+    .forEach(input => {
+      if (input.checked) memberIds.push(Number(input.dataset.teamMember));
+    });
+  try {
+    if (activeDraft.mode === "add") {
+      Military.addFormationTeam(stateId, formationId, name, memberIds);
+    } else {
+      Military.setFormationTeam(stateId, formationId, activeDraft.teamId, memberIds, name);
+    }
+    teamDraft = null;
+    Pack.markChanged();
+    Layers.draw("military");
+    refresh();
+  } catch (error) {
+    tip(error instanceof Error ? error.message : t("Could not save the hero team"), false, "warn");
+  }
+}
+
+function removeTeam(stateId: number, formationId: number, teamId: number): void {
+  const team = pack.states[stateId]?.formations?.find(candidate => candidate.i === teamId);
+  if (!team) return;
+  Dialog.confirm({
+    title: t("Disband"),
+    message: t("Are you sure you want to disband the hero team?"),
+    confirm: t("Disband"),
+    onConfirm: () => {
+      try {
+        Military.removeFormationTeam(stateId, formationId, teamId);
+        if (teamDraft?.mode === "edit" && teamDraft.teamId === teamId) teamDraft = null;
+        Pack.markChanged();
+        Layers.draw("military");
+        refresh();
+      } catch (error) {
+        tip(error instanceof Error ? error.message : t("Could not disband the hero team"), false, "warn");
+      }
+    }
+  });
+}
+
 /** Ships across a formation's components; 0 for an army */
 function shipsOf(formation: Formation, formations: Formation[], military: State["military"]): number {
   const list = formationComponentIds(formation, formations)
@@ -502,6 +641,15 @@ function bindDialog(stateId: number, formationId: number): void {
     draft = { mode: "add", kind: formation.echelon === "fleet" ? "strikeGroup" : "combinedArmsGroup" };
     refresh();
   });
+  findEl("formationTeamDraftSave")?.addEventListener("click", () => saveTeamDraft(stateId, formationId));
+  findEl("formationTeamDraftCancel")?.addEventListener("click", () => {
+    teamDraft = null;
+    refresh();
+  });
+  findEl("formationAddTeam")?.addEventListener("click", () => {
+    teamDraft = { mode: "add" };
+    refresh();
+  });
   findEl("formationGenerateCharacter")?.addEventListener("click", () => {
     try {
       generateFormationCharacter(stateId, formationId);
@@ -560,6 +708,17 @@ function bindDialog(stateId: number, formationId: number): void {
     const removeButton = target.closest<HTMLElement>("[data-remove-group]");
     if (removeButton) {
       removeGroup(stateId, formationId, Number(removeButton.dataset.removeGroup));
+      return;
+    }
+    const editTeam = target.closest<HTMLElement>("[data-edit-team]");
+    if (editTeam) {
+      teamDraft = { mode: "edit", teamId: Number(editTeam.dataset.editTeam) };
+      refresh();
+      return;
+    }
+    const removeTeamButton = target.closest<HTMLElement>("[data-remove-team]");
+    if (removeTeamButton) {
+      removeTeam(stateId, formationId, Number(removeTeamButton.dataset.removeTeam));
       return;
     }
     const detachButton = target.closest<HTMLElement>("[data-detach-character]");

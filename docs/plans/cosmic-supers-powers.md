@@ -225,9 +225,11 @@ export function characterPowerMult(figures: HistoricalFigure[], sidePower: numbe
 
 ## 11. Out of scope (the follow-ups this unlocks)
 
-1. **P6 — hero strike teams** (formations whose battle units are 3–7 characters; tier power is
-   the unit power; casualty rules for characters; the Guardians-formation). Depends on P5's axis.
-2. **P7 — relics that grant tiers** (a `Relic` with `grantsTier`, holder's effective tier; the
-   existing `seize_relic` machinery becomes a superhuman arms race). Small, once P5 lands.
+1. **P6 — hero strike teams** — planned in [cosmic-supers-teams.md](cosmic-supers-teams.md):
+   formations whose battle units are 3–7 characters (champion blocks typed by tier), with
+   battle casualties mapped to hero injuries. Depends on P5's axis.
+2. **P7 — relics that grant tiers** — planned in [cosmic-supers-teams.md](cosmic-supers-teams.md):
+   `Relic.grantsTier`, an effective-tier funnel, and the `seize_relic` machinery as a superhuman
+   arms race. Small, once P5 lands.
 3. Mission/delve bonuses from tier (action-die bumps at high tier) — a flavor touch-up, not a
    battle mechanic.

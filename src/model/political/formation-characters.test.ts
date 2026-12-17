@@ -128,4 +128,34 @@ describe("formation characters", () => {
     ]);
     expect(figures.map(figure => figure.i).sort()).toEqual([attached.i, crew.i].sort());
   });
+
+  it("excludes hero-team members from the multiplier while keeping top-level attaches", () => {
+    const formation = setup();
+    const commander = Characters.add({ name: "Commander", culture: 1, birth: 950 });
+    const leader = Characters.add({ name: "Leader", culture: 1, birth: 950 });
+    const wingman = Characters.add({ name: "Wingman", culture: 1, birth: 950 });
+    formation.characterIds = [commander.i];
+    pack.states[1].formations!.push({
+      i: 1,
+      state: 1,
+      theater: 0,
+      parent: 0,
+      echelon: "heroTeam",
+      role: "strike",
+      name: "Team",
+      icon: "x",
+      homeSystem: 1,
+      stationSystem: 1,
+      regimentIds: [],
+      childIds: [],
+      characterIds: [leader.i, wingman.i],
+      readiness: 1
+    } as Formation);
+
+    const figures = regimentCharacterFigures([
+      { state: 1, formationId: 1, crew: [leader.i, wingman.i], tags: ["hero_team"] },
+      { state: 1, formationId: 0 }
+    ]);
+    expect(figures.map(figure => figure.i)).toEqual([commander.i]);
+  });
 });

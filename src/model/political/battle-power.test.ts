@@ -138,4 +138,16 @@ describe("side battle multiplier", () => {
       { figureId: 1, name: "Admiral Vex", tier: 3, label: "Planetary", power: 1_500, bonus: 1.5 }
     ]);
   });
+
+  it("keeps hero-team members out of the multiplier while counting top-level attaches", () => {
+    setup("cosmicSupers", [figure(1, 3), figure(2, 5), figure(3, 4)]);
+    const state = pack.states[1] as unknown as { formations: Formation[] };
+    state.formations[0].characterIds = [1];
+    state.formations.push(formation({ i: 2, parent: 0, echelon: "heroTeam", role: "strike", characterIds: [2, 3] }));
+    const teamReg = regiment(3, { a: 200, formationId: 2, crew: [2, 3], tags: ["hero_team"] });
+    const plainReg = regiment(4, { a: 1_000, formationId: 0 });
+    const mult = sideBattleMultiplier([teamReg, plainReg]);
+    expect(mult).toBeCloseTo(1 + 1_500 / 1_200, 10);
+    expect(sideCharacterPower([teamReg, plainReg]).entries.map(entry => entry.figureId)).toEqual([1]);
+  });
 });

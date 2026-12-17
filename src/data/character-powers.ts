@@ -1,4 +1,5 @@
 // Power tiers: the superhero axis on characters. See docs/plans/cosmic-supers-powers.md
+import { MEN_PER_BLOCK, type UnitType } from "@/data/roster-content";
 import { getSettingPack } from "@/data/settings";
 import { createRng } from "@/utils/rng";
 
@@ -22,6 +23,51 @@ export const POWER_TIERS: readonly PowerTier[] = [
 
 /** One being swings a battle but never makes an undefended stack invincible. */
 export const MAX_POWER_MULTIPLIER = 3;
+
+/** Abstract men per champion block: enough for gradual attrition through the men bridge. */
+export const CHAMPION_BLOCK_QUANTITY = 100;
+
+/** Placeholder champion stats by tier (attack + defense ≈ engine block power); calibrated in P6-C. */
+const CHAMPION_STATS: readonly { attack: number; defense: number }[] = [
+  { attack: 6, defense: 6 },
+  { attack: 15, defense: 15 },
+  { attack: 40, defense: 40 },
+  { attack: 100, defense: 100 },
+  { attack: 250, defense: 250 },
+  { attack: 700, defense: 700 },
+  { attack: 2_000, defense: 2_000 }
+];
+
+/** Unit-type id of a tier's champion block (`champion_t0`..`champion_t6`). */
+export function championUnitTypeId(tier: number): string {
+  const level = Math.min(Math.max(0, Math.floor(Number.isFinite(tier) ? tier : 0)), POWER_TIERS.length - 1);
+  return `champion_t${level}`;
+}
+
+/** Champion block types, merged into the unit catalog on packs that have powers. */
+export function championUnitTypes(): Record<string, UnitType> {
+  const types: Record<string, UnitType> = {};
+  for (const tier of POWER_TIERS) {
+    const id = championUnitTypeId(tier.level);
+    const stats = CHAMPION_STATS[tier.level];
+    types[id] = {
+      id,
+      name: `${tier.label} Champion`,
+      category: "melee",
+      domain: "dual",
+      quantity: CHAMPION_BLOCK_QUANTITY,
+      men: CHAMPION_BLOCK_QUANTITY,
+      blocks: CHAMPION_BLOCK_QUANTITY / MEN_PER_BLOCK,
+      attack: stats.attack,
+      defense: stats.defense,
+      charge: 0,
+      missile: 0,
+      cost: 0,
+      upkeep: 0
+    };
+  }
+  return types;
+}
 
 export interface TieredFigure {
   i: number;

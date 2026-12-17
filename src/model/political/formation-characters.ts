@@ -87,14 +87,18 @@ export function generateFormationCharacter(stateId: number, formationId: number)
 
 /** Living figures attached to a side's regiments: top-level formation attaches plus crew commanders, deduped. */
 export function regimentCharacterFigures(
-  regiments: readonly { state?: number; formationId?: number; crew?: number[] }[]
+  regiments: readonly { state?: number; formationId?: number; crew?: number[]; tags?: string[] }[]
 ): HistoricalFigure[] {
   const ids = new Set<number>();
   for (const regiment of regiments) {
-    for (const figureId of regiment.crew ?? []) ids.add(figureId);
-    if (regiment.formationId === undefined) continue;
     const formations = (regiment.state ? pack.states?.[regiment.state]?.formations : undefined) ?? [];
-    let formation = formations.find(candidate => candidate.i === regiment.formationId);
+    let formation =
+      regiment.formationId === undefined
+        ? undefined
+        : formations.find(candidate => candidate.i === regiment.formationId);
+    // Hero-team members fight as champion blocks, so their crew must not also add the tier multiplier.
+    const team = formation?.echelon === "heroTeam" || Boolean(regiment.tags?.includes("hero_team"));
+    if (!team) for (const figureId of regiment.crew ?? []) ids.add(figureId);
     for (let guard = 0; formation?.parent !== undefined && guard < 16; guard++) {
       const parent = formation.parent;
       formation = formations.find(candidate => candidate.i === parent);

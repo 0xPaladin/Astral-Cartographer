@@ -1,5 +1,6 @@
 ﻿import { least, quadtree, sum } from "d3";
 import { SPACE_POPULATION_SCALE } from "@/data/battle-options";
+import { CHAMPION_BLOCK_QUANTITY, championUnitTypeId, championUnitTypes, powerTierMax } from "@/data/character-powers";
 import { POST_SCARCITY_DEVELOPMENT } from "@/data/development";
 import { genericUnitTypes } from "@/data/generic-units";
 import type { ResolvedRoster, UnitType } from "@/data/roster-content";
@@ -12,8 +13,10 @@ import { Pack } from "@/model/graph/pack-generator";
 import { Icons } from "@/model/icons";
 import { peopleOf } from "@/model/physical/astral-naming";
 import { stateEconomyModifiers } from "@/model/physical/living-rulers";
+import { Characters } from "@/model/society/characters";
 import { classifyAstralRegime } from "@/model/society/development-generator";
 import type { ArmyBlock } from "@/types/battle";
+import type { HistoricalFigure } from "@/types/history";
 import type { MilitaryUnit } from "@/types/military";
 import { nth } from "@/utils/language-utils";
 import { minmax, rn, si } from "@/utils/number-utils";
@@ -24,6 +27,7 @@ import {
   type Formation,
   formationComponentIds,
   isFormationGroup,
+  isHeroTeam,
   planStateTheaters,
   type SurveyedSystem,
   surveyState,
@@ -44,6 +48,8 @@ const MIN_UPKEEP = 0.05; // unpaid troops still fight, if barely
 const EQUIPMENT = 0.365; // population points of troops equipped by a unit a day a state consumes of their goods
 const REACH = 150; // how far a platoon joins a regiment of another landmass, map units
 const REGIMENT_SIZE = 3; // regiment box height at the default style, map units; layout ignores the style
+export const HERO_TEAM_MIN = 3; // members in a hero strike team
+export const HERO_TEAM_MAX = 7;
 // what the unit's forces are raised by: a change of any calls for raising them anew
 const RAISING = ["rural", "urban", "type", "separate", "biomes", "states", "cultures", "religions", "goods"] as const;
 
@@ -1576,13 +1582,15 @@ class MilitaryModule {
     const units = options.map.military?.units ?? [];
     if (isAstralMilitaryUnits(units)) upgradeAstralUnits(units);
     const generic = genericUnitTypes(units, this.getMapDevelopment());
+    let types: Record<string, UnitType>;
     try {
       const content = currentContent()?.content;
       // roster content wins where the id exists, so old maps keep their stats; generic branches fill the rest
-      return { ...generic, ...(content?.unitTypes ?? {}) };
+      types = { ...generic, ...(content?.unitTypes ?? {}) };
     } catch {
-      return generic;
+      types = generic;
     }
+    return powerTierMax() > 0 ? { ...types, ...championUnitTypes() } : types;
   }
 
   getCategory(unitId: string): MilitaryCategory {
@@ -2272,6 +2280,166 @@ class MilitaryModule {
     state.military = military.filter(regiment => !removedRegiments.has(regiment.i));
     state.formations = formations.filter(candidate => candidate.i !== groupId);
     formation.childIds = (formation.childIds ?? []).filter(id => id !== groupId);
+  }
+
+  /** Create a hero team (3–7 living figures fielded as champion blocks) under a top-level formation. */
+  addFormationTeam(stateId: number, formationId: number, name: string, memberIds: number[]): number {
+    const state = pack.states[stateId];
+    const formation = state?.formations?.find(candidate => candidate.i === formationId);
+    if (!stateId || !state || state.removed || !formation)
+      throw new Error(`Formation ${stateId}-${formationId} does not exist`);
+    if (formation.parent !== undefined) throw new Error("Create teams on the top-level formation");
+    if (!this.getUnitTypes()[championUnitTypeId(0)]) throw new Error("Hero teams require a setting with powers");
+    state.formations ??= [];
+    const formations = state.formations;
+    const teams = formations.filter(candidate => candidate.parent === formationId && isHeroTeam(candidate));
+    const members = this.teamMembers(state, undefined, memberIds);
+    const label = requireName(name?.trim() || `${nth(teams.length + 1)} Hero Team`);
+    const system = pack.burgs?.[formation.stationSystem] ?? pack.burgs?.[formation.homeSystem];
+    if (!system?.i || system.removed) throw new Error(`System ${formation.stationSystem} does not exist`);
+
+    const teamFormationId = formations.length ? Math.max(...formations.map(candidate => candidate.i)) + 1 : 0;
+    state.military ??= [];
+    const military = state.military;
+    const regimentId = military.length ? Math.max(...military.map(regiment => regiment.i)) + 1 : 0;
+    const icon = Icons.glyph("\u2605");
+    const regiment: Regiment = {
+      i: regimentId,
+      a: 0,
+      cell: system.cell,
+      x: system.x,
+      y: system.y,
+      bx: system.x,
+      by: system.y,
+      province: pack.cells?.province?.[system.cell] || undefined,
+      u: {},
+      rosterId: state.rosterId,
+      n: 0,
+      name: label,
+      icon,
+      state: state.i,
+      formationId: teamFormationId,
+      formationReadiness: formation.readiness ?? 1,
+      crew: members.map(member => member.i),
+      tags: ["hero_team"]
+    };
+    this.applyFormationComposition(regiment, this.teamComposition(members));
+    const team: Formation = {
+      i: teamFormationId,
+      state: state.i,
+      theater: formation.theater,
+      parent: formation.i,
+      echelon: "heroTeam",
+      role: "strike",
+      name: label,
+      icon,
+      homeSystem: formation.homeSystem,
+      stationSystem: formation.stationSystem,
+      regimentIds: [regimentId],
+      childIds: [],
+      characterIds: members.map(member => member.i),
+      readiness: formation.readiness ?? 1,
+      ...(formation.posture !== undefined ? { posture: formation.posture } : {}),
+      ...(formation.since !== undefined ? { since: formation.since } : {}),
+      ...(formation.supply !== undefined ? { supply: formation.supply } : {}),
+      ...(formation.deploySystem !== undefined ? { deploySystem: formation.deploySystem } : {})
+    };
+    military.push(regiment);
+    formations.push(team);
+    formation.childIds ??= [];
+    formation.childIds.push(teamFormationId);
+    return teamFormationId;
+  }
+
+  /** Edit a hero team's members and name; the champion blocks are rebuilt from the new roster. */
+  setFormationTeam(stateId: number, formationId: number, teamId: number, memberIds: number[], name?: string): void {
+    const state = pack.states[stateId];
+    const formation = state?.formations?.find(candidate => candidate.i === formationId);
+    if (!stateId || !state || state.removed || !formation)
+      throw new Error(`Formation ${stateId}-${formationId} does not exist`);
+    const team = (state.formations ?? []).find(
+      candidate => candidate.i === teamId && candidate.parent === formationId && isHeroTeam(candidate)
+    );
+    if (!team) throw new Error(`Team ${teamId} is not in formation ${formationId}`);
+    if (!this.getUnitTypes()[championUnitTypeId(0)]) throw new Error("Hero teams require a setting with powers");
+    const members = this.teamMembers(state, teamId, memberIds);
+    const military = state.military ?? [];
+    const component = (team.regimentIds ?? [])
+      .map(id => military.find(regiment => regiment.i === id))
+      .find((regiment): regiment is Regiment => Boolean(regiment));
+    if (!component) throw new Error(`Hero team ${team.name} has no fielded company`);
+    if (name?.trim()) {
+      const label = requireName(name);
+      team.name = label;
+      component.name = label;
+    }
+    team.characterIds = members.map(member => member.i);
+    component.crew = members.map(member => member.i);
+    this.applyFormationComposition(component, this.teamComposition(members));
+  }
+
+  /** Disband a hero team; its members are unharmed. */
+  removeFormationTeam(stateId: number, formationId: number, teamId: number): void {
+    const state = pack.states[stateId];
+    const formation = state?.formations?.find(candidate => candidate.i === formationId);
+    if (!stateId || !state || state.removed || !formation)
+      throw new Error(`Formation ${stateId}-${formationId} does not exist`);
+    const formations = state.formations ?? [];
+    const team = formations.find(
+      candidate => candidate.i === teamId && candidate.parent === formationId && isHeroTeam(candidate)
+    );
+    if (!team) throw new Error(`Team ${teamId} is not in formation ${formationId}`);
+    const removedRegiments = new Set(team.regimentIds ?? []);
+    state.military = (state.military ?? []).filter(regiment => !removedRegiments.has(regiment.i));
+    state.formations = formations.filter(candidate => candidate.i !== teamId);
+    formation.childIds = (formation.childIds ?? []).filter(id => id !== teamId);
+  }
+
+  /** Re-read a hero team's living members and their tiers, rewriting its champion blocks. */
+  syncHeroTeamBlocks(stateId: number, teamId: number): void {
+    const state = pack.states[stateId];
+    const team = state?.formations?.find(candidate => candidate.i === teamId && isHeroTeam(candidate));
+    if (!stateId || !state || state.removed || !team) throw new Error(`Hero team ${stateId}-${teamId} does not exist`);
+    const military = state.military ?? [];
+    const component = (team.regimentIds ?? [])
+      .map(id => military.find(regiment => regiment.i === id))
+      .find((regiment): regiment is Regiment => Boolean(regiment));
+    if (!component) return;
+    const members: HistoricalFigure[] = [];
+    for (const id of team.characterIds ?? []) {
+      const figure = Characters.get(id);
+      if (figure && !figure.removed && figure.death === undefined) members.push(figure);
+    }
+    team.characterIds = members.map(member => member.i);
+    component.crew = members.map(member => member.i);
+    this.applyFormationComposition(component, this.teamComposition(members));
+  }
+
+  /** Validate team membership: 3–7 living figures, each serving in one team of the state. */
+  private teamMembers(state: State, editingTeamId: number | undefined, memberIds: number[]): HistoricalFigure[] {
+    const ids = [...new Set((memberIds ?? []).map(Number).filter(Number.isFinite))];
+    if (ids.length < HERO_TEAM_MIN || ids.length > HERO_TEAM_MAX)
+      throw new Error(`A hero team needs ${HERO_TEAM_MIN} to ${HERO_TEAM_MAX} members`);
+    const teams = (state.formations ?? []).filter(candidate => isHeroTeam(candidate) && candidate.i !== editingTeamId);
+    const members: HistoricalFigure[] = [];
+    for (const id of ids) {
+      const figure = Characters.get(id);
+      if (!figure || figure.removed || figure.death !== undefined) throw new Error(`Character ${id} is not available`);
+      if (teams.some(team => team.characterIds?.includes(id)))
+        throw new Error(`${figure.name} already serves in another hero team`);
+      members.push(figure);
+    }
+    return members;
+  }
+
+  /** One champion block per member, typed by the member's tier. */
+  private teamComposition(members: readonly HistoricalFigure[]): Record<string, number> {
+    const units: Record<string, number> = {};
+    for (const member of members) {
+      const type = championUnitTypeId(member.powerTier ?? 0);
+      units[type] = (units[type] ?? 0) + CHAMPION_BLOCK_QUANTITY;
+    }
+    return units;
   }
 
   /** Add a squadron (ships) or regiment (troops) of one branch to a formation; returns its id */

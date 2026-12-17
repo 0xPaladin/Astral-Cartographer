@@ -10,6 +10,7 @@ export type FormationEchelon =
   | "corps"
   | "combinedArmsGroup"
   | "strikeGroup"
+  | "heroTeam"
   | "taskForce"
   | "division"
   | "garrison";
@@ -17,6 +18,11 @@ export type FormationEchelon =
 /** A user-created battle group under a fleet or army. */
 export function isFormationGroup(formation: Formation): boolean {
   return formation.echelon === "combinedArmsGroup" || formation.echelon === "strikeGroup";
+}
+
+/** A hero strike team: named characters fielded as champion blocks. */
+export function isHeroTeam(formation: Formation): boolean {
+  return formation.echelon === "heroTeam";
 }
 
 export type FormationRole =

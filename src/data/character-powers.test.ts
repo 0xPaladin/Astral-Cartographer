@@ -1,6 +1,9 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { SETTING_PACKS } from "@/data/settings";
 import {
+  CHAMPION_BLOCK_QUANTITY,
+  championUnitTypeId,
+  championUnitTypes,
   characterPowerMult,
   characterPowerSummary,
   clampPowerTier,
@@ -120,6 +123,25 @@ describe("character power tiers", () => {
     const figure: { i: number; seedKey: string; powerTier?: number } = { i: 1, seedKey: "x" };
     expect(ensurePowerTier(figure)).toBe(0);
     expect(figure.powerTier).toBeUndefined();
+  });
+
+  it("ships one dual-domain champion unit type per tier", () => {
+    const types = championUnitTypes();
+    for (let tier = 0; tier <= 6; tier++) {
+      const id = championUnitTypeId(tier);
+      expect(id).toBe(`champion_t${tier}`);
+      const type = types[id]!;
+      expect(type.domain).toBe("dual");
+      expect(type.quantity).toBe(CHAMPION_BLOCK_QUANTITY);
+      expect(type.men).toBe(CHAMPION_BLOCK_QUANTITY);
+    }
+    for (let tier = 1; tier <= 6; tier++) {
+      const prev = types[championUnitTypeId(tier - 1)]!;
+      const current = types[championUnitTypeId(tier)]!;
+      expect(current.attack + current.defense).toBeGreaterThan(prev.attack + prev.defense);
+    }
+    expect(championUnitTypeId(99)).toBe("champion_t6");
+    expect(championUnitTypeId(-3)).toBe("champion_t0");
   });
 
   it("converts attached tiers into a clamped side multiplier", () => {
