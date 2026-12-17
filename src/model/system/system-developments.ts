@@ -264,6 +264,34 @@ function spaceportAnchor(model: SystemModel): DevelopmentAnchor | null {
   return null;
 }
 
+/**
+ * Lightweight generated installments for an unopened sector system: its seeded spaceport plus
+ * the same legacy FMG flags adoptLegacyInstallations would record. Anchors are placeholders.
+ */
+export function defaultSeededDevelopments(burg: LegacyInstallationBurg): SystemDevelopment[] {
+  const anchor: DevelopmentAnchor = { type: "body", bodyId: "unopened", zone: "high" };
+  const tier = resolveSpaceportTier(burg);
+  const out: SystemDevelopment[] = [];
+  const add = (id: string, defId: string, extra: Partial<SystemDevelopment> = {}) => {
+    out.push({
+      id,
+      defId,
+      anchor,
+      status: "active",
+      source: "generated",
+      lock: false,
+      ...extra
+    });
+  };
+  if (burg.port || tier) add("unopened-spaceport", "spaceport", tier ? { tier } : {});
+  if (burg.citadel) add("unopened-citadel", "bastion");
+  if (burg.walls) add("unopened-walls", "shielding");
+  if (burg.plaza) add("unopened-plaza", "civicCore");
+  if (burg.temple) add("unopened-temple", "shrine");
+  if (burg.shanty) add("unopened-shanty", "drift");
+  return out;
+}
+
 /** Adopt the current legacy FMG flags as explicit development records; safe to run repeatedly. */
 export function adoptLegacyInstallations(
   model: SystemModel,

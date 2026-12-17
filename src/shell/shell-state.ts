@@ -120,6 +120,7 @@ import {
   type SectorVessel,
   type VesselClass
 } from "@/model/astral/sector-vessels";
+import { DevelopmentEffects } from "@/model/economy/development-effects";
 import { Goods } from "@/model/economy/goods-generator";
 import { Pack } from "@/model/graph/pack-generator";
 import { registerMap } from "@/model/map-history";
@@ -144,6 +145,7 @@ import { Factions } from "@/model/political/factions-generator";
 import { Kingdom } from "@/model/political/kingdom";
 import { settlementHasWaterBorder } from "@/model/political/kingdom-settlements";
 import { Styles } from "@/model/styles/styles";
+import { resolveDevelopmentEffects, type SystemDevelopmentEffects } from "@/model/system/development-effects";
 import {
   extractSystemOriginContext,
   preparePlanetaryGenerationConfig,
@@ -156,6 +158,7 @@ import {
   type AddDevelopmentInput,
   addDevelopment,
   adoptLegacyInstallations,
+  defaultSeededDevelopments,
   developmentDef,
   removeDevelopment,
   seedSystemDevelopments,
@@ -774,6 +777,8 @@ export class AstralShellController {
   private readonly systemParks = new Map<number, ParkedSystemSession>();
   /** per-system regime overrides chosen in the Star Systems overview */
   private readonly sectorSystemRegimes = new Map<number, SystemCultureRegime>();
+  /** cache key for the development-effects registry sync */
+  private developmentEffectsKey = "";
   /** mobile mega-capital vessels tracked across the active star sector */
   private sectorVessels: SectorVessel[] = [];
   /** sector polity/culture/religion context bound to worlds opened from a star system */
@@ -1814,8 +1819,10 @@ export class AstralShellController {
   setSectorSystemRegime(burgId: number, regime: SystemCultureRegime): void {
     this.sectorSystemRegimes.set(burgId, regime);
     const park = this.systemParks.get(burgId);
-    if (park)
+    if (park) {
       this.systemParks.set(burgId, { ...park, model: updateModelSociety(park.model, { cultureRegime: regime }) });
+      this.syncDevelopmentEffects();
+    }
   }
 
   /** Update the active system's culture regime, core worlds, or habitability and recompute its society live. */
@@ -2307,6 +2314,7 @@ export class AstralShellController {
         }
       });
     }
+    this.syncDevelopmentEffects();
   }
 
   private buildSystemModelForBurg(
@@ -3418,6 +3426,7 @@ export class AstralShellController {
       originContext: built.originContext,
       pinned: [...(this.pinnedBySystem.get(built.model.systemSeed) ?? [])]
     });
+    this.syncDevelopmentEffects();
     return built.model;
   }
 
@@ -3439,6 +3448,7 @@ export class AstralShellController {
     if (next !== base) {
       const park = this.systemParks.get(burgId)!;
       this.systemParks.set(burgId, { ...park, model: next });
+      this.syncDevelopmentEffects();
       this.emit();
     }
     return next;
@@ -4868,9 +4878,66 @@ export class AstralShellController {
   }
 
   private update(patch: Partial<ShellState>): void {
+    const affectsSystems =
+      "system" in patch ||
+      "activeSystemBurgId" in patch ||
+      "viewLevel" in patch ||
+      "hasSector" in patch ||
+      "sectorSeed" in patch;
     this.state = { ...this.state, ...patch };
+    if (affectsSystems) this.syncDevelopmentEffects();
     this.syncChart();
     this.emit();
+  }
+
+  /** Keep the per-burg development-effects registry in sync with active, parked, saved and unopened systems. */
+  private syncDevelopmentEffects(): void {
+    const sectorPack = this.getSectorPack();
+    const burgs = sectorPack?.burgs ?? [];
+    if (!sectorPack || !burgs.length) {
+      if (!this.developmentEffectsKey) return;
+      this.developmentEffectsKey = "";
+      DevelopmentEffects.clear();
+      return;
+    }
+
+    const models = new Map<number, SystemModel>();
+    if (this.state.system && this.state.activeSystemBurgId !== null) {
+      models.set(this.state.activeSystemBurgId, this.state.system);
+    }
+    for (const [burgId, session] of this.systemParks) {
+      if (!models.has(burgId)) models.set(burgId, session.model);
+    }
+
+    const savedByBurg = new Map<number, SectorSystem>();
+    for (const saved of this.importedSystems.values()) {
+      const burgId = saved.burgId ?? parseBurgIdFromSeed(saved.key);
+      if (burgId !== null && !savedByBurg.has(burgId)) savedByBurg.set(burgId, saved);
+    }
+
+    const entries: Array<[number, SystemDevelopmentEffects]> = [];
+    for (const burg of burgs) {
+      if (!burg?.i || burg.removed) continue;
+      const model = models.get(burg.i);
+      if (model) {
+        entries.push([burg.i, resolveDevelopmentEffects(model.developments)]);
+        continue;
+      }
+      const saved = savedByBurg.get(burg.i);
+      const savedDevelopments = saved?.options.developments;
+      if (savedDevelopments?.length) {
+        entries.push([burg.i, resolveDevelopmentEffects(savedDevelopments)]);
+        continue;
+      }
+      const seeded = defaultSeededDevelopments({ ...burg, spaceportTier: spaceportTierFor(burg) });
+      entries.push([burg.i, resolveDevelopmentEffects(seeded)]);
+    }
+
+    const key = JSON.stringify(entries);
+    if (key === this.developmentEffectsKey) return;
+    this.developmentEffectsKey = key;
+    DevelopmentEffects.clear();
+    for (const [burgId, summary] of entries) DevelopmentEffects.set(burgId, summary);
   }
 
   private resetSystemState(): void {

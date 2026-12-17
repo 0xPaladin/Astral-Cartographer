@@ -6,6 +6,7 @@ import { DEVELOPMENT_ANCHOR_TYPES } from "@/types/development";
 import {
   addDevelopment,
   adoptLegacyInstallations,
+  defaultSeededDevelopments,
   developmentAnchorKey,
   developmentsForAnchor,
   developmentsWithTag,
@@ -30,6 +31,34 @@ function host(): SystemModel {
     developments: []
   } as unknown as SystemModel;
 }
+
+describe("default seeded developments for unopened systems", () => {
+  it("adds a spaceport with the burg's tier and mirrors legacy flags", () => {
+    expect(defaultSeededDevelopments({ population: 0 })).toEqual([]);
+    const major = defaultSeededDevelopments({ population: 250, capital: 1 });
+    expect(major.map(entry => [entry.defId, entry.tier])).toEqual([["spaceport", "major"]]);
+
+    const flagged = defaultSeededDevelopments({
+      population: 2,
+      port: 1,
+      citadel: 1,
+      walls: 1,
+      plaza: 1,
+      temple: 1,
+      shanty: 1
+    });
+    expect(flagged.map(entry => entry.defId)).toEqual([
+      "spaceport",
+      "bastion",
+      "shielding",
+      "civicCore",
+      "shrine",
+      "drift"
+    ]);
+    expect(flagged.every(entry => entry.status === "active")).toBe(true);
+    expect(flagged[0]!.tier).toBe("outpost");
+  });
+});
 
 describe("system development catalog", () => {
   it("has unique ids, valid anchors and real kingdom links", () => {

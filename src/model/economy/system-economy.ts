@@ -1,5 +1,6 @@
 import { Corruption, type ProvinceCorruption } from "@/model/economy/corruption";
 import { getNeedsCost } from "@/model/economy/demand";
+import { DevelopmentEffects } from "@/model/economy/development-effects";
 import { effectiveEconomyMode } from "@/model/economy/economy-mode";
 import { FactionEffects } from "@/model/economy/faction-effects";
 import { Goods } from "@/model/economy/goods-generator";
@@ -10,6 +11,7 @@ import { peopleOf, resolveSystemSocietyMeta } from "@/model/physical/astral-nami
 import type { Burg } from "@/model/political/burgs-generator";
 import type { State } from "@/model/political/states-generator";
 import { Development } from "@/model/society/development-generator";
+import type { SystemDevelopmentEffects } from "@/model/system/development-effects";
 import type { EconomyMode } from "@/types/economy";
 import { minmax } from "@/utils/number-utils";
 import { polityProfileForState, polityProfileIdForState } from "./polity-profiles";
@@ -66,6 +68,8 @@ export interface SystemProsperityBreakdown {
   unrestMultiplier: number;
   factionAccess: number;
   factionUnrest: number;
+  developmentAccess: number;
+  developmentUnrest: number;
 }
 
 /** The per-system ledger; Phase B spends its local upkeep through SystemUpkeep. */
@@ -91,6 +95,7 @@ export interface SystemEconomyLedger {
   access: number;
   unrest: number;
   prosperityBreakdown?: SystemProsperityBreakdown;
+  development?: SystemDevelopmentEffects;
   consumption?: Record<number, number>;
 }
 
@@ -116,6 +121,7 @@ class SystemEconomyModule {
       options.map?.astralEconomy ? JSON.stringify(options.map.astralEconomy.profiles) : "",
       options.generation?.setting,
       FactionEffects.revision,
+      DevelopmentEffects.revision,
       burgAdjustmentsKey(),
       stateBudgetsKey()
     ];
@@ -205,6 +211,7 @@ class SystemEconomyModule {
     const factionCapacity = FactionEffects.capacityForBurg(burg.i!);
     const factionUnrest = FactionEffects.unrestForBurg(burg.i!);
     const factionAccess = FactionEffects.accessForBurg(burg.i!);
+    const developmentEffect = DevelopmentEffects.forBurg(burg.i!);
     const userAdjustment = (burg.adjustments ?? []).reduce((sum, line) => sum + line.value, 0);
     const simAdjustment = (burg.simAdjustments ?? []).reduce((sum, line) => sum + line.value, 0);
     const adjustments: SystemAdjustmentsBreakdown = {
@@ -258,7 +265,9 @@ class SystemEconomyModule {
       sizeUnrest,
       unrestMultiplier: profile.unrestMultiplier,
       factionAccess,
-      factionUnrest
+      factionUnrest,
+      developmentAccess: developmentEffect.accessFlat,
+      developmentUnrest: developmentEffect.unrestFlat
     };
 
     return {
@@ -282,7 +291,8 @@ class SystemEconomyModule {
       stockpile: 0,
       access,
       unrest,
-      prosperityBreakdown
+      prosperityBreakdown,
+      development: developmentEffect
     };
   }
 }

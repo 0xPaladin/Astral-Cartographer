@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Corruption } from "@/model/economy/corruption";
+import { DevelopmentEffects } from "@/model/economy/development-effects";
 import { effectiveEconomyMode } from "@/model/economy/economy-mode";
 import { FactionEffects } from "@/model/economy/faction-effects";
 import { StateOrders } from "@/model/economy/state-orders";
@@ -40,6 +41,7 @@ function makeBurg(population: number): Burg {
 
 beforeEach(() => {
   vi.restoreAllMocks();
+  DevelopmentEffects.clear();
   globalThis.options = {
     generation: { setting: "astralTrek" },
     map: {
@@ -178,6 +180,48 @@ describe("system economy shadow ledger", () => {
     expect(boosted.adjustments!.user).toBeCloseTo(1.5, 5);
     expect(boosted.distributable).toBeCloseTo(base.distributable + 1.5, 5);
     expect(boosted.net).toBeCloseTo(base.net + 1.5, 5);
+  });
+
+  it("exposes development effects and breakdown fields without changing ledger formulas yet", () => {
+    SystemEconomy.refresh();
+    const base = SystemEconomy.get(1)!;
+    expect(base.development).toBeDefined();
+    expect(base.development!.lines).toEqual([]);
+    expect(base.prosperityBreakdown!.developmentAccess).toBe(0);
+    expect(base.prosperityBreakdown!.developmentUnrest).toBe(0);
+
+    const summary = {
+      ...base.development!,
+      productivityPct: 0.05,
+      accessFlat: 0.02,
+      unrestFlat: -0.01,
+      lines: [
+        {
+          developmentId: "dev-1",
+          defId: "smithy",
+          name: "Smithy",
+          status: "active" as const,
+          tier: "station" as const,
+          scale: 1,
+          effects: { productivityPct: 0.03, accessFlat: 0.02, unrestFlat: -0.01 }
+        }
+      ]
+    };
+    DevelopmentEffects.set(1, summary);
+    SystemEconomy.refresh();
+    const withEffects = SystemEconomy.get(1)!;
+
+    expect(withEffects.development).toEqual(summary);
+    expect(withEffects.prosperityBreakdown!.developmentAccess).toBe(0.02);
+    expect(withEffects.prosperityBreakdown!.developmentUnrest).toBe(-0.01);
+    // Phase 5B is observability only: the ledger itself does not consume the summary yet.
+    expect(withEffects.productivity).toBeCloseTo(base.productivity, 10);
+    expect(withEffects.gross).toBeCloseTo(base.gross, 10);
+    expect(withEffects.friction).toBeCloseTo(base.friction, 10);
+    expect(withEffects.distributable).toBeCloseTo(base.distributable, 10);
+    expect(withEffects.upkeep.total).toBeCloseTo(base.upkeep.total, 10);
+    expect(withEffects.access).toBeCloseTo(base.access, 10);
+    expect(withEffects.unrest).toBeCloseTo(base.unrest, 10);
   });
 
   it("reduces corruption and reach friction and boosts variety when budget funds them", () => {

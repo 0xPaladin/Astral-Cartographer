@@ -21,7 +21,7 @@
 
 **Next:** [development-economy.md](development-economy.md) — convert the remaining PF2e settlement structures and connect development effects to gross production, friction, upkeep, unrest and access in `SystemEconomy`.
 
-**Catalog coverage (2026-12-17):** Phase 5A of the economy plan shipped: **79 templates** now cover **75 unique PF2e structures** (`rubble` excluded); effect profiles and ledger-aligned `DevelopmentEffects` are in place, but no economy formula consumes them yet.
+**Catalog coverage (2026-12-17):** Phase 5A of the economy plan shipped: **79 templates** now cover **75 unique PF2e structures** (`rubble` excluded); effect profiles and ledger-aligned `DevelopmentEffects` are in place. Phase 5B added the pure `resolveDevelopmentEffects` resolver and the shell-maintained per-burg `DevelopmentEffects` registry; the economy ledger exposes the summary without consuming it yet.
 
 ---
 

@@ -1,13 +1,15 @@
 # Plan — PF2e Settlement Buildings as System Developments (Economy Bridge)
 
 **Created:** 2026-12-17
-**Status:** Phase 5A shipped — full catalog coverage; Phases 5B–5E proposed
+**Status:** Phase 5A–5B shipped — catalog coverage, effect resolver and provider; Phases 5C–5E proposed
 **Branch:** `astral-system-developments` (fast-forwarded to `origin/dev-001` at `c82e765f`)
 **Related:** [system-developments.md](system-developments.md), [astral-system-economy.md](astral-system-economy.md), [astral-economy-modes.md](astral-economy-modes.md), [astral-spaceports.md](astral-spaceports.md), [kingdom-sheet.md](kingdom-sheet.md), [setting-content.md](setting-content.md)
 
 ### Implementation status (2026-12-17)
 
-**Phase 5A shipped:** 56 new templates were added to the 23 existing ones — **79 templates** now cover **75 unique PF2e structures**; `rubble` is explicitly excluded. `DevelopmentDef` gained `effectProfile`, optional `effects`, `requiresCapital` and `source`; `DevelopmentEffects` now carries the ledger-aligned fields. `src/data/development-effect-profiles.ts` holds 24 starting profiles. No economy formula reads them yet (Phase 5B–5C).
+**Phase 5A shipped:** 56 new templates were added to the 23 existing ones — **79 templates** now cover **75 unique PF2e structures**; `rubble` is explicitly excluded. `DevelopmentDef` gained `effectProfile`, optional `effects`, `requiresCapital` and `source`; `DevelopmentEffects` now carries the ledger-aligned fields. `src/data/development-effect-profiles.ts` holds 24 starting profiles.
+
+**Phase 5B shipped (2026-12-17):** `resolveDevelopmentEffects` sums active/damaged developments with tier scaling, caps and contributor lines; the per-burg `DevelopmentEffects` registry is kept in sync by the shell from active, parked, saved and unopened systems; `SystemEconomyLedger` exposes the summary and breakdown fields without consuming them yet. Economy formulas are unchanged (Phase 5C).
 
 ---
 
@@ -467,7 +469,7 @@ impact in the first pass.
 - Update wiki/plan tables for the new template list.
 - Gate: `tsc`, full unit suite, no ledger numbers changed.
 
-### Phase 5B — Effect resolver and provider
+### Phase 5B — Effect resolver and provider — ✅ shipped
 
 - Add pure `resolveDevelopmentEffects` with tier scaling, status filtering, caps and `lines`.
 - Add the `DevelopmentEffects` registry (revision, per-burg, clear).
@@ -612,3 +614,33 @@ stockpiles, market worlds and global Corruption/Stability integration as clean f
 
 - `npx tsc --noEmit` clean; Biome clean on touched files.
 - Targeted catalog/model tests **22 passed**; full suite **489 files / 5,766 tests passed**.
+
+---
+
+## 12. Phase 5B completion record (2026-12-17)
+
+**Shipped files**
+
+- `src/model/system/development-effects.ts` — pure `resolveDevelopmentEffects` with
+  `DEVELOPMENT_STATUS_SCALE` (active 1, damaged 0.5, inactive 0), `DEVELOPMENT_TIER_SCALE`
+  (outpost 0.5, station 1, major 2), `DEVELOPMENT_EFFECT_CAPS`, `DevelopmentEffectLine` and
+  `SystemDevelopmentEffects`.
+- `src/model/economy/development-effects.ts` — `DevelopmentEffects` registry (`revision`,
+  `set`, `forBurg`, `entries`, `clear`).
+- `src/model/system/system-developments.ts` — `defaultSeededDevelopments` for unopened systems
+  (seeded spaceport by tier plus legacy FMG flags).
+- `src/shell/shell-state.ts` — provider sync from active, parked, saved `options.developments`
+  and default-seeded unopened systems; cache key avoids redundant registry writes.
+- `src/model/economy/system-economy.ts` — `revision` in the cache key; ledger gains
+  `development` and `prosperityBreakdown.developmentAccess/developmentUnrest` without changing
+  any formula.
+
+**Behaviour**
+
+- Economy formulas and market skips are unchanged; Phase 5C will consume the summary.
+- Every non-removed sector burg gets a registry entry when a sector pack exists.
+
+**Verification**
+
+- `npx tsc --noEmit` clean; Biome clean on touched files.
+- Resolver/registry/economy/shell provider tests **37 passed**; full suite **492 files / 5,777 tests passed**.
