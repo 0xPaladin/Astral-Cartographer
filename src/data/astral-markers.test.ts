@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { SETTING_PACKS } from "@/data/settings";
+import { MARKER_IMPACTS } from "@/data/markers";
+import { SETTING_PACKS, SYSTEM_SETTING_PACKS } from "@/data/settings";
 import { Icons } from "@/model/icons";
 import { Markers } from "@/model/story/markers-generator";
 import {
@@ -92,6 +93,51 @@ describe("astral marker legends", () => {
       expect(ruinsLegend).toContain("A precursor vault circles a quiet star.");
     } finally {
       SETTING_PACKS.astralTrek.markers = prevMarkers;
+    }
+  });
+
+  it("includes all six Phase 2 sci-fi marker types across config, readings, impacts, and families", async () => {
+    await import("@/model/story/markers-generator");
+    const phase2Types = [
+      "listening-array",
+      "sleeper-ark",
+      "quarantine-buoy",
+      "dyson-fragment",
+      "warp-storm",
+      "conduit-anchor"
+    ];
+    const configByType = new Map(Markers.getConfig().map(entry => [entry.type, entry]));
+    for (const type of phase2Types) {
+      expect(configByType.get(type)?.multiplier, type).toBe(0);
+      expect(MARKER_READINGS[type]?.reading, type).toBeTruthy();
+      expect(ANOMALY_FAMILIES[type], type).toBeTruthy();
+      expect(MARKER_IMPACTS[type], type).toBeDefined();
+    }
+  });
+
+  it("validates every sci-fi setting pack marker profile resolves valid icons, titles, and legends", () => {
+    const scifiPacks = Object.values({ ...SETTING_PACKS, ...SYSTEM_SETTING_PACKS }).filter(pack => pack.sciFi);
+    expect(scifiPacks.length).toBeGreaterThanOrEqual(6);
+    const knownFamilies = new Set(Object.values(ANOMALY_FAMILIES));
+
+    for (const pack of scifiPacks) {
+      expect(pack.markers, pack.id).toBeDefined();
+      for (const familyKey of Object.keys(pack.markers?.families ?? {})) {
+        const referencedByType = Object.values(pack.markers?.types ?? {}).some(ov => ov.family === familyKey);
+        expect(knownFamilies.has(familyKey) || referencedByType, `${pack.id}:family:${familyKey}`).toBe(true);
+      }
+      for (const [type, ov] of Object.entries(pack.markers?.types ?? {})) {
+        expect(MARKER_READINGS[type], `${pack.id}:${type}`).toBeDefined();
+        const reading = resolveMarkerReading(type, pack.id);
+        expect(reading?.reading.trim(), `${pack.id}:${type}`).toBeTruthy();
+        if (ov.icon) expect(Icons.reference(ov.icon), `${pack.id}:${type}`).toMatch(/^glyph-/);
+        if (ov.names?.length) {
+          expect(resolveMarkerTitle(type, "seed-check", pack.id, { state: "Alpha", burg: "Beta" })).toBeTruthy();
+        }
+        if (ov.multiplier !== 0) {
+          expect(resolveAstralLegend(type, "seed-check", pack.id, { state: "Alpha", burg: "Beta" })).toBeTruthy();
+        }
+      }
     }
   });
 });

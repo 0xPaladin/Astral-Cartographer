@@ -153,5 +153,94 @@ export const NEAR_FUTURE_PACK: SettingPack = {
       intelligence_agency: ["{name} Intelligence Agency"],
       colonial_company: ["{name} Colonial Corporation"]
     }
+  },
+  markers: {
+    types: {
+      "listening-array": {
+        multiplier: 1.9,
+        icon: "🛰️",
+        reading: "DSN Relay Array",
+        names: ["{state} Deep-Space Dish", "Telemetry Array {burg}", "Orbital SIGINT Node"]
+      },
+      "quarantine-buoy": {
+        multiplier: 1.8,
+        reading: "Bio-Containment Buoy",
+        names: ["Level-4 Exclusion Buoy", "{state} Bio-Safety Cordon"]
+      },
+      "sleeper-ark": {
+        multiplier: 1.6,
+        icon: "🚀",
+        reading: "Generation Ship",
+        names: ["CSV {culture} Ark", "Long-Haul Seeder {burg}", "Slow-Boat Habitat"]
+      },
+      mines: {
+        multiplier: 1.5,
+        reading: "Regolith Extractor",
+        names: ["{good} Extraction Rig", "{state} Volatiles Refinery"]
+      },
+      "customs-houses": {
+        multiplier: 1.5,
+        reading: "Lagrange Transfer Port",
+        names: ["{burg} L-Point Depot", "{state} Orbital Dock"]
+      },
+      lighthouses: {
+        multiplier: 1.4,
+        reading: "Laser-Nav Beacon",
+        names: ["Optical Nav Buoy {burg}", "{state} Pulsar Calibrator"]
+      },
+      libraries: {
+        multiplier: 1.4,
+        reading: "Seed Vault / Archive",
+        names: ["{state} Genome Vault", "{culture} Cold Archive"]
+      },
+      "warp-storm": { multiplier: 0 },
+      "dyson-fragment": { multiplier: 0 },
+      portals: { multiplier: 0 },
+      statues: { multiplier: 0.2, reading: "Unexplained Core Sample" },
+      "sacred-forests": { multiplier: 0.3, reading: "Protected Biome Dome" },
+      "hill-monsters": { multiplier: 0 }
+    },
+    families: {
+      lanes: {
+        leads: [
+          "High-gain laser relays maintain continuous delta-v tracking.",
+          "Standardized transponder buoys line the Hohmann transfer window."
+        ],
+        codas: [
+          "Signal lag runs twelve minutes back to central control.",
+          "Treaty inspectors audit transmission logs quarterly."
+        ]
+      },
+      stations: {
+        leads: [
+          "A spin-gravity ring transfers volatiles and crew between orbits.",
+          "Solar sails and radiator fins flank the pressurized docking hub."
+        ],
+        codas: [
+          "Air-tax and reaction mass quotas govern every berth.",
+          "Corporate contractors outnumber national astronauts three to one."
+        ]
+      },
+      derelicts: {
+        leads: [
+          "An early-era generation hull drifts off-course on cold thrusters.",
+          "Radiators hang shattered along an abandoned corporate freighter."
+        ],
+        codas: [
+          "Space-law insurers contest salvage rights in lunar court.",
+          "Decompression logs still sit intact inside the flight recorder."
+        ]
+      },
+      resources: {
+        leads: [
+          "Autonomous drills harvest water ice and industrial volatiles.",
+          "Refinery barges flare hydrogen plumes against the dark."
+        ],
+        codas: [
+          "Syndicate futures price every kilo before launch.",
+          "One strike or pump failure stalls three orbital shipyards."
+        ]
+      }
+    }
   }
 };

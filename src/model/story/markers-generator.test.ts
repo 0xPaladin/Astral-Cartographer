@@ -931,4 +931,69 @@ describe("MarkersModule sci-fi setting-native generation", () => {
       SETTING_PACKS.grimdark.markers = prevMarkers;
     }
   });
+
+  it("gates the six Phase 2 marker types to sci-fi settings and obeys setting multiplier overrides", async () => {
+    await import("./markers-generator");
+    const phase2Types = [
+      "listening-array",
+      "sleeper-ark",
+      "quarantine-buoy",
+      "dyson-fragment",
+      "warp-storm",
+      "conduit-anchor"
+    ];
+    const phase2Config = Markers.getConfig()
+      .filter(entry => phase2Types.includes(entry.type))
+      .map(entry => ({ ...entry, min: 1, each: 20 }));
+
+    const makeMockPack = () => {
+      const n = 40;
+      return {
+        cells: {
+          i: Uint16Array.from({ length: n }, (_, idx) => idx),
+          h: Uint8Array.from({ length: n }, (_, idx) => (idx === 0 ? 15 : 60)),
+          t: Int8Array.from({ length: n }, (_, idx) => (idx === 0 ? 0 : 1)),
+          haven: Uint16Array.from({ length: n }, (_, idx) => (idx === 0 ? 0 : 1)),
+          c: Array.from({ length: n }, (_, idx) => [idx > 0 ? idx - 1 : 1]),
+          p: Array.from({ length: n }, (_, idx) => [idx * 10, idx * 10]),
+          state: Uint16Array.from({ length: n }, (_, idx) => (idx === 0 ? 0 : 1)),
+          culture: Uint16Array.from({ length: n }, (_, idx) => (idx === 0 ? 0 : 1)),
+          religion: Uint16Array.from({ length: n }, () => 0),
+          burg: Uint16Array.from({ length: n }, () => 0),
+          good: Uint16Array.from({ length: n }, () => 0),
+          pop: Float32Array.from({ length: n }, (_, idx) => (idx === 0 ? 0 : 2)),
+          routes: Array.from({ length: n }, (_, idx) => (idx === 0 ? {} : { 1: 1, 2: 1 }))
+        },
+        states: [undefined, { i: 1, name: "Helios Directorate" }],
+        cultures: [undefined, { i: 1, name: "Solarian" }],
+        religions: [undefined],
+        burgs: [undefined],
+        markers: []
+      } as any;
+    };
+
+    options.map.lore.history = { mode: "none", echoes: false, realms: 0 } as any;
+
+    // 1. Fantasy leaves all six gated types off (multiplier = 0)
+    options.generation.setting = "fantasy";
+    globalThis.pack = makeMockPack();
+    (Markers as any).setConfig(phase2Config);
+    (Markers as any).generateTypes();
+    expect(pack.markers).toHaveLength(0);
+
+    // 2. Near Future enables sci-fi gated types by default, while honoring warp-storm/dyson-fragment multiplier: 0
+    options.generation.setting = "nearFuture";
+    options.map.seed = "NearFutureGate";
+    globalThis.pack = makeMockPack();
+    (Markers as any).occupied = [];
+    (Markers as any).setConfig(phase2Config);
+    (Markers as any).generateTypes();
+    const spawnedTypes = new Set(pack.markers.map((marker: Marker) => marker.type));
+    expect(spawnedTypes.has("listening-array")).toBe(true);
+    expect(spawnedTypes.has("quarantine-buoy")).toBe(true);
+    expect(spawnedTypes.has("sleeper-ark")).toBe(true);
+    expect(spawnedTypes.has("conduit-anchor")).toBe(true);
+    expect(spawnedTypes.has("warp-storm")).toBe(false);
+    expect(spawnedTypes.has("dyson-fragment")).toBe(false);
+  });
 });

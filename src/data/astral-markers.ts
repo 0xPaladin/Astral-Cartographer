@@ -58,7 +58,13 @@ export const MARKER_READINGS: Record<string, MarkerReading> = {
   party: { reading: "party", icon: "🚩" },
   "guild-halls": { reading: "guild arcologies", icon: "🏛️" },
   "merchant-houses": { reading: "trade enclaves", icon: "🏦" },
-  "customs-houses": { reading: "toll relays", icon: "🧾" }
+  "customs-houses": { reading: "toll relays", icon: "🧾" },
+  "listening-array": { reading: "listening arrays", icon: "📻" },
+  "sleeper-ark": { reading: "sleeper arks", icon: "🛸" },
+  "quarantine-buoy": { reading: "quarantine cordons", icon: "☣️" },
+  "dyson-fragment": { reading: "megastructure fragments", icon: "🔆" },
+  "warp-storm": { reading: "phase storms", icon: "⛈️" },
+  "conduit-anchor": { reading: "conduit anchors", icon: "⚓" }
 };
 
 /** Resolve a marker type's reading and icon, merging any active SettingPack override. */
@@ -128,7 +134,13 @@ export const ANOMALY_FAMILIES: Record<string, string> = {
   "disturbed-burials": "burials",
   necropolises: "burials",
   encounters: "encounters",
-  party: "encounters"
+  party: "encounters",
+  "listening-array": "lanes",
+  "sleeper-ark": "derelicts",
+  "quarantine-buoy": "stations",
+  "dyson-fragment": "relics",
+  "warp-storm": "phenomena",
+  "conduit-anchor": "lanes"
 };
 
 /** Two seeded picks form a legend: a lead line and a coda, so kinds differ but each marker stays stable */

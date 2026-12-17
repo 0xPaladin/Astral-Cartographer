@@ -126,5 +126,98 @@ export const GRIMDARK_PACK: SettingPack = {
       megacorp: ["{name} Forge-Combine", "{name} Manufactorum"],
       forge_cult: ["Forge of {name}", "{name} Cogitator Cult"]
     }
+  },
+  markers: {
+    types: {
+      "warp-storm": {
+        multiplier: 2,
+        icon: "🌀",
+        reading: "Warp Riptide",
+        names: ["{state} Empyrean Tempest", "Blight-Vortex {culture}", "Screaming Warp Rift"]
+      },
+      "quarantine-buoy": {
+        multiplier: 1.9,
+        icon: "💀",
+        reading: "Exterminatus Buoy",
+        names: ["Sanctified Purge Buoy", "{burg} Dead-World Cordon", "Blight-Seal Beacon"]
+      },
+      battlefields: {
+        multiplier: 1.7,
+        reading: "Crusade Wreck-Field",
+        names: ["Crusade Field of {state}", "{culture} Iron-Grave", "Shattered Crusade Orbit"]
+      },
+      necropolises: {
+        multiplier: 1.6,
+        reading: "Reliquary Tomb",
+        names: ["Saint-Crypt {burg}", "{religion} Ossuary Vault"]
+      },
+      "sleeper-ark": {
+        multiplier: 1.5,
+        reading: "Space Hulk",
+        names: ["Drifting Hulk {culture}", "Cursed Ark-Maelstrom"]
+      },
+      statues: {
+        multiplier: 1.5,
+        reading: "Null Obelisk",
+        names: ["Blackstone Pylon {culture}", "Silent Warp-Spire"]
+      },
+      "sacred-mountains": {
+        multiplier: 1.4,
+        reading: "Machine-Shrine",
+        names: ["{religion} Cog-Shrine", "Iron Sanctum of {culture}"]
+      },
+      pirates: {
+        multiplier: 1.5,
+        reading: "Corsair Redoubt",
+        names: ["Void-Reaver Rock", "{culture} Raider Lair"]
+      },
+      brigands: { multiplier: 1.4, reading: "Mutant Warband" },
+      circuses: { multiplier: 0 },
+      fairs: { multiplier: 0.3, reading: "Pennant Tithe-Market" },
+      "hot-springs": { multiplier: 0.2, reading: "Chem-Vent" },
+      inns: { multiplier: 0.4, reading: "Void-Cantina" }
+    },
+    families: {
+      phenomena: {
+        leads: [
+          "The Empyrean bleeds raw madness across this sector.",
+          "Vox-buoys howl a single litany before static drowns them."
+        ],
+        codas: [
+          "Navigators weep blood if forced within half a system.",
+          "Fleet orders stand: shoot any ship drifting out without Litany."
+        ]
+      },
+      stations: {
+        leads: [
+          "Skull-turrets and orbital quarantine chains guard the approach.",
+          "Servitor scribes log every pilgrim barge arriving in chains."
+        ],
+        codas: [
+          "Failure of seal integrity invokes immediate orbital cleansing.",
+          "Heretics and contraband alike burn in the outer incinerators."
+        ]
+      },
+      derelicts: {
+        leads: [
+          "A fused Space Hulk lurches through realspace wrapped in warp-crust.",
+          "Generations of shattered warships weld into one haunted hulk."
+        ],
+        codas: [
+          "Reclaimers board for sacred archeotech and rarely return whole.",
+          "Bulkheads echo with scrap-code and things older than the Imperium."
+        ]
+      },
+      worlds: {
+        leads: [
+          "Incense and machine-oil choke the consecrated gantry.",
+          "Votive lanterns ring an ancient cogitator altar."
+        ],
+        codas: [
+          "Tech-priests chant maintenance hymns lest the seals fail.",
+          "Petitioners pay in relic-metal and blood-oaths."
+        ]
+      }
+    }
   }
 };

@@ -232,6 +232,15 @@ const APPEARANCE: Record<keyof MarkerAppearance, (value: unknown) => unknown> = 
   iconStroke: requireColor
 };
 
+const SCIFI_GATED_MARKER_TYPES = new Set([
+  "listening-array",
+  "sleeper-ark",
+  "quarantine-buoy",
+  "dyson-fragment",
+  "warp-storm",
+  "conduit-anchor"
+]);
+
 /** The last economy run, summed for marker placement */
 type TradeIndex = {
   volume: number[]; // by market: value of its trade
@@ -1045,6 +1054,78 @@ class MarkersModule {
         add: this.addEncounter.bind(this)
       },
       {
+        type: "listening-array",
+        icon: "📻",
+        dx: 51,
+        dy: 50,
+        px: 12,
+        min: 1,
+        each: 1200,
+        multiplier: 0,
+        list: this.listListeningArrays.bind(this),
+        add: this.addSciFiFallback.bind(this)
+      },
+      {
+        type: "sleeper-ark",
+        icon: "🛸",
+        dx: 50,
+        dy: 50,
+        px: 13,
+        min: 1,
+        each: 1800,
+        multiplier: 0,
+        list: this.listSleeperArks.bind(this),
+        add: this.addSciFiFallback.bind(this)
+      },
+      {
+        type: "quarantine-buoy",
+        icon: "☣️",
+        dx: 50,
+        dy: 50,
+        px: 12,
+        min: 1,
+        each: 1400,
+        multiplier: 0,
+        list: this.listQuarantineBuoys.bind(this),
+        add: this.addSciFiFallback.bind(this)
+      },
+      {
+        type: "dyson-fragment",
+        icon: "🔆",
+        dx: 50,
+        dy: 50,
+        px: 14,
+        min: 1,
+        each: 2200,
+        multiplier: 0,
+        list: this.listDysonFragments.bind(this),
+        add: this.addSciFiFallback.bind(this)
+      },
+      {
+        type: "warp-storm",
+        icon: "⛈️",
+        dx: 50,
+        dy: 50,
+        px: 13,
+        min: 1,
+        each: 1600,
+        multiplier: 0,
+        list: this.listWarpStorms.bind(this),
+        add: this.addSciFiFallback.bind(this)
+      },
+      {
+        type: "conduit-anchor",
+        icon: "⚓",
+        dx: 50,
+        dy: 50,
+        px: 12,
+        min: 1,
+        each: 1300,
+        multiplier: 0,
+        list: this.listConduitAnchors.bind(this),
+        add: this.addSciFiFallback.bind(this)
+      },
+      {
         type: "party",
         icon: "🚩",
         size: 46,
@@ -1074,7 +1155,8 @@ class MarkersModule {
     this.config.forEach(
       ({ type, icon, dx, dy, px, size, pin, fill, stroke, min, each, multiplier, list, weight, add }) => {
         const ov = setting.markers?.types?.[type];
-        const effectiveMultiplier = ov?.multiplier ?? multiplier;
+        const baseMultiplier = multiplier === 0 && sciFi && SCIFI_GATED_MARKER_TYPES.has(type) ? 1 : multiplier;
+        const effectiveMultiplier = ov?.multiplier ?? baseMultiplier;
         if (effectiveMultiplier === 0) return;
         if (ownsHistoryMarkers && (type === "ruins" || type === "battlefields")) return;
 
@@ -2054,6 +2136,44 @@ class MarkersModule {
 
     marker.name = name;
     marker.note = legend;
+  }
+
+  private listListeningArrays({ cells }: PackedGraph) {
+    return cells.i.filter(i => !this.occupied[i] && cells.h[i] >= 45 && cells.h[i] < 75);
+  }
+
+  private listSleeperArks({ cells }: PackedGraph) {
+    return cells.i.filter(i => !this.occupied[i] && cells.h[i] >= 20 && !cells.burg?.[i] && (cells.pop?.[i] ?? 0) < 8);
+  }
+
+  private listQuarantineBuoys({ cells }: PackedGraph) {
+    return cells.i.filter(
+      i =>
+        !this.occupied[i] &&
+        cells.h[i] >= 20 &&
+        (cells.t?.[i] === 1 || cells.haven?.[i] > 0 || Object.keys(cells.routes?.[i] ?? {}).length > 0)
+    );
+  }
+
+  private listDysonFragments({ cells }: PackedGraph) {
+    return cells.i.filter(i => !this.occupied[i] && cells.h[i] >= 20 && !cells.burg?.[i] && (cells.pop?.[i] ?? 0) < 15);
+  }
+
+  private listWarpStorms({ cells }: PackedGraph) {
+    return cells.i.filter(i => !this.occupied[i] && cells.h[i] >= 55 && !cells.burg?.[i]);
+  }
+
+  private listConduitAnchors({ cells }: PackedGraph) {
+    return cells.i.filter(
+      i =>
+        !this.occupied[i] &&
+        cells.h[i] >= 20 &&
+        (Object.keys(cells.routes?.[i] ?? {}).length >= 2 || (cells.state?.[i] ?? 0) > 0)
+    );
+  }
+
+  private addSciFiFallback(marker: Marker, cell: number) {
+    this.populateSettingMarker(marker, cell, "astralTrek");
   }
 }
 
