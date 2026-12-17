@@ -14,7 +14,7 @@ A background character carries identity and story, but no stat block:
 * last known location, chosen from a burg or a marker, plus captor, tags and notes;
 * a relationship matrix toward factions, states and other characters.
 
-The Characters table adds a **Villain** column: **Yes** marks an elected mastermind, and clicking it opens their scheme sheet. See [Villains](https://github.com/0xPaladin/Fantasy-Map-Generator/wiki/Villains).
+The Characters table adds a **Villain** column: **Yes** marks an elected mastermind, and clicking it opens their scheme sheet. See [Villains](https://github.com/0xPaladin/Fantasy-Map-Generator/wiki/Villains). Under a powers pack (Cosmic Supers) it also carries a **Tier** column — see [Power tiers](#power-tiers).
 
 A background character can be promoted to a hero at any time.
 
@@ -30,6 +30,24 @@ Promoting a character adds the compact **hero sheet**:
 * **Doctrine**, temperament and cooldown.
 
 The sheet lives on `Character.hero`. Hero vitals live on `hero.condition`. A character without `hero` is a background character.
+
+### Power tiers
+
+Under a setting pack that defines powers — for now only **Cosmic Supers** — a figure can carry an innate **power tier** (`Character.powerTier`, `0..6`; absent = `0`). The ladder is in shared battle-power units:
+
+| Tier | Label | Power | Reads as |
+|---:|---|---:|---|
+| 0 | Baseline | 0 | an ordinary person |
+| 1 | Enhanced | 25 | a platoon |
+| 2 | Metahuman | 250 | a battalion |
+| 3 | Planetary | 1 500 | a strike group |
+| 4 | Galactic | 9 000 | a fleet |
+| 5 | Cosmic | 60 000 | a war formation — outweighs a fleet |
+| 6 | Abstract | 400 000 | beyond any single polity |
+
+**Rolling.** Tiers roll deterministically from the figure's seed against the pack's rarity weights (`55, 25, 12, 5, 2, 0.9, 0.1` in Cosmic Supers) when a figure becomes a hero, is promoted, is generated as a formation general, or is elected a mastermind villain — villains roll one band higher. Background figures stay at tier 0. Packs without powers (every pack except Cosmic Supers) never roll and never apply multipliers. Users can set or clear a tier on the character sheet; tier 0 saves as absent.
+
+**Battle swing.** A side's power multiplier is its readiness/upkeep factor times `characterPowerMult` — `1 + Σ tier power ÷ side power`, clamped at `×3` — over the figures attached to the side: the top-level formation's **Characters** (`Formation.characterIds`, whichever group the engaged regiment belongs to) and each regiment's `crew` commanders, deduped and living only. The battle dialog shows the breakdown (`Attacker champions: Admiral Vex (Planetary) +150% → ×2.50`); seasonal auto-resolve uses the same formula. The Formation Inspector's Characters table shows each attached character's tier.
 
 ### Checks
 

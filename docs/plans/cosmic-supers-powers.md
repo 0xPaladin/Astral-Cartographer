@@ -1,6 +1,6 @@
 # Plan — P5: Power Tiers, or The Being Who Outweighs a Fleet
 
-Updated: 2026-12-17. **Status: P5-A and P5-B shipped (the axis + the battle swing). P5-C calibration pending.** Inputs:
+Updated: 2026-12-17. **Status: shipped — P5-A, P5-B and P5-C complete.** Inputs:
 [cosmic-supers.md](cosmic-supers.md) (P1–P4 shipped),
 [villain-schemes.md](villain-schemes.md),
 [astral-military.md](astral-military.md),
@@ -213,9 +213,15 @@ export function characterPowerMult(figures: HistoricalFigure[], sidePower: numbe
   living only); the battle dialog gains the champions line
   (`Admiral Vex (Planetary) +150% → ×2.50`); the Formation Inspector Characters table gains the
   Tier column. Battle tests.
-- **P5-C — calibration & flavor.** Scenario suite (distribution, single-tier-5 cap, battle swing,
-  villain skew), tier table/weight tuning, wiki section, plan status. Update
-  [cosmic-supers.md](cosmic-supers.md) §8 to mark tiers shipped and point here.
+- **P5-C — calibration & flavor.** ✅ `cosmic-supers-powers.scenarios.test.ts` generates a
+  Cosmic Supers sector and pins: only exceptional figures roll tiers and the top of the ladder
+  stays rare (at most one tier ≥ 5 per sector; the calibrated seed yields its four mastermind
+  villains at tiers 1, 5, 1, 2 — one cosmic-class threat); villains sit exactly one band above
+  their seeded roll; a tier-5 champion attached to a formation swings the battle multiplier by
+  the documented formula (60 000 power clamps at ×3 against a median 4 248-power regiment and is
+  ×1.86 against a 69 638-power capital fleet). Wiki: [Characters.md](../wiki/Characters.md)
+  *Power tiers*, [Setting-Packs.md](../wiki/Setting-Packs.md) Cosmic Supers section;
+  [cosmic-supers.md](cosmic-supers.md) §9 updated. No table or weight tuning was needed.
 
 ## 11. Out of scope (the follow-ups this unlocks)
 

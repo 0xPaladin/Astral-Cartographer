@@ -35,6 +35,7 @@ Reads the sector as a superhero sci-fi comic, midway between earnest cosmic stak
 - **Development**: 30–100 (`64 ± 14`), feral 3–28 — a street-level to post-scarcity spread with a deliberately lawless Rim.
 - **Era ladder (`COSMIC_SUPERS_ERAS`)**: `1` Feral Tribes (TL0) · `10` Industrial Underworld (TL2) · `24` Atomic Age of Capes (TL3) · `34` Orbital Watch (TL3+) · `44` Interstellar Age (TL4) · `54` Galactic Community (TL4+) · `66` Cosmic Concord (TL5) · `78` Post-Scarcity Transcendents (TL5+) · `90` Celestial Ascendant (TL6).
 - **Markers**: crisis-dense anomaly profile — *Watch Beacon*, *Ark of the Vanished*, *Containment Cordon*, *Celestial Forge Shard*, *Dimensional Rift*, *Jump Nexus*, plus *Supervillain Lair*, *Kaiju Incursion* density and *Sky Raiders* on the Rim; fantasy-only `hill-monsters` suppressed.
+- **Power tiers**: the only pack with a `powers` axis — rarity weights `[55, 25, 12, 5, 2, 0.9, 0.1]` over the shared 0–6 ladder (Enhanced → Abstract, see [Characters](Characters.md#power-tiers)). Attached characters add their tier's battle power to a formation's side multiplier (clamped ×3); mastermind villains roll one band higher.
 
 ---
 

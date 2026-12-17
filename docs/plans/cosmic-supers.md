@@ -215,14 +215,13 @@ pack's patterns for the faction archetype first — `Guardians of {name}`, `{nam
 `{name} Corps`, `Church of {name}`, `{name} Bounty Guild`, `The {name} Syndicate`,
 `Horde of {name}` — and falls back to the category naming when a pack defines none. Packs that
 ship patterns (Trek, Grimdark) gain their own register on the sector map; fantasy is unchanged.
-- **P4** — calibration pass on a generated sector (population bands, development spread, faction
-  mix) and any vocabulary touch-ups.
 
-## 8. Out of scope (candidate follow-ups, not this plan)
+## 9. Out of scope (remaining follow-ups)
 
-1. **Power tiers** — a street-to-abstract axis on characters, where one cosmic-tier being can
-   outweigh a formation. Needs hero-sheet model work; the vocabulary only gestures at it.
-2. **Artifacts as map objects** — Infinity-Stone-like McGuffins the history generator scatters
-   and factions hunt. Factions have `relics`; a visible, movable McGuffin layer is new model work.
-3. **Hero teams as formations** — 3–7 named individuals as a battle unit; depends on character
-   and faction machinery beyond this pack.
+1. **Power tiers** — shipped as [cosmic-supers-powers.md](cosmic-supers-powers.md) P5 (the axis,
+   the battle swing, calibration, wiki). This plan no longer tracks it.
+2. **Hero teams as formations** (P6 candidate) — 3–7 named individuals as a battle unit; tier
+   power is the unit power. Depends on the P5 axis and the character/faction machinery.
+3. **Relics that grant tiers** (P7 candidate) — a `Relic` with `grantsTier`; the existing
+   `seize_relic` scheme machinery becomes a superhuman arms race. Small once P5 lands.
+4. **Mission/delve bonuses from tier** — a flavor touch-up, not a battle mechanic.
