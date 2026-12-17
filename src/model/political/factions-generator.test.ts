@@ -7,6 +7,7 @@ import {
   ensureFactionNodeSim,
   Factions,
   factionDowntimeMetrics,
+  generateFactionName,
   nodeBuildings,
   seedFactionCapacityReserve,
   syncFactionState
@@ -17,6 +18,7 @@ import type { Marker } from "@/model/story/markers-generator";
 import type { FactionOutpost } from "@/types/factions";
 import type { PackedGraph } from "@/types/packed-graph";
 import type { BurgTeamInstance } from "@/types/pathfinder-downtime";
+import { createRng } from "@/utils/rng";
 
 describe("FactionsGenerator", () => {
   beforeEach(() => {
@@ -422,5 +424,49 @@ describe("FactionsGenerator", () => {
     Factions.setStability(faction.i, 88);
     expect(faction.corruption).toBe(22);
     expect(faction.stability).toBe(88);
+  });
+});
+
+describe("generateFactionName", () => {
+  it("reads the active setting pack's name patterns for the faction archetype", () => {
+    const previous = globalThis.options;
+    try {
+      globalThis.options = {
+        map: { seed: "pattern-seed", lore: { calendar: { year: 1000 } } },
+        generation: { setting: "cosmicSupers" }
+      } as unknown as typeof globalThis.options;
+
+      const names = new Set(
+        Array.from({ length: 24 }, (_, i) =>
+          generateFactionName("adventuring", "adventurer_guild", 0, "Oakhaven", undefined, createRng(`p${i}`))
+        )
+      );
+      expect(names.size).toBeGreaterThan(1);
+      for (const name of names) expect(name).toMatch(/^(The Oakhaven|Oakhaven League|Guardians of Oakhaven)$/);
+
+      const corps = generateFactionName("martial", "ranger_wardens", 0, "Ironport", undefined, createRng("corps"));
+      expect(corps).toMatch(/^(Ironport Corps|Ironport Peacekeepers)$/);
+
+      const cult = generateFactionName("religious", "heretical_cult", 0, "Sunspire", undefined, createRng("cult"));
+      expect(cult).toMatch(/^(Church of Sunspire|Order of the Sunspire)$/);
+    } finally {
+      globalThis.options = previous;
+    }
+  });
+
+  it("falls back to category naming when the pack defines no pattern for the archetype", () => {
+    const previous = globalThis.options;
+    try {
+      globalThis.options = {
+        map: { seed: "fallback-seed", lore: { calendar: { year: 1000 } } },
+        generation: { setting: "fantasy" }
+      } as unknown as typeof globalThis.options;
+
+      const name = generateFactionName("adventuring", "adventurer_guild", 0, "Oakhaven", undefined, createRng("fb"));
+      expect(name).toBeTruthy();
+      expect(name).not.toMatch(/^(The Oakhaven|Oakhaven League|Guardians of Oakhaven)$/);
+    } finally {
+      globalThis.options = previous;
+    }
   });
 });

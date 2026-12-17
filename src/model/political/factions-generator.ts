@@ -523,9 +523,15 @@ function isSciFiFactionContext(): boolean {
   return Boolean(setting && getSettingPack(setting).sciFi);
 }
 
+/** The active pack's org name patterns for a faction archetype; sector factions read them when present. */
+function packFactionPatterns(type: string): readonly string[] | undefined {
+  const setting = typeof options === "undefined" ? undefined : options?.generation?.setting;
+  return setting ? getSettingPack(setting).organizations?.namePatterns?.[type] : undefined;
+}
+
 export function generateFactionName(
   category: FactionCategory,
-  _type: string,
+  type: string,
   cultureId: number,
   burgName: string | undefined,
   markerName: string | undefined,
@@ -535,6 +541,14 @@ export function generateFactionName(
   const cultureName = cultureId && pack?.cultures?.[cultureId]?.name;
   const baseName = burgName || cultureName || pickOne(REGIONAL_EPONYMS, rng);
   const place = burgName || markerName || baseName;
+
+  const patterns = type ? packFactionPatterns(type) : undefined;
+  if (patterns?.length) {
+    return pickOne(patterns, rng)
+      .replace(/\{name\}/g, baseName)
+      .replace(/\{culture\}/g, cultureName || baseName)
+      .trim();
+  }
 
   if (sciFi) {
     const sciAdj = pickOne(ASTRAL_ADJECTIVES, rng);

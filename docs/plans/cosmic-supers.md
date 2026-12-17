@@ -1,6 +1,6 @@
 # Plan — Cosmic Supers: A Superhero Sci-Fi Setting Pack
 
-Updated: 2026-12-16. **Status: P1–P3 shipped (pack registered with vocabulary, markers profile, eras and organizations); P4 calibration pending.** Inputs:
+Updated: 2026-12-16. **Status: shipped — P1–P4 complete (pack, culture set, name bases, calibration).** Inputs:
 [Astral-Cartographer.md](../wiki/Astral-Cartographer.md),
 [setting-content.md](setting-content.md),
 [setting-markers.md](setting-markers.md),
@@ -201,8 +201,20 @@ ids in `ASTRAL_BASE_IDS`:
 - **P3** — the pack file (vocabulary + `markers` profile), `COSMIC_SUPERS_ERAS`, organizations
   config, `SETTING_PACKS` registration, `settings.test.ts`/`vocabulary.test.ts` additions, wiki
   section. ✅
-- **P4** — calibration pass on a generated sector (population bands, development spread, faction
-  mix) and any vocabulary touch-ups.
+- **P4** — calibration pass on a generated sector. ✅
+  `cosmic-supers.scenarios.test.ts` generates a sector on the pack and pins: habitable-system
+  share above half with mean habitable population 0.4–2B and mean capital 2–20B (a mid-weight
+  galaxy — modest hubs, no monster capitals); living cultures inside the 30–100 band with spread
+  ≥ 15; and patterned factions named in the comic register.
+
+## 8. Calibration touch-up shipped with P4
+
+Sector faction naming ignored pack patterns (`generateFactionName` never read
+`organizations.namePatterns`; its archetype argument was unused). It now consults the active
+pack's patterns for the faction archetype first — `Guardians of {name}`, `{name} League`,
+`{name} Corps`, `Church of {name}`, `{name} Bounty Guild`, `The {name} Syndicate`,
+`Horde of {name}` — and falls back to the category naming when a pack defines none. Packs that
+ship patterns (Trek, Grimdark) gain their own register on the sector map; fantasy is unchanged.
 - **P4** — calibration pass on a generated sector (population bands, development spread, faction
   mix) and any vocabulary touch-ups.
 
