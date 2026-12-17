@@ -1,6 +1,6 @@
 # Plan — Cosmic Supers: A Superhero Sci-Fi Setting Pack
 
-Updated: 2026-12-16. **Status: P1 reviewed; P2 shipped (name bases + `cosmicSupers` culture set + registry).** Inputs:
+Updated: 2026-12-16. **Status: P1–P3 shipped (pack registered with vocabulary, markers profile, eras and organizations); P4 calibration pending.** Inputs:
 [Astral-Cartographer.md](../wiki/Astral-Cartographer.md),
 [setting-content.md](setting-content.md),
 [setting-markers.md](setting-markers.md),
@@ -200,7 +200,9 @@ ids in `ASTRAL_BASE_IDS`:
   (`name-bases.test.ts` content rules, `cultures-generator` set tests, semantic set scenarios). ✅
 - **P3** — the pack file (vocabulary + `markers` profile), `COSMIC_SUPERS_ERAS`, organizations
   config, `SETTING_PACKS` registration, `settings.test.ts`/`vocabulary.test.ts` additions, wiki
-  section.
+  section. ✅
+- **P4** — calibration pass on a generated sector (population bands, development spread, faction
+  mix) and any vocabulary touch-ups.
 - **P4** — calibration pass on a generated sector (population bands, development spread, faction
   mix) and any vocabulary touch-ups.
 

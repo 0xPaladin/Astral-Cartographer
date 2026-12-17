@@ -43,11 +43,12 @@ Each set generates distinct cultures with habitat scoring callbacks mapped to st
 ### Setting Packs
 
 The Create panel's **Setting** select changes the fiction around the rules:
-Astral Trek (the default), Astral Imperium, Verse, Grimdark, and the catalog-default
+Astral Trek (the default), Astral Imperium, Verse, Grimdark, **Cosmic Supers**, and the catalog-default
 Fantasy, alongside the system-level **Near-Future Colonies** and **Sword & Planet** packs used by
 3D star systems. Every pack supplies display vocabulary (skills, ranks, structures, charters, virtues),
 goods renames, kingdom commodity overrides, population scaling, and development bands
-with custom era ladders. See [Setting packs](Setting-Packs.md) for the complete specification.
+with custom era ladders. Cosmic Supers reads the galaxy as a superhero sci-fi comic: hero leagues,
+peacekeeper corps, doomsday cults and kaiju incursions over a scum-and-villainy Rim. See [Setting packs](Setting-Packs.md) for the complete specification.
 
 ### Sector Premises
 

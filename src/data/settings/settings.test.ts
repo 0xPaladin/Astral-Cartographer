@@ -29,6 +29,7 @@ describe("setting packs", () => {
     }
     expect(SETTING_PACKS.fantasy.sciFi).toBe(false);
     expect(SETTING_PACKS.astralTrek.cultureSet).toBe("astralTrek");
+    expect(SETTING_PACKS.cosmicSupers.cultureSet).toBe("cosmicSupers");
   });
 
   it("gives each setting an economy default", () => {
@@ -37,6 +38,7 @@ describe("setting packs", () => {
     expect(getSettingEconomy("nearFuture")).toBe("market");
     expect(getSettingEconomy("astralTrek")).toBe("mixed");
     expect(getSettingEconomy("verse")).toBe("mixed");
+    expect(getSettingEconomy("cosmicSupers")).toBe("mixed");
     expect(getSettingEconomy("astralImperium")).toBe("command");
     expect(getSettingEconomy("grimdark")).toBe("command");
     expect(getSettingEconomy(undefined)).toBe("market");
@@ -92,6 +94,11 @@ describe("setting packs", () => {
       exponent: 2,
       corePoints: 6
     });
+    expect(getSettingPack("cosmicSupers").systemPopulation).toEqual({
+      peopleAtOne: 20_000_000,
+      exponent: 2,
+      corePoints: 4
+    });
     expect(getSettingPack("fantasy").systemPopulation).toBeUndefined();
   });
 
@@ -121,15 +128,19 @@ describe("setting packs", () => {
     expect(getSettingEras("astralTrek")).toEqual([...ASTRAL_ERAS]);
     expect(getSettingEras("fantasy")).toEqual([...DEFAULT_ERAS]);
     expect(getSettingEras("astralTrek").map(era => era.name)).toContain("Interstellar (TL4)");
+    expect(getSettingEras("cosmicSupers").map(era => era.name)).toContain("Atomic Age of Capes (TL3)");
   });
 
   it("clamps a level to the setting's culture and feral bands", () => {
     expect(clampToSettingDevelopment("astralTrek", 20)).toBe(44);
     expect(clampToSettingDevelopment("astralTrek", 120)).toBe(100);
+    expect(clampToSettingDevelopment("cosmicSupers", 10)).toBe(30);
     expect(clampToSettingDevelopment("fantasy", 20)).toBe(20);
     expect(clampToFeralDevelopment("astralTrek", 90)).toBe(30);
+    expect(clampToFeralDevelopment("cosmicSupers", 90)).toBe(28);
     expect(clampToFeralDevelopment("fantasy", 90)).toBe(90);
     expect(getSettingBaseline("astralTrek")).toBe(72);
+    expect(getSettingBaseline("cosmicSupers")).toBe(64);
     expect(getSettingBaseline("fantasy")).toBe(33);
   });
 
@@ -164,5 +175,9 @@ describe("setting packs", () => {
     expect(getSettingPack("nearFuture").markers?.types?.["warp-storm"]?.multiplier).toBe(0);
     expect(getSettingPack("astralTrek").markers?.types?.["listening-array"]?.reading).toBe("Subspace Array");
     expect(getSettingPack("swordAndPlanet").markers?.types?.ruins?.reading).toBe("Elder Citadel");
+    expect(getSettingPack("cosmicSupers").markers?.types?.["listening-array"]?.reading).toBe("Watch Beacon");
+    expect(getSettingPack("cosmicSupers").markers?.types?.dungeons?.reading).toBe("Supervillain Lair");
+    expect(getSettingPack("cosmicSupers").markers?.types?.["hill-monsters"]?.multiplier).toBe(0);
+    expect(getSettingPack("cosmicSupers").markers?.families?.phenomena?.leads?.length).toBeGreaterThan(0);
   });
 });
