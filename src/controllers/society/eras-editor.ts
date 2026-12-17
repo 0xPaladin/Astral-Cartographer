@@ -8,7 +8,13 @@ import { Csv } from "@/services/io/csv";
 import { eraName } from "@/ui/development-view";
 import { Dialog } from "@/ui/dialog/dialog";
 import { bindColumnSorting, sortDataByColumns } from "@/ui/dialog/sorting";
-import { type EditorColumn, getRowId, initColumnVisibility, renderEditorHeader } from "@/ui/dialog/table";
+import {
+  type EditorColumn,
+  getRowId,
+  initColumnVisibility,
+  renderEditorHeader,
+  syncTableEditorColumns
+} from "@/ui/dialog/table";
 import { tip } from "@/ui/tooltips";
 import { t } from "@/utils/i18n";
 import { ensureEl, findEl } from "@/utils/node-utils";
@@ -101,6 +107,7 @@ function renderEras(): void {
   body.querySelectorAll<HTMLInputElement>(".eraName").forEach(input => {
     input.addEventListener("change", onNameChange);
   });
+  syncTableEditorColumns(dialogId);
 }
 
 function onNameChange(this: HTMLInputElement): void {

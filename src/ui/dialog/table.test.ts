@@ -250,6 +250,19 @@ describe("buildTracks", () => {
       "min-content minmax(min-content, 1fr) minmax(min-content, 1fr) minmax(min-content, 1fr) min-content"
     );
   });
+
+  it("uses measured max min-content pixels for every visible column when provided", () => {
+    const px = new Map([
+      ["locate", 22],
+      ["name", 145],
+      ["group", 90],
+      ["length", 72],
+      ["actions", 36]
+    ]);
+    expect(buildTracks(COLUMNS, new Set(), px)).toBe(
+      "22px minmax(145px, 1fr) minmax(90px, 1fr) minmax(72px, 1fr) 36px"
+    );
+  });
 });
 
 describe("getLastVisibleIndex", () => {

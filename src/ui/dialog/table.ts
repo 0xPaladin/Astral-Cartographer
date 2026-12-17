@@ -50,6 +50,7 @@ export function initEditorTable<T>({
     const start = (page - 1) * size;
     current = { rows: all.slice(start, start + size), all, page, totalPages, total };
     onUpdate(current);
+    syncTableEditorColumns(dialogId);
     const dialog = findEl(dialogId);
     if (dialog && dialog !== watched) {
       watched = dialog;
@@ -124,11 +125,19 @@ export type EditorColumn<T = never> = {
   marginLeft?: string;
 };
 
-export function buildTracks(columns: EditorColumn[], hidden: Set<string>, ignoreMinWidth = false): string {
+export function buildTracks(
+  columns: EditorColumn[],
+  hidden: Set<string>,
+  minPx?: Map<string, number> | boolean
+): string {
+  const ignoreWidth = minPx === true || minPx instanceof Map;
+  const pxMap = minPx instanceof Map ? minPx : undefined;
   return columns
     .filter(column => !hidden.has(column.key))
     .map(column => {
-      if (ignoreMinWidth) return column.label ? "minmax(min-content, 1fr)" : "min-content";
+      const px = pxMap?.get(column.key);
+      if (px && px > 0) return column.label ? `minmax(${px}px, 1fr)` : `${px}px`;
+      if (ignoreWidth) return column.label ? "minmax(min-content, 1fr)" : "min-content";
       if (!column.width) return "minmax(min-content, 1fr)";
       return column.label ? `minmax(${column.width}, 1fr)` : `minmax(${column.width}, ${column.width})`;
     })
@@ -233,6 +242,42 @@ function effectiveHidden(dialogId: string): Set<string> {
   return hidden;
 }
 
+/** Measure each visible column's max min-content width across header and rows, then align all tracks */
+export function syncTableEditorColumns(dialogId: string): void {
+  const dialog = findEl(dialogId);
+  if (!dialog?.classList?.contains("tableEditorDialog")) return;
+  const entry = dialogColumnsRegistry.get(dialogId);
+  const header = findEl(`${dialogId}Header`);
+  if (!entry || !header) return;
+
+  const hidden = effectiveHidden(dialogId);
+  const visible = entry.columns.filter(column => !hidden.has(column.key));
+  if (!visible.length) return;
+
+  // Measure using pure min-content tracks so neither 1fr stretching nor row differences pollute cell widths
+  dialog.style.setProperty("--table-columns", visible.map(() => "min-content").join(" "));
+
+  const measureCell = (el: HTMLElement) => {
+    const rectWidth = typeof el.getBoundingClientRect === "function" ? el.getBoundingClientRect().width : 0;
+    return Math.ceil(Math.max(el.scrollWidth || 0, rectWidth || 0));
+  };
+
+  const minPx = new Map<string, number>();
+  for (const column of visible) {
+    const escaped =
+      typeof CSS !== "undefined" && typeof CSS.escape === "function" ? CSS.escape(column.key) : column.key;
+    let needed = 0;
+    const headerCell = header.querySelector<HTMLElement>(`:scope > [data-col="${escaped}"]`);
+    if (headerCell) needed = Math.max(needed, measureCell(headerCell));
+    for (const cell of dialog.querySelectorAll<HTMLElement>(`.states > [data-col="${escaped}"]`)) {
+      needed = Math.max(needed, measureCell(cell));
+    }
+    if (needed > 0) minPx.set(column.key, needed);
+  }
+
+  dialog.style.setProperty("--table-columns", buildTracks(entry.columns, hidden, minPx));
+}
+
 function applyColumnVisibility(dialogId: string, hidden: Set<string>): void {
   const dialog = findEl(dialogId);
   const styleId = `${dialogId}ColumnsStyle`;
@@ -262,6 +307,7 @@ function applyColumnVisibility(dialogId: string, hidden: Set<string>): void {
     const popup = findEl(`${dialogId}ColumnsPicker`);
     if (popup) button.insertAdjacentElement("afterend", popup);
   }
+  if (isStandardTable) syncTableEditorColumns(dialogId);
 }
 
 export function setModeHiddenColumns(dialogId: string, keys: string[]): void {

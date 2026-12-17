@@ -9,7 +9,7 @@ import { Dialog } from "@/ui/dialog/dialog";
 
 import { limitationTip, pickLimitation } from "@/ui/dialog/limitation-picker";
 import { bindColumnSorting, sortDataByColumns } from "@/ui/dialog/sorting";
-import { type EditorColumn, initColumnVisibility, renderEditorHeader } from "@/ui/dialog/table";
+import { type EditorColumn, initColumnVisibility, renderEditorHeader, syncTableEditorColumns } from "@/ui/dialog/table";
 import { sortableList } from "@/ui/sortable-list";
 import { sentences, t } from "@/utils/i18n";
 import { ensureEl } from "@/utils/node-utils";
@@ -178,6 +178,7 @@ function render(): void {
   );
 
   void fitReliefArt(body, styles.relief.options.set);
+  syncTableEditorColumns(dialogId);
 }
 
 const biomesLabel = ({ biomes }: ReliefRule) =>
