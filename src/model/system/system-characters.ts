@@ -95,20 +95,47 @@ export function buildSystemHeroSheet(seed: string, archetype: HeroArchetypeId = 
   };
 }
 
-const ARCHETYPES_BY_TEMPLATE: Record<string, HeroArchetypeId> = {
-  artisans_guild: "factor",
-  caravan_crew: "factor",
-  ship_crew: "ranger",
-  bounty_hunters: "ranger",
-  hunting_party: "ranger",
-  thieves_guild: "shadow",
-  vagabonds: "shadow",
-  cult: "priest",
-  entourage: "envoy",
-  mercenary_company: "warden",
-  brute_squad: "warden",
-  cabal: "warlock"
+interface OrgCharacterProfile {
+  archetype: HeroArchetypeId;
+  role: HistoricalRoleType;
+  hero?: boolean;
+}
+
+const ORG_CHARACTER_PROFILES: Record<string, OrgCharacterProfile> = {
+  artisans_guild: { archetype: "factor", role: "specialist" },
+  caravan_crew: { archetype: "factor", role: "specialist" },
+  ship_crew: { archetype: "ranger", role: "specialist" },
+  bounty_hunters: { archetype: "ranger", role: "adventurer", hero: true },
+  hunting_party: { archetype: "ranger", role: "adventurer" },
+  thieves_guild: { archetype: "shadow", role: "agent" },
+  vagabonds: { archetype: "shadow", role: "adventurer" },
+  cult: { archetype: "priest", role: "prophet" },
+  entourage: { archetype: "envoy", role: "specialist" },
+  mercenary_company: { archetype: "warden", role: "general", hero: true },
+  brute_squad: { archetype: "warden", role: "general" },
+  cabal: { archetype: "warlock", role: "specialist", hero: true },
+  fight_club: { archetype: "freeblade", role: "adventurer" },
+  theater_company: { archetype: "envoy", role: "specialist" },
+  megacorp: { archetype: "factor", role: "specialist" },
+  trade_league: { archetype: "factor", role: "specialist" },
+  colonial_company: { archetype: "ranger", role: "adventurer" },
+  research_institute: { archetype: "scholar", role: "specialist", hero: true },
+  intelligence_agency: { archetype: "shadow", role: "agent", hero: true },
+  labor_combine: { archetype: "warden", role: "specialist" },
+  media_network: { archetype: "envoy", role: "specialist" },
+  ai_collective: { archetype: "alchemist", role: "specialist", hero: true },
+  xeno_order: { archetype: "scholar", role: "prophet", hero: true },
+  ai_order: { archetype: "priest", role: "prophet", hero: true }
 };
+
+export function systemCharacterProfileForTemplate(
+  templateId: string | undefined,
+  allegiance?: SystemOrganization["allegiance"]
+): OrgCharacterProfile {
+  const profile = templateId ? ORG_CHARACTER_PROFILES[templateId] : undefined;
+  if (profile) return profile;
+  return { archetype: "freeblade", role: allegiance === "clandestine" ? "agent" : "specialist" };
+}
 
 /** Deterministically seed system-level characters from polities and system organizations. */
 export function generateSystemCharacters(input: {
@@ -167,20 +194,11 @@ export function generateSystemCharacters(input: {
     const alignment = rollAlignment(rng, org.alignment ?? culture?.alignment);
     const { virtues, vices } = rollFigureTraits(rng, alignment);
     const age = Math.floor(24 + rng.next() * 24);
-    const templateId = org.templateId ?? "";
-    const isHero =
-      templateId === "bounty_hunters" || templateId === "mercenary_company" || templateId === "cabal" || idx <= 3;
-    const archetype = ARCHETYPES_BY_TEMPLATE[templateId] ?? "freeblade";
+    const profile = systemCharacterProfileForTemplate(org.templateId, org.allegiance);
+    const isHero = Boolean(profile.hero || idx <= 3);
+    const archetype = profile.archetype;
     const roleType: HistoricalRoleType =
-      templateId === "mercenary_company"
-        ? "general"
-        : templateId === "bounty_hunters" || templateId === "hunting_party"
-          ? "adventurer"
-          : templateId === "cult"
-            ? "prophet"
-            : templateId === "thieves_guild" || org.allegiance === "clandestine"
-              ? "agent"
-              : "specialist";
+      org.allegiance === "clandestine" && !profile.hero && profile.role === "specialist" ? "agent" : profile.role;
 
     const charId = `sys-char-${idx}`;
     characters.push({

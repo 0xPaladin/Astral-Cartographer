@@ -217,5 +217,5 @@ seedSystemStructures()          rebuildModelSociety()               seedSystemDe
 
 - Sector-level economy multipliers from hooks or tags (e.g. `forge-world` modifying `burg.product` or sector trade prices).
 - Generating `orbital` / `ringworld` / `dyson` megastructures automatically from hooks or tags (stays user-authored).
-- Hook/tag-driven character rosters beyond what `generateSystemCharacters` already derives from the generated organizations.
+- Hook/tag-driven standalone character rosters beyond what `generateSystemCharacters` derives from generated organizations (all 24 PF & sci-fi org packages map to hero archetypes and historical roles in `system-characters.ts`).
 - Automatically creating sector-level `pack.factions` or PF2e `burg.kingdom` settlement lots from hooks or tags.
