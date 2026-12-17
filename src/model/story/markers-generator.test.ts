@@ -1,7 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { ANOMALY_DIVIDER, resolveMarkerReading } from "@/data/astral-markers";
 import { BURIAL_KINDS } from "@/data/burials";
 import { BRIGAND_ANIMALS, HILL_MONSTER_SPECIES } from "@/data/markers";
+import { SETTING_PACKS } from "@/data/settings";
 import { Goods } from "@/model/economy/goods-generator";
+import { Icons } from "@/model/icons";
 import { Names } from "@/model/society/names-generator";
 import { ensureGenerated } from "./marker-content";
 import type { Marker } from "./markers-generator";
@@ -858,5 +861,74 @@ describe("MarkersModule bandits", () => {
     expect(marker.generated?.meta?.locality).toBe("coastal");
     expect(marker.generated?.html).toBeUndefined();
     expect(ensureGenerated(marker)).toContain("Alternate bandit profile");
+  });
+});
+
+describe("MarkersModule sci-fi setting-native generation", () => {
+  afterEach(() => {
+    options.generation.setting = "fantasy";
+    (Markers as any).resetConfig();
+  });
+
+  it("generates top-level sci-fi legends, names, and icons without <hr> or fantasy sub-recipes", async () => {
+    await import("./markers-generator");
+    (Markers as any).resetConfig();
+    options.map.seed = "SciFiMarkerSeed";
+    options.generation.setting = "grimdark";
+    options.map.lore.history = { mode: "none", echoes: false, realms: 0 } as any;
+    const prevMarkers = SETTING_PACKS.grimdark.markers;
+    SETTING_PACKS.grimdark.markers = {
+      types: {
+        dungeons: {
+          reading: "Space Hulk",
+          icon: "🛰️",
+          names: ["{state} Drifting Hulk"],
+          leads: ["Crushed Crusade hulls drift out of the dark."],
+          codas: ["Inquisitorial pickets hold orbit."]
+        },
+        volcanoes: { multiplier: 0 }
+      }
+    };
+
+    try {
+      globalThis.pack = {
+        cells: {
+          i: Uint16Array.from([0, 1]),
+          h: Uint8Array.from([20, 45]),
+          t: Int8Array.from([0, 2]),
+          c: [[1], [0]],
+          p: [
+            [10, 10],
+            [50, 50]
+          ],
+          state: Uint16Array.from([0, 1]),
+          culture: Uint16Array.from([0, 1]),
+          religion: Uint16Array.from([0, 0]),
+          burg: Uint16Array.from([0, 1]),
+          good: Uint16Array.from([0, 0]),
+          biome: Uint8Array.from([0, 5]),
+          pop: Float32Array.from([0, 10])
+        },
+        states: [undefined, { i: 1, name: "Segmentum Brass" }],
+        cultures: [undefined, { i: 1, name: "Voidborn" }],
+        religions: [undefined],
+        burgs: [undefined, { i: 1, name: "Bastion IX", cell: 1 }],
+        biomes: [{ name: "" }, { name: "" }, { name: "" }, { name: "" }, { name: "" }, { name: "Forest" }],
+        markers: []
+      } as any;
+
+      const added = Markers.add({ type: "dungeons", cell: 1 } as Marker);
+      const expectedIcon = Icons.reference(resolveMarkerReading("dungeons", "grimdark")!.icon);
+      expect(added.icon).toBe(expectedIcon);
+      expect(added.name).toBe("Segmentum Brass Drifting Hulk");
+      expect(added.note).toBe("Crushed Crusade hulls drift out of the dark. Inquisitorial pickets hold orbit.");
+      expect(added.note).not.toContain(ANOMALY_DIVIDER);
+      expect(added.generated).toBeUndefined();
+
+      // Suppressing a type via multiplier: 0 skips it when generating
+      expect(SETTING_PACKS.grimdark.markers.types?.volcanoes?.multiplier).toBe(0);
+    } finally {
+      SETTING_PACKS.grimdark.markers = prevMarkers;
+    }
   });
 });

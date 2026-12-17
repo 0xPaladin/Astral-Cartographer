@@ -50,7 +50,8 @@ function open(markerI?: number, target?: Element): void {
 function renderDialog(): void {
   Dialog.destroy("markerEditor");
 
-  const reading = readingOf(selectedMarker.type);
+  const settingId = typeof options === "undefined" ? undefined : options?.generation?.setting;
+  const reading = readingOf(selectedMarker.type, settingId);
   const typeTip = `Marker type. Style changes will apply to all markers of the same type. Leave blank if the marker is unique${
     isAstralView() && reading ? `. On this chart: ${reading.reading}` : ""
   }`;

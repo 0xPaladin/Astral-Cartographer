@@ -102,7 +102,8 @@ function reconcileMarkers({ root, bounds }: ViewportRenderContext): void {
 /** The anomaly icon while Astral is on; only a type's default icon is re-read, a user's pick wins */
 function astralIcon(marker: Marker): string | undefined {
   if (!isAstralView()) return undefined;
-  const reading = readingOf(marker.type);
+  const settingId = typeof options === "undefined" ? undefined : options?.generation?.setting;
+  const reading = readingOf(marker.type, settingId);
   if (!reading) return undefined;
   const config = Markers.getConfig().find(entry => entry.type === marker.type);
   const isDefault =

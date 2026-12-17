@@ -1,4 +1,10 @@
 import { mean } from "d3";
+import {
+  type MarkerLegendContext,
+  resolveAstralLegend,
+  resolveMarkerReading,
+  resolveMarkerTitle
+} from "@/data/astral-markers";
 import { BURIAL_KINDS, type BurialKind } from "@/data/burials";
 import {
   BRIDGE_ADJECTIVES,
@@ -42,6 +48,7 @@ import {
   WATER_SOURCE_TYPES,
   WATERFALL_DESCRIPTIONS
 } from "@/data/markers";
+import { getSettingPack } from "@/data/settings";
 import { DEAL_KINDS, Deals } from "@/model/economy/deals";
 import { Goods } from "@/model/economy/goods-generator";
 import { Markets } from "@/model/economy/markets-generator";
@@ -281,12 +288,57 @@ class MarkersModule {
     Pack.markChanged();
   }
 
+  private activeSetting() {
+    const settingId = typeof options === "undefined" ? undefined : options.generation?.setting;
+    return getSettingPack(settingId);
+  }
+
+  private markerCellContext(cell: number): MarkerLegendContext {
+    const stateId = pack.cells?.state?.[cell] ?? 0;
+    const cultureId = pack.cells?.culture?.[cell] ?? 0;
+    const religionId = pack.cells?.religion?.[cell] ?? 0;
+    const burgId = pack.cells?.burg?.[cell] ?? 0;
+    const goodId = pack.cells?.good?.[cell] ?? 0;
+    const state = stateId > 0 && !pack.states?.[stateId]?.removed ? pack.states?.[stateId]?.name : undefined;
+    const culture =
+      cultureId > 0 && !pack.cultures?.[cultureId]?.removed ? pack.cultures?.[cultureId]?.name : undefined;
+    const religion =
+      religionId > 0 && !pack.religions?.[religionId]?.removed ? pack.religions?.[religionId]?.name : undefined;
+    const burg = burgId > 0 && !pack.burgs?.[burgId]?.removed ? pack.burgs?.[burgId]?.name : undefined;
+    const good = goodId > 0 && typeof options !== "undefined" ? options?.map?.goods?.[goodId]?.name : undefined;
+    return { state, culture, religion, burg, good };
+  }
+
+  private populateSettingMarker(marker: Marker, cell: number, settingId: string): void {
+    if (marker.type === "party") {
+      marker.name = marker.name && marker.name !== "Party" ? marker.name : "Survey Expedition";
+      if (!marker.note) marker.note = "Current coordinates of the active survey expedition.";
+      return;
+    }
+    const ctx = this.markerCellContext(cell);
+    const mapSeed = typeof options === "undefined" ? "sector" : (options?.map?.seed ?? "sector");
+    const seed = `${mapSeed}|${marker.i}|${cell}|${marker.type}`;
+    const reading = resolveMarkerReading(marker.type, settingId);
+    const title = resolveMarkerTitle(marker.type, seed, settingId, ctx);
+    const legend = resolveAstralLegend(marker.type, seed, settingId, ctx);
+    if (!marker.name || marker.name === getDefaultMarkerName(marker.type)) {
+      marker.name = title ?? (reading ? capitalize(reading.reading) : marker.name);
+    }
+    if (!marker.note && legend) marker.note = legend;
+  }
+
   add(marker: Marker) {
     const base = this.config.find(c => c.type === marker.type);
     if (base) {
-      const { icon, type, dx, dy, px, size, pin, fill, stroke } = base;
+      const setting = this.activeSetting();
+      const reading = setting.sciFi ? resolveMarkerReading(base.type, setting.id) : undefined;
+      const ovIcon = setting.markers?.types?.[base.type]?.icon;
+      const icon =
+        setting.sciFi && reading ? Icons.reference(reading.icon) : ovIcon ? Icons.reference(ovIcon) : base.icon;
+      const { type, dx, dy, px, size, pin, fill, stroke } = base;
       marker = this.addMarker({ icon, type, dx, dy, px, size, pin, fill, stroke }, marker)!; // a full marker has its cell
-      base.add(marker, marker.cell);
+      if (setting.sciFi) this.populateSettingMarker(marker, marker.cell, setting.id);
+      else base.add(marker, marker.cell);
       Pack.markChanged();
       return marker;
     }
@@ -1017,22 +1069,33 @@ class MarkersModule {
     // when the chronicle echoes history onto the map, it places the ruins and battlefields itself
     const { mode, echoes, realms } = options.map.lore.history;
     const ownsHistoryMarkers = echoes && (mode === "epochs" || realms > 0);
+    const setting = this.activeSetting();
+    const sciFi = setting.sciFi;
     this.config.forEach(
       ({ type, icon, dx, dy, px, size, pin, fill, stroke, min, each, multiplier, list, weight, add }) => {
-        if (multiplier === 0) return;
+        const ov = setting.markers?.types?.[type];
+        const effectiveMultiplier = ov?.multiplier ?? multiplier;
+        if (effectiveMultiplier === 0) return;
         if (ownsHistoryMarkers && (type === "ruins" || type === "battlefields")) return;
+
+        const effectiveMin = ov?.min ?? min;
+        const effectiveEach = ov?.each ?? each;
+        const reading = sciFi ? resolveMarkerReading(type, setting.id) : undefined;
+        const effectiveIcon =
+          sciFi && reading ? Icons.reference(reading.icon) : ov?.icon ? Icons.reference(ov.icon) : icon;
 
         const candidates = Array.from(list(pack));
         const weights = weight && candidates.map(weight);
-        let quantity = this.getQuantity(candidates, min, each, multiplier);
+        let quantity = this.getQuantity(candidates, effectiveMin, effectiveEach, effectiveMultiplier);
         // uncomment for debugging:
         // console.info(`${icon} ${type}: each ${each} of ${candidates.length}, min ${min} candidates. Got ${quantity}`);
 
         while (quantity && candidates.length) {
           const [cell] = weights ? this.extractWeighted(candidates, weights) : this.extractAnyElement(candidates);
-          const marker = this.addMarker({ icon, type, dx, dy, px, size, pin, fill, stroke }, { cell });
+          const marker = this.addMarker({ icon: effectiveIcon, type, dx, dy, px, size, pin, fill, stroke }, { cell });
           if (!marker) continue;
-          add(marker, cell);
+          if (sciFi) this.populateSettingMarker(marker, cell, setting.id);
+          else add(marker, cell);
           quantity--;
         }
       }

@@ -2,7 +2,7 @@
 // World tags consume the original nine-fact subset; system hooks consume the extended vocabulary.
 // See docs/plans/system-hooks.md §4.3.
 
-import { ANOMALY_FAMILIES } from "@/data/astral-markers";
+import { resolveMarkerFamily } from "@/data/astral-markers";
 import type { SystemHookRequirement } from "@/data/system-hooks";
 import type { WorldTagRequirement } from "@/data/world-tags";
 import { isCoreOrCapital, systemHabitable } from "@/model/physical/astral-naming";
@@ -179,11 +179,12 @@ export function nearbyAnomalyFamilies(
 ): Set<string> {
   const families = new Set<string>();
   if (!graph?.markers?.length) return families;
+  const settingId = typeof options === "undefined" ? undefined : options?.generation?.setting;
   const reach = (typeof options === "undefined" ? 1000 : (options?.map?.graph?.width ?? 1000)) * 0.06;
   const reachSq = reach * reach;
   for (const marker of graph.markers) {
     if (marker.hidden) continue;
-    const family = ANOMALY_FAMILIES[marker.type];
+    const family = resolveMarkerFamily(marker.type, settingId);
     if (!family) continue;
     if (cell !== undefined && marker.cell === cell) {
       families.add(family);
