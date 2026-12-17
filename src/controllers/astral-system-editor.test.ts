@@ -31,6 +31,25 @@ let mockShellState: { system: unknown; activeSystemBurgId: number | null } = {
   system: null,
   activeSystemBurgId: null
 };
+type MockSocietyMeta = {
+  settingId: string;
+  regime: string;
+  requestedRegime: string;
+  cultureSet: string;
+  cultureRegimeLabel: string;
+  cultureSetLabel: string;
+};
+let mockSocietyMeta: MockSocietyMeta = {
+  settingId: "astralTrek",
+  regime: "sectorColony",
+  requestedRegime: "auto",
+  cultureSet: "astralTrek",
+  cultureRegimeLabel: "Auto",
+  cultureSetLabel: "AstralTrek"
+};
+const setSocietyOptionsMock = vi.fn(
+  (_burgId: number, _patch: { cultureRegime?: string; cultureSet?: string | null }) => {}
+);
 function emitShellSystem(activeSystemBurgId: number | null, system: unknown): void {
   mockShellState = { activeSystemBurgId, system };
   for (const listener of shellListeners) listener(mockShellState);
@@ -44,6 +63,9 @@ vi.mock("@/shell/shell-state", () => ({
       return () => shellListeners.delete(listener);
     },
     isSystemPopulationTopDown: () => true,
+    getSystemSocietyMeta: () => mockSocietyMeta,
+    setSectorSystemSocietyOptions: (burgId: number, patch: { cultureRegime?: string; cultureSet?: string | null }) =>
+      setSocietyOptionsMock(burgId, patch),
     ensureSystemModel: vi.fn(),
     enterSystemFromSector: vi.fn()
   }
@@ -77,8 +99,17 @@ import { AstralSystemEditor } from "./astral-system-editor";
 describe("AstralSystemEditor Reason block", () => {
   beforeEach(() => {
     tipMock.mockReset();
+    setSocietyOptionsMock.mockReset();
     shellListeners.clear();
     mockShellState = { system: null, activeSystemBurgId: null };
+    mockSocietyMeta = {
+      settingId: "astralTrek",
+      regime: "sectorColony",
+      requestedRegime: "auto",
+      cultureSet: "astralTrek",
+      cultureRegimeLabel: "Auto",
+      cultureSetLabel: "AstralTrek"
+    };
     document.body.innerHTML = `<div id="dialogs"></div>`;
     vi.stubGlobal("options", {
       app: { mode: null },
@@ -179,6 +210,65 @@ describe("AstralSystemEditor Reason block", () => {
     expect(tipMock).toHaveBeenCalledWith(expect.stringContaining("no-such-hook"), false, "error");
     expect((pack.burgs[1] as { systemHook?: string }).systemHook).toBe(rolledId);
     expect(select.value).toBe(rolledId);
+  });
+
+  it("puts class and name on the second line and the society fields on the next line", () => {
+    AstralSystemEditor.open(1);
+
+    const classLine = document.getElementById("systemClass")!.parentElement!.parentElement!;
+    expect(document.getElementById("systemName")!.parentElement!.parentElement).toBe(classLine);
+    const regime = document.getElementById("systemRegime") as HTMLSelectElement;
+    const cultureSet = document.getElementById("systemCultureSet") as HTMLSelectElement;
+    const culture = document.getElementById("systemPeople") as HTMLSelectElement;
+    const population = document.getElementById("systemPopulation") as HTMLInputElement;
+    const societyLine = regime.parentElement!.parentElement!;
+    expect(societyLine.previousElementSibling).toBe(classLine);
+    expect(cultureSet.parentElement!.parentElement).toBe(societyLine);
+    expect(culture.parentElement!.parentElement).toBe(societyLine);
+    expect(population.parentElement!.parentElement).toBe(societyLine);
+    expect(regime.value).toBe("auto");
+    expect(cultureSet.disabled).toBe(true);
+    expect(culture.disabled).toBe(false);
+  });
+
+  it("enables the culture set and disables culture for an explicit regime", () => {
+    setSocietyOptionsMock.mockImplementation((_burgId, patch) => {
+      if (patch.cultureRegime) {
+        mockSocietyMeta = {
+          ...mockSocietyMeta,
+          requestedRegime: patch.cultureRegime,
+          regime: patch.cultureRegime === "auto" ? "sectorColony" : patch.cultureRegime,
+          cultureSet:
+            patch.cultureRegime === "swordAndPlanet"
+              ? "rpgFantasy"
+              : patch.cultureRegime === "nearFuture"
+                ? "world"
+                : mockSocietyMeta.cultureSet
+        };
+      }
+      if (patch.cultureSet) mockSocietyMeta = { ...mockSocietyMeta, cultureSet: patch.cultureSet };
+    });
+    AstralSystemEditor.open(1);
+
+    const regime = document.getElementById("systemRegime") as HTMLSelectElement;
+    const cultureSet = document.getElementById("systemCultureSet") as HTMLSelectElement;
+    const culture = document.getElementById("systemPeople") as HTMLSelectElement;
+    regime.value = "swordAndPlanet";
+    regime.dispatchEvent(new Event("change"));
+    expect(setSocietyOptionsMock).toHaveBeenLastCalledWith(1, { cultureRegime: "swordAndPlanet" });
+    expect(cultureSet.disabled).toBe(false);
+    expect(cultureSet.value).toBe("rpgFantasy");
+    expect(culture.disabled).toBe(true);
+
+    cultureSet.value = "highFantasy";
+    cultureSet.dispatchEvent(new Event("change"));
+    expect(setSocietyOptionsMock).toHaveBeenLastCalledWith(1, { cultureSet: "highFantasy" });
+    expect(cultureSet.value).toBe("highFantasy");
+
+    regime.value = "auto";
+    regime.dispatchEvent(new Event("change"));
+    expect(cultureSet.disabled).toBe(true);
+    expect(culture.disabled).toBe(false);
   });
 
   it("refreshes installation icons when developments change in the hydrated system", () => {

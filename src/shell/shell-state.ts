@@ -121,6 +121,7 @@ import {
   type VesselClass
 } from "@/model/astral/sector-vessels";
 import { Goods } from "@/model/economy/goods-generator";
+import { SystemEconomy } from "@/model/economy/system-economy";
 import { Pack } from "@/model/graph/pack-generator";
 import { registerMap } from "@/model/map-history";
 import { Options } from "@/model/options/options-model";
@@ -774,6 +775,8 @@ export class AstralShellController {
   private readonly systemParks = new Map<number, ParkedSystemSession>();
   /** per-system regime overrides chosen in the Star Systems overview */
   private readonly sectorSystemRegimes = new Map<number, SystemCultureRegime>();
+  /** per-system culture set overrides chosen for an explicit regime */
+  private readonly sectorSystemCultureSets = new Map<number, string>();
   /** mobile mega-capital vessels tracked across the active star sector */
   private sectorVessels: SectorVessel[] = [];
   /** sector polity/culture/religion context bound to worlds opened from a star system */
@@ -1748,7 +1751,11 @@ export class AstralShellController {
     const sectorSetting = this.state.civSetting;
     const resolvedRegime = resolveSystemRegime(requestedRegime, { sectorSetting, originContext, isSolPreset });
     const settingId = resolveSettingForRegime(resolvedRegime, sectorSetting);
-    const explicitSet = active?.cultureSet ?? parked?.cultureSet ?? this.state.systemCultureSet;
+    const explicitSet =
+      active?.cultureSet ??
+      parked?.cultureSet ??
+      this.sectorSystemCultureSets.get(burgId) ??
+      this.state.systemCultureSet;
     const cultureSet =
       requestedRegime === "auto" || !explicitSet
         ? defaultSystemCultureSetForRegime(requestedRegime, {
@@ -1785,9 +1792,9 @@ export class AstralShellController {
     const active = this.state.activeSystemBurgId === burgId ? this.state.system : null;
     const parked = this.systemParks.get(burgId)?.model;
     return (
+      this.sectorSystemRegimes.get(burgId) ??
       active?.society?.requestedRegime ??
       parked?.society?.requestedRegime ??
-      this.sectorSystemRegimes.get(burgId) ??
       this.state.systemCultureRegime
     );
   }
@@ -1812,10 +1819,49 @@ export class AstralShellController {
 
   /** Set a sector system's requested regime from the Star Systems overview. */
   setSectorSystemRegime(burgId: number, regime: SystemCultureRegime): void {
-    this.sectorSystemRegimes.set(burgId, regime);
-    const park = this.systemParks.get(burgId);
-    if (park)
-      this.systemParks.set(burgId, { ...park, model: updateModelSociety(park.model, { cultureRegime: regime }) });
+    this.setSectorSystemSocietyOptions(burgId, { cultureRegime: regime });
+  }
+
+  /** Change a sector system's regime or culture set, regenerate its model, and refresh the economy. */
+  setSectorSystemSocietyOptions(
+    burgId: number,
+    patch: { cultureRegime?: SystemCultureRegime; cultureSet?: string | null }
+  ): void {
+    const sectorPack = this.getSectorPack() ?? (typeof pack === "undefined" ? undefined : pack);
+    if (!sectorPack?.burgs?.[burgId] || sectorPack.burgs[burgId]!.removed) return;
+    const active = this.state.activeSystemBurgId === burgId ? this.state.system : null;
+    const parked = this.systemParks.get(burgId)?.model;
+    const requestedRegime =
+      patch.cultureRegime ??
+      this.sectorSystemRegimes.get(burgId) ??
+      active?.cultureRegime ??
+      parked?.cultureRegime ??
+      this.state.systemCultureRegime;
+    this.sectorSystemRegimes.set(burgId, requestedRegime);
+    const switchingRegime = patch.cultureRegime !== undefined;
+    if (requestedRegime === "auto" || patch.cultureSet === null) {
+      this.sectorSystemCultureSets.delete(burgId);
+    } else if (patch.cultureSet !== undefined) {
+      this.sectorSystemCultureSets.set(burgId, patch.cultureSet);
+    } else if (switchingRegime) {
+      this.sectorSystemCultureSets.delete(burgId);
+    }
+    const originContext = active?.originContext ?? parked?.originContext ?? systemOriginSummary(sectorPack, burgId);
+    const isSolPreset = active?.isSolPreset ?? parked?.isSolPreset;
+    const cultureSet =
+      requestedRegime === "auto"
+        ? null
+        : (this.sectorSystemCultureSets.get(burgId) ??
+          defaultSystemCultureSetForRegime(requestedRegime, {
+            sectorSetting: this.state.civSetting,
+            originContext,
+            isSolPreset,
+            fallback: this.state.civCultureSet
+          }));
+    if (requestedRegime !== "auto" && cultureSet) this.sectorSystemCultureSets.set(burgId, cultureSet);
+    this.refreshSectorSystemSeeds(burgId, { cultureRegime: requestedRegime, cultureSet });
+    Pack.markChanged();
+    SystemEconomy.refresh();
   }
 
   /** Update the active system's culture regime, core worlds, or habitability and recompute its society live. */
@@ -2190,7 +2236,10 @@ export class AstralShellController {
   }
 
   /** Regenerate unlocked structures, developments, and organizations for a burg after its Reason or Tags change. */
-  refreshSectorSystemSeeds(burgId: number): void {
+  refreshSectorSystemSeeds(
+    burgId: number,
+    overrides?: { cultureRegime?: SystemCultureRegime; cultureSet?: string | null }
+  ): void {
     if (this.state.generating) return;
     const sectorPack = this.getSectorPack();
     const burg = sectorPack?.burgs?.[burgId];
@@ -2202,6 +2251,8 @@ export class AstralShellController {
       const nextOriginContext = originContext ?? current.originContext;
       const nextHook = nextOriginContext?.systemHook;
       const nextTags = nextOriginContext?.worldTags;
+      const cultureRegime = overrides?.cultureRegime ?? current.cultureRegime;
+      const cultureSet = overrides?.cultureSet === null ? undefined : (overrides?.cultureSet ?? current.cultureSet);
       return adoptSystem(current.homeworldSurface, {
         systemSeed: current.systemSeed,
         ...(current.societySeed !== undefined ? { societySeed: current.societySeed } : {}),
@@ -2228,8 +2279,8 @@ export class AstralShellController {
         ...(locked.charactersOverride ? { charactersOverride: locked.charactersOverride } : {}),
         ...(locked.portals.length ? { portals: locked.portals } : {}),
         ...(current.dockedVessels?.length ? { dockedVessels: current.dockedVessels } : {}),
-        cultureRegime: current.cultureRegime,
-        cultureSet: current.cultureSet,
+        cultureRegime,
+        ...(cultureSet !== undefined ? { cultureSet } : {}),
         coreWorlds: current.coreWorlds,
         habitabilityBoost: current.habitabilityBoost,
         localCultures: current.localCultures,
@@ -2296,11 +2347,22 @@ export class AstralShellController {
               : {})
           }
         : undefined;
-      const { structures: _s, developments: _d, organizationsOverride: _o, ...restOptions } = saved.options;
+      const {
+        structures: _s,
+        developments: _d,
+        organizationsOverride: _o,
+        cultureRegime: savedRegime,
+        cultureSet: savedSet,
+        ...restOptions
+      } = saved.options;
+      const cultureRegime = overrides?.cultureRegime ?? savedRegime;
+      const cultureSet = overrides?.cultureSet === null ? undefined : (overrides?.cultureSet ?? savedSet);
       this.importedSystems.set(systemSeed, {
         ...saved,
         options: {
           ...restOptions,
+          ...(cultureRegime !== undefined ? { cultureRegime } : {}),
+          ...(cultureSet !== undefined ? { cultureSet } : {}),
           ...(structures ? { structures } : {}),
           ...(developments ? { developments } : {}),
           ...(organizationsOverride ? { organizationsOverride } : {})
@@ -2370,7 +2432,17 @@ export class AstralShellController {
 
     const cultureRegime =
       this.sectorSystemRegimes.get(burgId) ?? saved?.options.cultureRegime ?? this.state.systemCultureRegime;
-    const cultureSet = saved?.options.cultureSet ?? this.state.systemCultureSet;
+    const explicitCultureSet =
+      this.sectorSystemCultureSets.get(burgId) ?? saved?.options.cultureSet ?? this.state.systemCultureSet;
+    const cultureSet =
+      cultureRegime === "auto"
+        ? undefined
+        : (explicitCultureSet ??
+          defaultSystemCultureSetForRegime(cultureRegime, {
+            sectorSetting: this.state.civSetting,
+            originContext,
+            fallback: this.state.civCultureSet
+          }));
     const coreWorlds = saved?.options.coreWorlds ?? this.state.systemCoreWorlds;
     const habitabilityBoost =
       saved?.options.habitabilityBoost ??
@@ -4344,6 +4416,7 @@ export class AstralShellController {
           ...(locked.structures ? { structures: locked.structures } : {}),
           ...(locked.developments ? { developments: locked.developments } : {}),
           ...(model.cultureRegime !== undefined ? { cultureRegime: model.cultureRegime } : {}),
+          ...(model.cultureSet !== undefined ? { cultureSet: model.cultureSet } : {}),
           ...(model.coreWorlds !== undefined ? { coreWorlds: model.coreWorlds } : {}),
           ...(locked.societyOverride !== undefined ? { societyOverride: locked.societyOverride } : {}),
           ...(locked.routesOverride !== undefined ? { routesOverride: locked.routesOverride } : {}),
@@ -4443,6 +4516,7 @@ export class AstralShellController {
       ...(locked.structures ? { structures: locked.structures } : {}),
       ...(locked.developments ? { developments: locked.developments } : {}),
       ...(model.cultureRegime !== undefined ? { cultureRegime: model.cultureRegime } : {}),
+      ...(model.cultureSet !== undefined ? { cultureSet: model.cultureSet } : {}),
       ...(model.coreWorlds !== undefined ? { coreWorlds: model.coreWorlds } : {}),
       ...(locked.societyOverride !== undefined ? { societyOverride: locked.societyOverride } : {}),
       ...(model.originEconomy ? { originEconomy: model.originEconomy } : {}),
