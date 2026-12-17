@@ -12,7 +12,7 @@ market polity stay on the existing model.
 
 **Companions:** [astral-economy-modes.md](astral-economy-modes.md), [system-population.md](system-population.md),
 [astral-goods.md](astral-goods.md), [astral-military.md](astral-military.md),
-[astral-faction-economy.md](astral-faction-economy.md)
+[astral-faction-economy.md](astral-faction-economy.md), [development-economy.md](development-economy.md)
 
 ---
 
