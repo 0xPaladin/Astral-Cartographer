@@ -269,9 +269,6 @@ function renderDialog(): void {
 
   Dialog.destroy("culturesEditor");
   const editorHtml = /* html */ `<div id="culturesEditor" class="dialog stable editorDialog tableEditorDialog">
-    <div id="culturesTopBar" class="editorTopBar">
-      <button id="culturesAdd" data-tip="${sentences(t("Add"), t("Hold Shift to add multiple"))}" class="icon-plus"></button>
-    </div>
     <div id="culturesBody" class="table" data-type="absolute">${renderEditorHeader({ dialogId, columns })}</div>
     <div id="culturesFilters" data-tip="${t("Apply a filter")}" class="editorFilters">
       <label for="culturesSearch" data-tip="${t("Filter by name, ancestry, type, or tag")}">
@@ -299,6 +296,7 @@ function renderDialog(): void {
       <button id="culturesHeirarchy" data-tip="${t("Cultures tree")}" class="icon-sitemap"></button>
       <button id="culturesManually" data-tip="${t("Manually re-assign cultures")}" class="icon-brush"></button>
       <button id="culturesEditNamesBase" data-tip="${t("Edit a database used for names generation")}" class="icon-font"></button>
+      <button id="culturesAdd" data-tip="${sentences(t("Add"), t("Hold Shift to add multiple"))}" class="icon-plus"></button>
       <button id="culturesExport" data-tip="${t("Save data as a CSV file")}" class="icon-download"></button>
       <button id="culturesImport" data-tip="${t("Upload data from a CSV file")}" class="icon-upload"></button>
       <button id="culturesRecalculate" data-tip="${t("Recalculate cultures based on current values of growth-related attributes")}" class="icon-retweet"></button>

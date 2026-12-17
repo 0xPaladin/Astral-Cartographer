@@ -182,9 +182,6 @@ function onSearchInput(): void {
 function renderDialog(): void {
   Dialog.destroy("religionsEditor");
   const editorHtml = /* html */ `<div id="religionsEditor" class="dialog stable editorDialog tableEditorDialog">
-    <div id="religionsTopBar" class="editorTopBar">
-      <button id="religionsAdd" data-tip="${sentences(t("Add"), t("Hold Shift to add multiple"))}" class="icon-plus"></button>
-    </div>
     <div id="religionsBody" class="table" data-type="absolute">${renderEditorHeader({ dialogId, columns })}</div>
     <div id="religionsFilters" data-tip="${t("Apply a filter")}" class="editorFilters">
       <label for="religionsSearch" data-tip="${t("Filter by name, deity, form, type, or tag")}">
@@ -222,6 +219,7 @@ function renderDialog(): void {
       <button id="religionsExtinct" data-tip="${t("Show/hide extinct religions (religions without cells)")}" class="icon-eye-off"></button>
 
       <button id="religionsManually" data-tip="${t("Manually re-assign religions")}" class="icon-brush"></button>
+      <button id="religionsAdd" data-tip="${sentences(t("Add"), t("Hold Shift to add multiple"))}" class="icon-plus"></button>
       <button id="religionsExport" data-tip="${t("Save data as a CSV file")}" class="icon-download"></button>
       <button id="religionsImport" data-tip="${t("Upload data from a CSV file")}" class="icon-upload"></button>
       <button id="religionsRecalculate" data-tip="${t("Recalculate religions based on current values of growth-related attributes")}" class="icon-retweet"></button>

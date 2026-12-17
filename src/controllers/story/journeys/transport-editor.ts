@@ -72,9 +72,6 @@ function renderDialog(): void {
   Dialog.destroy(dialogId);
 
   const html = /* html */ `<div id="${dialogId}" class="dialog stable editorDialog tableEditorDialog">
-    <div id="transportTopBar" class="editorTopBar">
-      <button id="transportAdd" data-tip="${t("Add")}" class="icon-plus"></button>
-    </div>
     <div id="transportBody" class="table">${renderEditorHeader({ dialogId, columns })}</div>
 
     <div id="transportFooter" class="totalLine">
@@ -84,6 +81,7 @@ function renderDialog(): void {
 
     <div id="transportBottom" class="editorToolbar">
       <button id="transportRefresh" data-tip="${t("Refresh")}" class="icon-cw"></button>
+      <button id="transportAdd" data-tip="${t("Add")}" class="icon-plus"></button>
       <button id="transportRestore" data-tip="${t("Restore the default transport types, removing custom ones")}" class="icon-ccw"></button>
       <button id="transportExport" data-tip="${t("Save data as a CSV file")}" class="icon-download"></button>
     </div>

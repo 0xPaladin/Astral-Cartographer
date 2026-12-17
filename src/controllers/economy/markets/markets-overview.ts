@@ -101,9 +101,6 @@ function open(): void {
 function renderDialog(): void {
   Dialog.destroy("marketsOverview");
   const editorHtml = /* html */ `<div id="marketsOverview" class="dialog stable editorDialog tableEditorDialog">
-      <div id="marketsOverviewTopBar" class="editorTopBar">
-        <button id="marketsAdd" data-tip="${sentences(t("Add"), t("Click on a burg on the map"), t("Hold Shift to add multiple"))}" class="icon-plus"></button>
-      </div>
       <div id="marketsOverviewBody" class="table" data-type="absolute" style="cursor:pointer">${renderEditorHeader({ dialogId, columns })}</div>
       <div id="marketsOverviewFooter" class="totalLine">
         <div data-tip="${t("Total number of markets")}" style="margin-left:5px">${t("Markets")}:&nbsp;<span id="marketsOverviewFooterMarkets">0</span></div>
@@ -117,6 +114,7 @@ function renderDialog(): void {
         <button id="marketsOverviewCompare" data-tip="${t("Compare good stock across markets")}" class="icon-chart-bar"></button>
         <button id="marketsOverviewExport" data-tip="${t("Save data as a CSV file")}" class="icon-download"></button>
         <button id="marketsManually" data-tip="${t("Manually re-assign market territories")}" class="icon-brush"></button>
+        <button id="marketsAdd" data-tip="${sentences(t("Add"), t("Click on a burg on the map"), t("Hold Shift to add multiple"))}" class="icon-plus"></button>
         <button id="marketsRegenerate" data-tip="${t("Open regeneration dialog")}" class="icon-arrows-cw"></button>
         ${economyWikiButton("marketsOverviewWiki")}
       </div>

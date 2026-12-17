@@ -108,10 +108,6 @@ function renderDialog(): void {
   Dialog.destroy(dialogId);
 
   const html = /* html */ `<div id="${dialogId}" class="dialog stable editorDialog tableEditorDialog">
-    <div id="journeysTopBar" class="editorTopBar">
-      <button id="journeyCreateNew" data-tip="${t("Create a new journey")}" class="icon-plus"></button>
-      <button id="journeysRemoveAll" data-tip="${t("Remove all unlocked journeys")}" class="icon-trash"></button>
-    </div>
     <div id="journeysBody" class="table">${renderEditorHeader({ dialogId, columns })}</div>
 
     <div id="journeysFilters" class="editorFilters">
@@ -127,11 +123,13 @@ function renderDialog(): void {
 
     <div id="journeysBottom" class="editorToolbar">
       <button id="journeysOverviewRefresh" data-tip="${t("Refresh")}" class="icon-cw"></button>
+      <button id="journeyCreateNew" data-tip="${t("Create a new journey")}" class="icon-plus"></button>
       <button id="journeyGenerateStory" data-tip="${t("Generate a random journey")}" class="icon-shuffle"></button>
       <button id="journeysEditStyle" data-tip="${t("Edit style in Style Editor")}" class="icon-adjust"></button>
       <button id="journeysEditTransport" data-tip="${t("Edit transport types (add custom modes like Magic Carpet)")}" class="icon-cog"></button>
       <button id="journeysExport" data-tip="${t("Save data as a CSV file")}" class="icon-download"></button>
       <button id="journeysLockAll" data-tip="${t("Lock or unlock all journeys")}" class="icon-lock"></button>
+      <button id="journeysRemoveAll" data-tip="${t("Remove all unlocked journeys")}" class="icon-trash"></button>
     </div>
   </div>`;
   ensureEl("dialogs").insertAdjacentHTML("beforeend", html);

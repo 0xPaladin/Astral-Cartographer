@@ -214,9 +214,6 @@ function refreshEditor() {
 function renderDialog(): void {
   Dialog.destroy("goodsEditor");
   const editorHtml = /* html */ `<div id="goodsEditor" class="dialog stable editorDialog tableEditorDialog">
-      <div id="goodsTopBar" class="editorTopBar">
-        <button id="goodsAdd" data-tip="${t("Add")}" class="icon-plus hide"></button>
-      </div>
       <div id="goodsBody" class="table" data-type="absolute">${renderEditorHeader({ dialogId, columns })}</div>
       <div id="goodsFilters" class="editorFilters">
         <label for="goodsSearch" data-tip="${t("Filter by name or tag")}">${t("Search")}: <input id="goodsSearch" type="search" autocomplete="off" /></label>
@@ -240,6 +237,7 @@ function renderDialog(): void {
           data-tip="${Goods.isAstralCatalogue() ? t("Restore Fantasy Goods catalogue") : t("Switch to Astral (Sci-Fi) Goods catalogue")}"
           class="${Goods.isAstralCatalogue() ? "icon-globe" : "icon-rocket"}"
         ></button>
+        <button id="goodsAdd" data-tip="${t("Add")}" class="icon-plus hide"></button>
         <button id="goodsRegenerate" data-tip="${t("Open regeneration dialog")}" class="icon-arrows-cw hide"></button>
         <button id="goodsChains" data-tip="${t("Show production chains graph")}" class="icon-chart-line hide"></button>
         <button id="goodsExport" data-tip="${t("Save data as a CSV file")}" class="icon-download hide"></button>

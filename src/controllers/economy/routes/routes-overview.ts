@@ -107,10 +107,6 @@ function renderDialog(): void {
   Dialog.destroy("routesOverview");
 
   const html = /* html */ `<div id="routesOverview" class="dialog stable editorDialog tableEditorDialog">
-    <div id="routesTopBar" class="editorTopBar">
-      <button id="routesCreateNew" data-tip="${t("Create a new route selecting route cells")}" class="icon-map-pin"></button>
-      <button id="routesRemoveAll" data-tip="${t("Remove all unlocked routes (locked routes are kept)")}" class="icon-trash"></button>
-    </div>
     <div id="routesBody" class="table">${renderEditorHeader({ dialogId, columns })}</div>
     <div id="routesFilters" class="editorFilters">
       <label for="routesSearch" data-tip="${t("Filter by name, group, or tag")}">${t("Search")}: <input id="routesSearch" type="search" /></label>
@@ -121,10 +117,12 @@ function renderDialog(): void {
     </div>
     <div id="routesBottom" class="editorToolbar">
       <button id="routesOverviewRefresh" data-tip="${t("Refresh")}" class="icon-cw"></button>
+      <button id="routesCreateNew" data-tip="${t("Create a new route selecting route cells")}" class="icon-map-pin"></button>
       <button id="routesGroupsEdit" data-tip="${t("Edit route groups and carriage multipliers")}" class="icon-cog"></button>
       <button id="routesExport" data-tip="${t("Save data as a CSV file")}" class="icon-download"></button>
       <button id="routesImport" data-tip="${t("Upload data from a CSV file")}" class="icon-upload"></button>
       <button id="routesLockAll" data-tip="${t("Lock or unlock all routes")}" class="icon-lock"></button>
+      <button id="routesRemoveAll" data-tip="${t("Remove all unlocked routes (locked routes are kept)")}" class="icon-trash"></button>
     </div>
   </div>`;
   ensureEl("dialogs").insertAdjacentHTML("beforeend", html);

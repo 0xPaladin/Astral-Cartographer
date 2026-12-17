@@ -33,7 +33,6 @@ const columns: EditorColumn<State>[] = [
   {
     key: "name",
     label: t("State"),
-    width: "15em",
     permanent: true,
     sortBy: state => state.fullName || state.name,
     sortType: "alpha"
@@ -41,7 +40,6 @@ const columns: EditorColumn<State>[] = [
   {
     key: "relations",
     label: t("Relations"),
-    width: "7.5em",
     permanent: true,
     sortBy: state => state.diplomacy?.[selectedDiplomacyId] ?? "",
     sortType: "alpha"
@@ -117,6 +115,7 @@ function renderDialog(): void {
   initColumnVisibility({
     dialogId,
     columns,
+    autoFit: false,
     onUpdate: () => Dialog.update(dialogId, { position })
   });
 

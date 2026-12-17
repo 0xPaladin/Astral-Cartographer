@@ -93,9 +93,6 @@ function open(): void {
 function renderDialog(): void {
   Dialog.destroy("zonesEditor");
   const editorHtml = /* html */ `<div id="zonesEditor" class="dialog stable editorDialog tableEditorDialog">
-      <div id="zonesTopBar" class="editorTopBar">
-        <button id="zonesAdd" data-tip="${t("Add")}" class="icon-plus"></button>
-      </div>
       <div id="zonesBodySection" class="table" data-type="absolute">${renderEditorHeader({ dialogId, columns })}</div>
       <div id="zonesFilters" class="editorFilters">
         <label for="zonesSearch" data-tip="${t("Filter by description, type, or tag")}">
@@ -131,6 +128,7 @@ function renderDialog(): void {
           class="icon-percent"
         ></button>
         <button id="zonesManually" data-tip="${t("Re-assign zones")}" class="icon-brush"></button>
+        <button id="zonesAdd" data-tip="${t("Add")}" class="icon-plus"></button>
         <button id="zonesExport" data-tip="${t("Save data as a CSV file")}" class="icon-download"></button>
         <button id="zonesImport" data-tip="${t("Upload data from a CSV file")}" class="icon-upload"></button>
       </div>

@@ -132,9 +132,6 @@ function open(): void {
 function renderDialog(): void {
   Dialog.destroy(dialogId);
   const html = /* html */ `<div id="${dialogId}" class="dialog stable editorDialog tableEditorDialog">
-      <div id="biomesTopBar" class="editorTopBar">
-        <button id="biomesAdd" data-tip="${t("Add")}" class="icon-plus"></button>
-      </div>
       <div id="biomesBody" class="table" data-type="absolute">${renderEditorHeader({ dialogId, columns })}</div>
       <div id="biomesFooter" class="totalLine">
         <div data-tip="${t("Number of land biomes")}" style="margin-left: 12px">
@@ -165,6 +162,7 @@ function renderDialog(): void {
           class="icon-brush"
         ></button>
         <button id="biomesReliefRules" data-tip="${t("Edit the relief rules: hills, mountains and other relief placed by elevation")}" class="icon-mountain"></button>
+        <button id="biomesAdd" data-tip="${t("Add")}" class="icon-plus"></button>
         <button
           id="biomesRestore"
           data-tip="${t("Restore the defaults and re-define biomes based on current moisture and temperature")}"

@@ -97,9 +97,6 @@ function renderDialog(): void {
   Dialog.destroy(dialogId);
 
   const html = /* html */ `<div id="${dialogId}" class="dialog stable editorDialog tableEditorDialog">
-    <div id="networksTopBar" class="editorTopBar">
-      <button id="networksCreate" data-tip="${t("Create a network")}" class="icon-plus"></button>
-    </div>
     <div id="networksBody" class="table">${renderEditorHeader({ dialogId, columns })}</div>
     <div id="networksFooter" class="totalLine">
       <div data-tip="${t("Networks number")}" style="margin-left: 4px">
@@ -108,6 +105,7 @@ function renderDialog(): void {
     </div>
     <div id="networksBottom" class="editorToolbar">
       <button id="networksRefresh" data-tip="${t("Refresh")}" class="icon-cw"></button>
+      <button id="networksCreate" data-tip="${t("Create a network")}" class="icon-plus"></button>
       <button id="networksExport" data-tip="${t("Save data as a CSV file")}" class="icon-download"></button>
     </div>
   </div>`;

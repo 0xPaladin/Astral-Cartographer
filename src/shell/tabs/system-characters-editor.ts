@@ -288,9 +288,6 @@ export function mountSystemCharactersEditorPanel(
 
   container.classList.add("tableEditorDialog");
   container.innerHTML = /* html */ `
-    <div id="sysCharactersTopBar" class="editorTopBar">
-      <button id="sysCharactersAdd" data-tip="${t("Add character")}" class="icon-plus"></button>
-    </div>
     <div id="sysCharactersBody" class="table">
       ${renderEditorHeader({ dialogId, columns })}
       <div id="sysCharactersRows"></div>
@@ -316,6 +313,7 @@ export function mountSystemCharactersEditorPanel(
     </div>
     <div id="sysCharactersBottom" class="editorToolbar">
       <button id="sysCharactersRefresh" data-tip="${t("Refresh")}" class="icon-cw"></button>
+      <button id="sysCharactersAdd" data-tip="${t("Add character")}" class="icon-plus"></button>
       <button id="sysCharactersReset" data-tip="${t("Regenerate unlocked characters")}" class="icon-retweet"></button>
       <button id="sysCharactersExport" data-tip="${t("Save data as a CSV file")}" class="icon-download"></button>
     </div>`;

@@ -70,9 +70,6 @@ function renderDialog(): void {
   columns = getRegimentColumns();
   Dialog.destroy("regimentsOverview");
   const editorHtml = /* html */ `<div id="${dialogId}" class="dialog stable editorDialog tableEditorDialog">
-      <div id="regimentsTopBar" class="editorTopBar">
-        <button id="regimentsAddNew" data-tip="${t("Add")}" class="icon-user-plus"></button>
-      </div>
       <div id="regimentsBody" class="table" data-type="absolute">
         ${renderEditorHeader({ dialogId, columns })}
       </div>
@@ -92,6 +89,7 @@ function renderDialog(): void {
           data-tip="${t("Toggle percentage / absolute values views")}"
           class="icon-percent"
         ></button>
+        <button id="regimentsAddNew" data-tip="${t("Add")}" class="icon-user-plus"></button>
         <button
           id="regimentsRecalculate"
           data-tip="${t("Recalculate military forces of the selected state, or of all states")}"

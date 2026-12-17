@@ -90,15 +90,13 @@ function open(): void {
     "beforeend",
     /* html */ `<div id="${dialogId}" class="dialog editorDialog tableEditorDialog">
       <style>${STYLE}</style>
-      <div id="${dialogId}TopBar" class="editorTopBar">
-        <button id="${dialogId}Add" data-tip="${t("Add a rule, checked last")}" class="icon-plus"></button>
-      </div>
       <div id="${dialogId}Body" class="table">${renderEditorHeader({ dialogId, columns })}</div>
       <div class="totalLine">
         <div style="margin-left: 4px">${t("First match wins. Land no rule claims takes its biome's relief pool")}</div>
       </div>
       <div class="editorToolbar">
         <button id="${dialogId}Refresh" data-tip="${t("Refresh")}" class="icon-cw"></button>
+        <button id="${dialogId}Add" data-tip="${t("Add a rule, checked last")}" class="icon-plus"></button>
         <button id="${dialogId}Restore" data-tip="${t("Restore the default hills and mountains")}" class="icon-ccw"></button>
         <button id="${dialogId}Replace" data-tip="${t("Re-place the relief the rules claim, to apply the edits")}" class="icon-arrows-cw"></button>
         <button id="${dialogId}Export" data-tip="${t("Save data as a CSV file")}" class="icon-download"></button>

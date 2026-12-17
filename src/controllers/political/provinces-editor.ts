@@ -261,18 +261,6 @@ function onSearchInput(): void {
 function renderDialog(): void {
   Dialog.destroy("provincesEditor");
   const editorHtml = /* html */ `<div id="provincesEditor" class="dialog stable editorDialog tableEditorDialog">
-      <div id="provincesTopBar" class="editorTopBar">
-        <button
-          id="provincesAdd"
-          data-tip="${sentences(t("Add"), t("Hold Shift to add multiple"))}"
-          class="icon-plus"
-        ></button>
-        <button
-          id="provincesRemoveAll"
-          data-tip="${sentences(t("Remove all provinces"), t("States will remain as they are"))}"
-          class="icon-trash"
-        ></button>
-      </div>
       <div id="provincesBodySection" class="table" data-type="absolute">
         ${renderEditorHeader({ dialogId, columns })}
       </div>
@@ -318,6 +306,11 @@ function renderDialog(): void {
           class="icon-retweet"
         ></button>
         <button
+          id="provincesAdd"
+          data-tip="${sentences(t("Add"), t("Hold Shift to add multiple"))}"
+          class="icon-plus"
+        ></button>
+        <button
           id="provincesExport"
           data-tip="${t("Save data as a CSV file")}"
           class="icon-download"
@@ -334,6 +327,11 @@ function renderDialog(): void {
           id="provincesAnnex"
           data-tip="${sentences(t("Annex provinces: click the annexing province, then the provinces of the same state it absorbs"), t("Hold Shift to keep annexing"))}"
           class="icon-crown"
+        ></button>
+        <button
+          id="provincesRemoveAll"
+          data-tip="${sentences(t("Remove all provinces"), t("States will remain as they are"))}"
+          class="icon-trash"
         ></button>
       </div>
     </div>`;

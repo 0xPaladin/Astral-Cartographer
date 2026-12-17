@@ -144,10 +144,6 @@ function renderDialog(journey: Journey): void {
   Dialog.destroy(dialogId);
 
   const html = /* html */ `<div id="${dialogId}" class="dialog stable editorDialog tableEditorDialog">
-    <div id="journeyTopBar" class="editorTopBar">
-      <button id="journeyAddSegment" data-tip="${t("Add a segment to the journey")}" class="icon-plus"></button>
-      <button id="journeyRemove" data-tip="${t("Remove")}" class="icon-trash"></button>
-    </div>
     <div id="segmentsBody" class="table">${renderEditorHeader({ dialogId, columns })}</div>
 
     <div id="journeyControls" class="editorFilters">
@@ -171,9 +167,11 @@ function renderDialog(journey: Journey): void {
 
     <div id="journeyBottom" class="editorToolbar">
       <button id="journeyEditorRefresh" data-tip="${t("Refresh")}" class="icon-cw"></button>
+      <button id="journeyAddSegment" data-tip="${t("Add a segment to the journey")}" class="icon-plus"></button>
       <button id="journeyEditTransport" data-tip="${t("Edit transport types")}" class="icon-cog"></button>
       ${noteButton("journeyLegend", t("Edit free text notes (legend)"))}
       <button id="journeyExport" data-tip="${t("Save data as a CSV file")}" class="icon-download"></button>
+      <button id="journeyRemove" data-tip="${t("Remove")}" class="icon-trash"></button>
     </div>
   </div>`;
   ensureEl("dialogs").insertAdjacentHTML("beforeend", html);

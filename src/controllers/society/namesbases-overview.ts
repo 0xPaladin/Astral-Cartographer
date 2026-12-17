@@ -87,9 +87,6 @@ function renderDialog(): void {
   Dialog.destroy(dialogId);
 
   const html = /* html */ `<div id="${dialogId}" class="dialog stable editorDialog tableEditorDialog">
-      <div id="namesbasesTopBar" class="editorTopBar">
-        <button id="namesbasesAdd" data-tip="${t("Add")}" class="icon-plus"></button>
-      </div>
       <div id="namesbasesBody" class="table">${renderEditorHeader({ dialogId, columns })}</div>
       <div class="editorFilters">
         <label>${t("Search")}:
@@ -104,6 +101,7 @@ function renderDialog(): void {
       </div>
       <div class="editorToolbar">
         <button id="namesbasesRefresh" data-tip="${t("Refresh")}" class="icon-cw"></button>
+        <button id="namesbasesAdd" data-tip="${t("Add")}" class="icon-plus"></button>
         <button id="namesbasesDownload" data-tip="${t("Save data as a CSV file")}" class="icon-download"></button>
         <button id="namesbasesUpload" data-tip="${t("Upload")}" class="icon-upload"></button>
         <button id="namesbasesRestore" data-tip="${t("Restore default namesbase")}" class="icon-retweet"></button>

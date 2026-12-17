@@ -399,9 +399,6 @@ function open(): void {
 function renderDialog(): void {
   Dialog.destroy(dialogId);
   const editorHtml = /* html */ `<div id="${dialogId}" class="dialog stable editorDialog tableEditorDialog">
-    <div id="statesTopBar" class="editorTopBar">
-      <button id="statesAdd" data-tip="${sentences(t("Add"), t("Hold Shift to add multiple"))}" class="icon-plus"></button>
-    </div>
     <div id="statesBodySection" class="table" data-type="absolute">
       ${renderEditorHeader({ dialogId, columns })}
     </div>
@@ -442,7 +439,7 @@ function renderDialog(): void {
       </div>
 
       <button id="statesManually" data-tip="${t("Manually re-assign states")}" class="icon-brush"></button>
-
+      <button id="statesAdd" data-tip="${sentences(t("Add"), t("Hold Shift to add multiple"))}" class="icon-plus"></button>
       <button id="statesMerge" data-tip="${t("Merge several states into one")}" class="icon-layer-group"></button>
       <button id="statesAnnex" data-tip="${sentences(t("Annex states: click the annexing state, then the states it absorbs"), t("Hold Shift to keep annexing"))}" class="icon-crown"></button>
       <button id="statesExport" data-tip="${t("Save data as a CSV file")}" class="icon-download"></button>

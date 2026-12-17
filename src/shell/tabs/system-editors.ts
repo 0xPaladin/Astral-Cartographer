@@ -611,9 +611,6 @@ export function mountSystemCulturesEditorPanel(
 
   container.classList.add("tableEditorDialog");
   container.innerHTML = /* html */ `
-    <div id="sysCulturesTopBar" class="editorTopBar">
-      <button id="sysCulturesAdd" data-tip="Add culture" class="icon-plus"></button>
-    </div>
     <div id="sysCulturesBody" class="table">${renderEditorHeader({ dialogId: culturesDialogId, columns: cultureColumns })}</div>
     <div id="sysCulturesFilters" class="editorFilters">
       <label for="sysCulturesSearch">Search: <input id="sysCulturesSearch" type="search" autocomplete="off" /></label>
@@ -626,6 +623,7 @@ export function mountSystemCulturesEditorPanel(
     </div>
     <div id="sysCulturesBottom" class="editorToolbar">
       <button id="sysCulturesRefresh" data-tip="Refresh" class="icon-cw"></button>
+      <button id="sysCulturesAdd" data-tip="Add culture" class="icon-plus"></button>
       <button id="sysCulturesReset" data-tip="Reset system society" class="icon-retweet"></button>
       <button id="sysCulturesExport" data-tip="Save data as a CSV file" class="icon-download"></button>
     </div>`;
@@ -920,9 +918,6 @@ export function openCultureClaimsEditor(controller: AstralShellController, cultu
 
   Dialog.destroy(cultureClaimsDialogId);
   const html = /* html */ `<div id="${cultureClaimsDialogId}" class="dialog stable editorDialog tableEditorDialog">
-    <div id="sysCultClaimsTopBar" class="editorTopBar">
-      <button id="sysCultClaimsAdd" data-tip="Add claim for this culture" class="icon-plus"></button>
-    </div>
     <div id="sysCultClaimsBody" class="table">${renderEditorHeader({ dialogId: cultureClaimsDialogId, columns: cultureClaimColumns })}</div>
     <div id="sysCultClaimsFilters" class="editorFilters">
       <label for="sysCultClaimsSearch">Search: <input id="sysCultClaimsSearch" type="search" autocomplete="off" /></label>
@@ -935,6 +930,7 @@ export function openCultureClaimsEditor(controller: AstralShellController, cultu
     </div>
     <div id="sysCultClaimsBottom" class="editorToolbar">
       <button id="sysCultClaimsRefresh" data-tip="Refresh" class="icon-cw"></button>
+      <button id="sysCultClaimsAdd" data-tip="Add claim for this culture" class="icon-plus"></button>
       <button id="sysCultClaimsExport" data-tip="Save data as a CSV file" class="icon-download"></button>
     </div>
   </div>`;
@@ -1373,9 +1369,6 @@ export function mountSystemPolitiesEditorPanel(
   container.classList.add("tableEditorDialog");
   const modelNow = controller.getState().system!;
   container.innerHTML = /* html */ `
-    <div id="sysPolitiesTopBar" class="editorTopBar">
-      <button id="sysPolitiesAdd" data-tip="Add claim to selected world or belt (defaults to homeworld)" class="icon-plus"></button>
-    </div>
     <div id="sysPolitiesBody" class="table">${renderEditorHeader({ dialogId: politiesDialogId, columns: polityColumns })}</div>
     <div id="sysPolitiesFilters" class="editorFilters">
       <label for="sysPolitiesSearch">Search: <input id="sysPolitiesSearch" type="search" autocomplete="off" /></label>
@@ -1389,6 +1382,7 @@ export function mountSystemPolitiesEditorPanel(
     </div>
     <div id="sysPolitiesBottom" class="editorToolbar">
       <button id="sysPolitiesRefresh" data-tip="Refresh" class="icon-cw"></button>
+      <button id="sysPolitiesAdd" data-tip="Add claim to selected world or belt (defaults to homeworld)" class="icon-plus"></button>
       <button id="sysPolitiesReset" data-tip="Reset system society" class="icon-retweet"></button>
       <button id="sysPolitiesExport" data-tip="Save data as a CSV file" class="icon-download"></button>
     </div>`;
@@ -1743,9 +1737,6 @@ export function mountSystemRoutesEditorPanel(
 
   container.classList.add("tableEditorDialog");
   container.innerHTML = /* html */ `
-    <div id="sysRoutesTopBar" class="editorTopBar">
-      <button id="sysRoutesAdd" data-tip="Add delta-V route" class="icon-plus"></button>
-    </div>
     <div id="sysRoutesBody" class="table">${renderEditorHeader({ dialogId: routesDialogId, columns: routeColumns })}</div>
     <div id="sysRoutesFilters" class="editorFilters">
       <label for="sysRoutesSearch">Search: <input id="sysRoutesSearch" type="search" autocomplete="off" /></label>
@@ -1756,6 +1747,7 @@ export function mountSystemRoutesEditorPanel(
     </div>
     <div id="sysRoutesBottom" class="editorToolbar">
       <button id="sysRoutesRefresh" data-tip="Refresh" class="icon-cw"></button>
+      <button id="sysRoutesAdd" data-tip="Add delta-V route" class="icon-plus"></button>
       <button id="sysRoutesReset" data-tip="Reset auto delta-V lanes" class="icon-retweet"></button>
       <button id="sysRoutesExport" data-tip="Save data as a CSV file" class="icon-download"></button>
     </div>`;
@@ -1992,9 +1984,6 @@ export function mountSystemPortalsEditorPanel(
 
   container.classList.add("tableEditorDialog");
   container.innerHTML = /* html */ `
-    <div id="sysPortalsTopBar" class="editorTopBar">
-      <button id="sysPortalsAdd" data-tip="Add portal between two bodies" class="icon-plus"></button>
-    </div>
     <div id="sysPortalsBody" class="table">${renderEditorHeader({ dialogId: portalsDialogId, columns: portalColumns })}</div>
     <div id="sysPortalsFilters" class="editorFilters">
       <label for="sysPortalsSearch">Search: <input id="sysPortalsSearch" type="search" autocomplete="off" /></label>
@@ -2004,6 +1993,7 @@ export function mountSystemPortalsEditorPanel(
     </div>
     <div id="sysPortalsBottom" class="editorToolbar">
       <button id="sysPortalsRefresh" data-tip="Refresh" class="icon-cw"></button>
+      <button id="sysPortalsAdd" data-tip="Add portal between two bodies" class="icon-plus"></button>
       <button id="sysPortalsPick" data-tip="Pick two worlds on the 2D Chart" class="icon-map-pin"></button>
       <button id="sysPortalsExport" data-tip="Save data as a CSV file" class="icon-download"></button>
     </div>`;
@@ -3650,9 +3640,6 @@ export function mountSystemPlanetsEditorPanel(
 
   container.classList.add("tableEditorDialog");
   container.innerHTML = /* html */ `
-    <div id="sysPlanetsTopBar" class="editorTopBar">
-      <button id="sysPlanetsAdd" data-tip="Add planet" class="icon-plus"></button>
-    </div>
     <div id="sysPlanetsBody" class="table">${renderEditorHeader({ dialogId: planetsDialogId, columns: planetColumns })}</div>
     <div id="sysPlanetsFilters" class="editorFilters">
       <label for="sysPlanetsSearch">Search: <input id="sysPlanetsSearch" type="search" autocomplete="off" /></label>
@@ -3662,6 +3649,7 @@ export function mountSystemPlanetsEditorPanel(
     </div>
     <div id="sysPlanetsBottom" class="editorToolbar">
       <button id="sysPlanetsRefresh" data-tip="Refresh" class="icon-cw"></button>
+      <button id="sysPlanetsAdd" data-tip="Add planet" class="icon-plus"></button>
       <button id="sysPlanetsExport" data-tip="Save data as a CSV file" class="icon-download"></button>
     </div>`;
   ensureEl("sysPlanetsExport").addEventListener("click", () => {
@@ -3807,9 +3795,6 @@ export function mountSystemMoonsEditorPanel(
   const modelNow = controller.getState().system!;
   container.classList.add("tableEditorDialog");
   container.innerHTML = /* html */ `
-    <div id="sysMoonsTopBar" class="editorTopBar">
-      <button id="sysMoonsAdd" data-tip="Add moon" class="icon-plus"></button>
-    </div>
     <div id="sysMoonsBody" class="table">${renderEditorHeader({ dialogId: moonsDialogId, columns: moonColumns })}</div>
     <div id="sysMoonsFilters" class="editorFilters">
       <label for="sysMoonsSearch">Search: <input id="sysMoonsSearch" type="search" autocomplete="off" /></label>
@@ -3820,6 +3805,7 @@ export function mountSystemMoonsEditorPanel(
     </div>
     <div id="sysMoonsBottom" class="editorToolbar">
       <button id="sysMoonsRefresh" data-tip="Refresh" class="icon-cw"></button>
+      <button id="sysMoonsAdd" data-tip="Add moon" class="icon-plus"></button>
       <button id="sysMoonsExport" data-tip="Save data as a CSV file" class="icon-download"></button>
     </div>`;
   ensureEl("sysMoonsExport").addEventListener("click", () => {
@@ -4097,9 +4083,6 @@ export function mountSystemBeltsEditorPanel(
 
   container.classList.add("tableEditorDialog");
   container.innerHTML = /* html */ `
-    <div id="sysBeltsTopBar" class="editorTopBar">
-      <button id="sysBeltsAdd" data-tip="Add custom asteroid belt" class="icon-plus"></button>
-    </div>
     <div id="sysBeltsBody" class="table">${renderEditorHeader({ dialogId: beltsDialogId, columns: beltColumns })}</div>
     <div id="sysBeltsFilters" class="editorFilters">
       <label for="sysBeltsSearch">Search: <input id="sysBeltsSearch" type="search" autocomplete="off" /></label>
@@ -4109,6 +4092,7 @@ export function mountSystemBeltsEditorPanel(
     </div>
     <div id="sysBeltsBottom" class="editorToolbar">
       <button id="sysBeltsRefresh" data-tip="Refresh" class="icon-cw"></button>
+      <button id="sysBeltsAdd" data-tip="Add custom asteroid belt" class="icon-plus"></button>
       <button id="sysBeltsRestore" data-tip="Restore removed procedural belts" class="icon-retweet"></button>
       <button id="sysBeltsExport" data-tip="Save data as a CSV file" class="icon-download"></button>
     </div>`;

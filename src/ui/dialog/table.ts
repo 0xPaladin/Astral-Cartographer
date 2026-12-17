@@ -227,7 +227,7 @@ export function invertColumnVisibility(dialogId: string, columns: EditorColumn[]
   return inverted;
 }
 
-const dialogColumnsRegistry = new Map<string, { columns: EditorColumn[]; modeHidden: Set<string> }>();
+const dialogColumnsRegistry = new Map<string, { columns: EditorColumn[]; modeHidden: Set<string>; autoFit: boolean }>();
 
 function effectiveHidden(dialogId: string): Set<string> {
   const entry = dialogColumnsRegistry.get(dialogId);
@@ -242,7 +242,7 @@ function fitTableEditorColumns(dialogId: string): void {
   if (!dialog?.classList?.contains("tableEditorDialog")) return;
   const entry = dialogColumnsRegistry.get(dialogId);
   const header = findEl(`${dialogId}Header`);
-  if (!entry || !header) return;
+  if (!entry || !header || !entry.autoFit) return;
 
   const hidden = effectiveHidden(dialogId);
   const minPx = new Map<string, number>();
@@ -421,17 +421,19 @@ function bindColumnsPicker({
 export function initColumnVisibility({
   dialogId,
   columns,
-  onUpdate
+  onUpdate,
+  autoFit = true
 }: {
   dialogId: string;
   columns: EditorColumn[];
   onUpdate?: VoidFunction;
+  autoFit?: boolean;
 }): void {
   const dialog = findEl(dialogId);
   const isStandardTable = Boolean(dialog?.classList?.contains("tableEditorDialog"));
   // marks a shared table dialog: the window sizes to its columns unless fixed via .tableEditorDialog
   dialog?.setAttribute?.("data-editor-table", "");
-  dialogColumnsRegistry.set(dialogId, { columns, modeHidden: new Set() });
+  dialogColumnsRegistry.set(dialogId, { columns, modeHidden: new Set(), autoFit });
   applyColumnVisibility(dialogId, effectiveHidden(dialogId));
   if (!isStandardTable) Dialog.update(dialogId, { width: "fit-content" }); // an already-open dialog; a no-op before open
 

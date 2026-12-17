@@ -272,9 +272,6 @@ function renderDialog(): void {
     "beforeend",
     /* html */ `
     <div id="${dialogId}" class="dialog stable editorDialog tableEditorDialog">
-      <div id="charactersTopBar" class="editorTopBar">
-        <button id="addCharacterButton" data-tip="${t("Add a background character")}">${t("+ Character")}</button>
-      </div>
       <div id="charactersBodySection" class="table" data-type="absolute">
         ${renderEditorHeader({ dialogId, columns })}
         <div id="charactersRows"></div>
@@ -300,6 +297,7 @@ function renderDialog(): void {
       </div>
       <div id="charactersBottom" class="editorToolbar">
         <button id="charactersRefresh" data-tip="${t("Refresh")}" class="icon-cw"></button>
+        <button id="addCharacterButton" data-tip="${t("Add a background character")}">${t("+ Character")}</button>
         <button id="importCharactersCsv" data-tip="${t("Import characters from CSV")}">${t("Import")}</button>
         <button id="exportCharactersCsv" class="icon-download" data-tip="${t("Download CSV data")}"></button>
       </div>
