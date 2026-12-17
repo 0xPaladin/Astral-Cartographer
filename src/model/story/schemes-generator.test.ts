@@ -217,6 +217,24 @@ describe("Schemes generator", () => {
     expect(schemes.some(scheme => scheme.mastermind.kind !== "state")).toBe(true);
   });
 
+  it("rolls mastermind villains a power tier band higher under a powers pack", () => {
+    richMap();
+    options.generation = { ...options.generation, setting: "cosmicSupers" } as any;
+    const schemes = Schemes.generate();
+    expect(schemes.length).toBeGreaterThan(0);
+    for (const scheme of schemes) {
+      const villain = Characters.get(scheme.villainFigure)!;
+      expect(villain.powerTier).toBeGreaterThanOrEqual(1);
+      expect(villain.powerTier).toBeLessThanOrEqual(6);
+    }
+
+    richMap();
+    options.generation = { ...options.generation, setting: "fantasy" } as any;
+    for (const scheme of Schemes.generate()) {
+      expect(Characters.get(scheme.villainFigure)?.powerTier).toBeUndefined();
+    }
+  });
+
   it("scores a vice-ridden evil ruler above a virtuous one", () => {
     seed({
       states: [1, 2],

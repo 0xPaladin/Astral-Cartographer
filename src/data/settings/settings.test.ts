@@ -180,4 +180,14 @@ describe("setting packs", () => {
     expect(getSettingPack("cosmicSupers").markers?.types?.["hill-monsters"]?.multiplier).toBe(0);
     expect(getSettingPack("cosmicSupers").markers?.families?.phenomena?.leads?.length).toBeGreaterThan(0);
   });
+
+  it("gives only Cosmic Supers a power-tier axis", () => {
+    const powered = [...Object.values(SETTING_PACKS), ...Object.values(SYSTEM_SETTING_PACKS)].filter(
+      pack => pack.powers?.weights?.length
+    );
+    expect(powered.map(pack => pack.id)).toEqual(["cosmicSupers"]);
+    expect(getSettingPack("cosmicSupers").powers?.weights).toEqual([55, 25, 12, 5, 2, 0.9, 0.1]);
+    expect(getSettingPack("fantasy").powers).toBeUndefined();
+    expect(getSettingPack("astralTrek").powers).toBeUndefined();
+  });
 });

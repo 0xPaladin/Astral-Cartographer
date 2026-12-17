@@ -125,6 +125,7 @@ export const COSMIC_SUPERS_PACK: SettingPack = {
   goods: {},
   commodityFor: {},
   economy: "mixed",
+  powers: { weights: [55, 25, 12, 5, 2, 0.9, 0.1] },
   systemPopulation: { peopleAtOne: 20_000_000, exponent: 2, corePoints: 4 },
   development: {
     min: 30,

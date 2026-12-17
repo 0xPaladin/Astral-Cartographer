@@ -92,6 +92,25 @@ describe("world-persistence", () => {
     expect(parsed!.livingWorld).toBe(true);
   });
 
+  it("keeps character power tiers when a system record is parsed", () => {
+    const parsed = AstralSystemRecordSchema.parse({
+      systemSeed: "tier-seed",
+      activeBodyId: "body-1",
+      charactersOverride: [
+        {
+          id: "sys-char-1",
+          name: "Vex",
+          birth: 990,
+          roles: [],
+          factionIds: [],
+          powerTier: 5
+        }
+      ]
+    });
+    expect(parsed.charactersOverride?.[0].powerTier).toBe(5);
+    expect(AstralSystemRecordSchema.parse({ systemSeed: "s", activeBodyId: "b" }).charactersOverride).toBeUndefined();
+  });
+
   it("extracts Astral metadata cleanly without disturbing FMG records", () => {
     const world = makeStubWorld("map-lines", -44);
     const record = serializeAstralEnvelope(buildEnvelopeFromSpec(world.spec));

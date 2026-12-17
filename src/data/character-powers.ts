@@ -1,0 +1,121 @@
+// Power tiers: the superhero axis on characters. See docs/plans/cosmic-supers-powers.md
+import { getSettingPack } from "@/data/settings";
+import { createRng } from "@/utils/rng";
+
+export interface PowerTier {
+  level: number;
+  label: string;
+  /** battle-power units, the same units regiments' `a` uses */
+  power: number;
+  readsAs: string;
+}
+
+export const POWER_TIERS: readonly PowerTier[] = [
+  { level: 0, label: "Baseline", power: 0, readsAs: "an ordinary person" },
+  { level: 1, label: "Enhanced", power: 25, readsAs: "a platoon" },
+  { level: 2, label: "Metahuman", power: 250, readsAs: "a battalion" },
+  { level: 3, label: "Planetary", power: 1_500, readsAs: "a strike group" },
+  { level: 4, label: "Galactic", power: 9_000, readsAs: "a fleet" },
+  { level: 5, label: "Cosmic", power: 60_000, readsAs: "a war formation — outweighs a fleet" },
+  { level: 6, label: "Abstract", power: 400_000, readsAs: "beyond any single polity" }
+];
+
+/** One being swings a battle but never makes an undefended stack invincible. */
+export const MAX_POWER_MULTIPLIER = 3;
+
+export interface TieredFigure {
+  i: number;
+  seedKey?: string;
+  powerTier?: number;
+}
+
+function activeSettingId(): string | undefined {
+  return typeof options === "undefined" ? undefined : options?.generation?.setting;
+}
+
+function tableLength(settingId?: string): number {
+  const config = getSettingPack(settingId ?? activeSettingId()).powers;
+  let length = POWER_TIERS.length;
+  for (const list of [config?.labels, config?.power]) {
+    if (list?.length) length = Math.min(length, list.length);
+  }
+  return Math.max(1, length);
+}
+
+/** Highest tier available under the active setting; 0 when the pack defines no powers. */
+export function powerTierMax(settingId?: string): number {
+  const weights = getSettingPack(settingId ?? activeSettingId()).powers?.weights;
+  if (!weights?.length) return 0;
+  return Math.min(weights.length, tableLength(settingId)) - 1;
+}
+
+export function clampPowerTier(level: number, settingId?: string): number {
+  const max = powerTierMax(settingId);
+  if (!Number.isFinite(level)) return 0;
+  return Math.min(Math.max(0, Math.floor(level)), max);
+}
+
+export function powerTierLabel(level: number, settingId?: string): string {
+  const id = settingId ?? activeSettingId();
+  const label = getSettingPack(id).powers?.labels?.[level];
+  if (label) return label;
+  const tier = POWER_TIERS[Math.min(Math.max(0, Math.floor(level)), POWER_TIERS.length - 1)];
+  return tier.label;
+}
+
+export function powerTierReadsAs(level: number): string {
+  const tier = POWER_TIERS[Math.min(Math.max(0, Math.floor(level)), POWER_TIERS.length - 1)];
+  return tier.readsAs;
+}
+
+/** Battle-power units of one tier under a setting (pack override by index, else the shared table). */
+export function tierPower(level: number, settingId?: string): number {
+  if (!Number.isFinite(level) || level <= 0) return 0;
+  const index = Math.min(Math.floor(level), POWER_TIERS.length - 1);
+  const override = getSettingPack(settingId ?? activeSettingId()).powers?.power?.[index];
+  return override ?? POWER_TIERS[index].power;
+}
+
+export function tierPowerOf(figure: { powerTier?: number }, settingId?: string): number {
+  return tierPower(figure.powerTier ?? 0, settingId);
+}
+
+/**
+ * Roll a tier from the pack's weights keyed off the figure's seed. Returns undefined when the
+ * active pack defines no powers. `bandShift` lifts the result (villains roll one band up).
+ */
+export function rollPowerTier(seedKey: string, settingId?: string, bandShift = 0): number | undefined {
+  const weights = getSettingPack(settingId ?? activeSettingId()).powers?.weights;
+  if (!weights?.length) return undefined;
+  const total = weights.reduce((sum, weight) => sum + Math.max(0, weight), 0);
+  if (total <= 0) return undefined;
+
+  const rng = createRng(`${seedKey}:power-tier`);
+  let roll = rng.next() * total;
+  let index = 0;
+  for (; index < weights.length - 1; index++) {
+    roll -= Math.max(0, weights[index]);
+    if (roll < 0) break;
+  }
+  return Math.min(index + Math.max(0, Math.floor(bandShift)), weights.length - 1);
+}
+
+/** Roll and cache a figure's tier on first use; leaves an existing tier alone. Returns the tier. */
+export function ensurePowerTier(figure: TieredFigure, bandShift = 0, settingId?: string): number {
+  if (figure.powerTier === undefined) {
+    const rolled = rollPowerTier(figure.seedKey ?? `character:${figure.i}`, settingId, bandShift);
+    if (rolled !== undefined) figure.powerTier = rolled;
+  }
+  return figure.powerTier ?? 0;
+}
+
+/** Side multiplier from attached figures' tiers; clamped at MAX_POWER_MULTIPLIER. */
+export function characterPowerMult(
+  figures: readonly { powerTier?: number }[],
+  sidePower: number,
+  settingId?: string
+): number {
+  const total = figures.reduce((sum, figure) => sum + tierPower(figure.powerTier ?? 0, settingId), 0);
+  if (!sidePower || total <= 0) return 1;
+  return Math.min(1 + total / sidePower, MAX_POWER_MULTIPLIER);
+}

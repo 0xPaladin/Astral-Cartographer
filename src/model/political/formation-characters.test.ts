@@ -84,4 +84,17 @@ describe("formation characters", () => {
     expect(() => attachFormationCharacter(1, 0, 999)).toThrow(/not available/);
     expect(() => detachFormationCharacter(99, 0, first.i)).toThrow(/does not exist/);
   });
+
+  it("rolls a power tier for generated characters when the pack has powers", () => {
+    setup();
+    (globalThis.options as any).generation = { setting: "cosmicSupers" };
+    const poweredId = generateFormationCharacter(1, 0);
+    const powered = Characters.get(poweredId)!;
+    expect(powered.powerTier).toBeGreaterThanOrEqual(0);
+    expect(powered.powerTier).toBeLessThanOrEqual(6);
+
+    (globalThis.options as any).generation = { setting: "fantasy" };
+    const plainId = generateFormationCharacter(1, 0);
+    expect(Characters.get(plainId)?.powerTier).toBeUndefined();
+  });
 });

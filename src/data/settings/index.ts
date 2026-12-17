@@ -31,6 +31,7 @@ export type {
   SettingMarkerFamilyText,
   SettingMarkerTypeOverride,
   SettingPack,
+  SettingPowersConfig,
   SystemPopulationScale,
   Vocabulary
 } from "./types";
