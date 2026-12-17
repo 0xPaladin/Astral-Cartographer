@@ -1,10 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Corruption } from "@/model/economy/corruption";
 import { DEAL_KINDS } from "@/model/economy/deals";
+import { DevelopmentEffects } from "@/model/economy/development-effects";
 import { StateOrders } from "@/model/economy/state-orders";
 import { Trade } from "@/model/economy/trade";
 import type { Burg } from "@/model/political/burgs-generator";
 import { noFinance, type State } from "@/model/political/states-generator";
+import { EMPTY_DEVELOPMENT_EFFECTS } from "@/model/system/development-effects";
 import { SystemEconomy } from "./system-economy";
 import { SystemUpkeep } from "./system-upkeep";
 
@@ -35,6 +37,7 @@ function state(): State {
 
 beforeEach(() => {
   vi.restoreAllMocks();
+  DevelopmentEffects.clear();
   globalThis.options = {
     generation: { setting: "astralTrek" },
     map: { goods, astralEconomy: { profiles: {} } }
@@ -98,5 +101,22 @@ describe("system upkeep", () => {
     SystemEconomy.refresh();
     SystemUpkeep.allocateAll();
     expect(pack.deals).toHaveLength(0);
+  });
+
+  it("pays flat development upkeep after goods and infrastructure", () => {
+    DevelopmentEffects.set(1, {
+      ...EMPTY_DEVELOPMENT_EFFECTS,
+      garrisonUpkeepFlat: 0.1,
+      stationUpkeepFlat: 0.2,
+      upkeepFlat: 0.05,
+      lines: []
+    });
+    SystemEconomy.refresh();
+    SystemUpkeep.allocateAll();
+    const ledger = SystemEconomy.get(1)!;
+
+    const goodsTarget = ledger.peopleMillions * 0.6;
+    expect(ledger.upkeepPaid).toBeCloseTo(goodsTarget + ledger.upkeep.infrastructure + 0.35, 5);
+    expect(ledger.net).toBeCloseTo(ledger.distributable - ledger.upkeepPaid, 5);
   });
 });

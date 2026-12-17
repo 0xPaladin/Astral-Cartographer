@@ -30,12 +30,15 @@ export const ADMIN_CORRUPTION_REDUCTION = 0.5;
 export const INFRA_REACH_REDUCTION = 0.5;
 export const INFRA_VARIETY_BONUS = 0.5;
 export const FULL_BUDGET_SHARE = 25;
+export const BASE_STOCKPILE_DAYS = 0;
 
 export interface SystemUpkeep {
   population: number;
   infrastructure: number;
   garrison: number;
   station: number;
+  /** General additive local upkeep from developments. */
+  general?: number;
   total: number;
 }
 
@@ -43,9 +46,12 @@ export interface SystemFrictionBreakdown {
   reach: number;
   corruption: number;
   admin: number;
+  /** General additive friction rate from developments. */
+  development?: number;
   reachRate: number;
   corruptionRate: number;
   adminRate: number;
+  developmentRate?: number;
   capped: boolean;
 }
 
@@ -92,6 +98,8 @@ export interface SystemEconomyLedger {
   shortage: number;
   net: number;
   stockpile: number;
+  /** Local stockpile cap in days; the stockpile amount itself arrives with the stockpile phase. */
+  stockpileDays: number;
   access: number;
   unrest: number;
   prosperityBreakdown?: SystemProsperityBreakdown;
@@ -183,35 +191,43 @@ class SystemEconomyModule {
     const peopleMillions = people / 1_000_000;
     const development = safeDevelopment(burg.cell);
     const developmentFactor = 0.5 + development / 100;
-    const productivity = BASE_PRODUCTIVITY * developmentFactor * specializationFactor(burg);
-    const gross = peopleMillions * CAPACITY_PER_MILLION * productivity;
+    const developmentEffect = DevelopmentEffects.forBurg(burg.i!);
+    const productivity =
+      BASE_PRODUCTIVITY * developmentFactor * specializationFactor(burg) * (1 + developmentEffect.productivityPct);
+    const gross = Math.max(0, peopleMillions * CAPACITY_PER_MILLION * productivity + developmentEffect.capacityFlat);
 
     const province = safeProvince(burg.cell);
     const budget = state.economy?.budget;
     const adminFactor = minmax((budget?.administration ?? 0) / FULL_BUDGET_SHARE, 0, 1);
     const infraFactor = minmax((budget?.infrastructure ?? 0) / FULL_BUDGET_SHARE, 0, 1);
-    const corruption = safeCorruption(state, province) / 100;
-    const reachRateRaw = REACH_RATE * (province?.remoteness ?? 0) * (1 - INFRA_REACH_REDUCTION * infraFactor);
+    const corruption = minmax(safeCorruption(state, province) + developmentEffect.corruptionPoints, 0, 100) / 100;
+    const reachRateRaw =
+      REACH_RATE *
+      (province?.remoteness ?? 0) *
+      (1 - INFRA_REACH_REDUCTION * infraFactor) *
+      (1 + developmentEffect.reachPct);
     const corruptionRateRaw = CORRUPTION_RATE * corruption * (1 - ADMIN_CORRUPTION_REDUCTION * adminFactor);
-    const adminRateRaw = profile.adminFriction;
-    const rawFrictionRate = reachRateRaw + corruptionRateRaw + adminRateRaw;
+    const adminRateRaw = profile.adminFriction + developmentEffect.adminFrictionDelta;
+    const developmentFrictionRate = developmentEffect.frictionRateDelta;
+    const rawFrictionRate = reachRateRaw + corruptionRateRaw + adminRateRaw + developmentFrictionRate;
     const capped = rawFrictionRate > MAX_FRICTION;
-    const scale = capped && rawFrictionRate > 0 ? MAX_FRICTION / rawFrictionRate : 1;
+    const scale = rawFrictionRate > 0 ? (capped ? MAX_FRICTION / rawFrictionRate : 1) : 0;
     const frictionRate = minmax(rawFrictionRate, 0, MAX_FRICTION);
     const friction = gross * frictionRate;
     const frictionBreakdown: SystemFrictionBreakdown = {
       reach: gross * reachRateRaw * scale,
       corruption: gross * corruptionRateRaw * scale,
       admin: gross * adminRateRaw * scale,
+      development: gross * developmentFrictionRate * scale,
       reachRate: reachRateRaw,
       corruptionRate: corruptionRateRaw,
       adminRate: adminRateRaw,
+      developmentRate: developmentFrictionRate,
       capped
     };
     const factionCapacity = FactionEffects.capacityForBurg(burg.i!);
     const factionUnrest = FactionEffects.unrestForBurg(burg.i!);
     const factionAccess = FactionEffects.accessForBurg(burg.i!);
-    const developmentEffect = DevelopmentEffects.forBurg(burg.i!);
     const userAdjustment = (burg.adjustments ?? []).reduce((sum, line) => sum + line.value, 0);
     const simAdjustment = (burg.simAdjustments ?? []).reduce((sum, line) => sum + line.value, 0);
     const adjustments: SystemAdjustmentsBreakdown = {
@@ -223,17 +239,19 @@ class SystemEconomyModule {
 
     const needsCost = safeNeedsCost();
     const sizeFactor = 1 + SIZE_UPKEEP_DRAG * Math.log10(Math.max(1, peopleMillions));
-    const population = peopleMillions * needsCost * sizeFactor;
-    const infrastructure = peopleMillions * INFRASTRUCTURE_UPKEEP * developmentFactor;
-    // Phase C adds local garrisons and stations to the upkeep.
-    const garrison = 0;
-    const station = 0;
+    const population = peopleMillions * needsCost * sizeFactor * (1 + developmentEffect.populationUpkeepPct);
+    const infrastructure =
+      peopleMillions * INFRASTRUCTURE_UPKEEP * developmentFactor * (1 + developmentEffect.infrastructureUpkeepPct);
+    const garrison = developmentEffect.garrisonUpkeepFlat;
+    const station = developmentEffect.stationUpkeepFlat;
+    const general = developmentEffect.upkeepFlat;
     const upkeep: SystemUpkeep = {
       population,
       infrastructure,
       garrison,
       station,
-      total: population + infrastructure + garrison + station
+      general,
+      total: population + infrastructure + garrison + station + general
     };
 
     const upkeepPaid = Math.min(upkeep.total, distributable);
@@ -243,16 +261,28 @@ class SystemEconomyModule {
     const shortageRatio = 1 - needsMet;
     const comfort = needsCost > 0 ? net / (peopleMillions * needsCost) : 0;
     const variety = (1 + Math.log1p(net)) * (1 + INFRA_VARIETY_BONUS * infraFactor);
-    const served = infrastructureProvision(state, burg, infrastructureByState);
+    const served = minmax(
+      infrastructureProvision(state, burg, infrastructureByState) + developmentEffect.infrastructureProvision,
+      0,
+      1
+    );
     const access = minmax(
       Math.max(profile.accessFloor, accessFromParts(needsMet, comfort, variety, served, profile.needsFloor)) +
-        factionAccess,
+        factionAccess +
+        developmentEffect.accessFlat,
       0,
       1
     );
     const shortageUnrest = shortageRatio * UNREST_SCALE;
     const sizeUnrest = Math.max(0, Math.log10(Math.max(1, peopleMillions))) * SIZE_UNREST;
-    const unrest = minmax((shortageUnrest + sizeUnrest) * profile.unrestMultiplier + factionUnrest, 0, 1);
+    const unrest = minmax(
+      (shortageUnrest + sizeUnrest) * profile.unrestMultiplier * (1 + developmentEffect.unrestPct) +
+        factionUnrest +
+        developmentEffect.unrestFlat,
+      0,
+      1
+    );
+    const stockpileDays = BASE_STOCKPILE_DAYS + developmentEffect.stockpileDays;
     const prosperityBreakdown: SystemProsperityBreakdown = {
       needsMet,
       comfort,
@@ -289,6 +319,7 @@ class SystemEconomyModule {
       shortage,
       net,
       stockpile: 0,
+      stockpileDays,
       access,
       unrest,
       prosperityBreakdown,

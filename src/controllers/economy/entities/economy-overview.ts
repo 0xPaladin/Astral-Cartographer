@@ -25,6 +25,7 @@ import { formatCapacity, formatPrice } from "@/model/units";
 import { goodBadge } from "@/renderers/draw-goods";
 import { Csv } from "@/services/io/csv";
 import type { EconomyMode } from "@/types/economy";
+import { developmentEffectParts } from "@/ui/development-effects-view";
 import { Dialog } from "@/ui/dialog/dialog";
 import {
   bindEconomyWiki,
@@ -271,6 +272,23 @@ function renderFactionEffects(burgId: number): string {
   return `<div style="margin-top: 8px;"><h4>${t("Factions")}</h4>${rows}</div>`;
 }
 
+function renderDevelopmentEffects(local: SystemEconomyLedger): string {
+  const lines = local.development?.lines ?? [];
+  if (!lines.length) return "";
+  const rows = lines
+    .flatMap(line =>
+      developmentEffectParts(line.effects).map(
+        part =>
+          `<div class="row plain"><span class="name">${escapeHtml(line.name)} · ${escapeHtml(
+            part.label
+          )}</span><span class="right ${part.tone}">${escapeHtml(part.text)}</span></div>`
+      )
+    )
+    .join("");
+  if (!rows) return "";
+  return `<div style="margin-top: 8px;"><h4 data-tip="${t("Economy effects of active system developments")}">${t("Developments")}</h4>${rows}</div>`;
+}
+
 const systemCapacityId = (burgId: number) => `systemCapacity${burgId}`;
 
 function signedCapacity(value: number): string {
@@ -300,7 +318,7 @@ function renderSystemCapacity(burgId: number): string {
       ${card(t("Local upkeep"), formatCapacity(local.upkeep.total), [t("Population {{population}} · infrastructure {{infrastructure}}", { population: formatCapacity(local.upkeep.population), infrastructure: formatCapacity(local.upkeep.infrastructure) })], t("Local upkeep paid before net reaches the state"))}
       <div class="card" data-tip="${t("Net system contribution")}"><div class="label">${t("Net")}</div><div class="value" id="systemCapacityNetCard${burgId}">${formatCapacity(local.net)}</div><div class="note">${t("Sent to the state pool")}</div></div>
       <div class="card" data-tip="${t("A local shortage; it lowers prosperity and stability")}"><div class="label">${t("Shortage")}</div><div class="value" id="systemCapacityShortageCard${burgId}">${formatCapacity(local.shortage)}</div><div class="note">${t("Local unmet need")}</div></div>
-      ${card(t("Stockpile"), formatCapacity(local.stockpile), [t("Local output buffer")], EconomyTerms.stockpile())}
+      ${card(t("Stockpile"), formatCapacity(local.stockpile), [t("Local output buffer")], sentences(EconomyTerms.stockpile(), t("Stockpile cap: {{days}} days", { days: rn(local.stockpileDays ?? 0, 0) })))}
       <div class="card" data-tip="${prosperityTip(local.access)}"><div class="label">${t("Prosperity")}</div><div class="value" id="systemCapacityAccessCard${burgId}">${prosperityPercent(local.access)}</div><div class="note">${t("From local goods")}</div></div>
       <div class="card" data-tip="${t("Local unrest")}"><div class="label">${t("Unrest")}</div><div class="value" id="systemCapacityUnrestCard${burgId}">${rn(local.unrest * 100, 1)}%</div><div class="note">${t("Shortage and size pressure")}</div></div>
     </div>`,
@@ -308,7 +326,8 @@ function renderSystemCapacity(burgId: number): string {
     `<div class="columns">
       ${renderSystemFrictionAndUpkeep(burgId, local)}
       <div id="systemCapacityProsperity${burgId}">${renderSystemProsperity(local)}</div>
-    </div>`
+    </div>`,
+    renderDevelopmentEffects(local)
   ].join("");
 }
 
@@ -342,7 +361,15 @@ function renderSystemFrictionAndUpkeep(burgId: number, local: SystemEconomyLedge
               formatCapacity(-fb.admin),
               fb.admin > 0 ? "negative" : "",
               t("State governance administrative friction")
-            )
+            ),
+            (fb.development ?? 0) !== 0
+              ? capacityLine(
+                  t("Development friction ({{rate}}%)", { rate: rn((fb.developmentRate ?? 0) * 100, 1) }),
+                  formatCapacity(-(fb.development ?? 0)),
+                  (fb.development ?? 0) > 0 ? "negative" : "positive",
+                  t("General friction modifier from local developments")
+                )
+              : ""
           ].join("")
         : capacityLine(
             t("Friction ({{rate}}%)", { rate: rn(local.frictionRate * 100, 1) }),
@@ -355,6 +382,7 @@ function renderSystemFrictionAndUpkeep(burgId: number, local: SystemEconomyLedge
     ${capacityLine(t("Infrastructure upkeep"), formatCapacity(-local.upkeep.infrastructure), local.upkeep.infrastructure > 0 ? "negative" : "", t("Local infrastructure maintenance"))}
     ${local.upkeep.garrison > 0 ? capacityLine(t("Garrison upkeep"), formatCapacity(-local.upkeep.garrison), "negative", t("Local garrison upkeep")) : ""}
     ${local.upkeep.station > 0 ? capacityLine(t("Station upkeep"), formatCapacity(-local.upkeep.station), "negative", t("Local station upkeep")) : ""}
+    ${(local.upkeep.general ?? 0) > 0 ? capacityLine(t("General upkeep"), formatCapacity(-(local.upkeep.general ?? 0)), "negative", t("Other local upkeep from developments")) : ""}
     ${adj?.faction ? capacityLine(t("Faction effects"), signedCapacity(adj.faction), tone(adj.faction), t("Capacity modifiers from local factions")) : ""}
     <div id="systemCapacityAdjustments${burgId}"></div>
     <div id="systemCapacitySimAdjustments${burgId}"></div>
@@ -388,6 +416,14 @@ function renderSystemProsperity(local: SystemEconomyLedger): string {
                   tone(pb.factionAccess),
                   t("Prosperity modifier from local factions")
                 )
+              : "",
+            pb.developmentAccess
+              ? capacityLine(
+                  t("Development prosperity"),
+                  `${pb.developmentAccess > 0 ? "+" : "−"}${rn(Math.abs(pb.developmentAccess) * 100, 1)}%`,
+                  tone(pb.developmentAccess),
+                  t("Prosperity modifier from local developments")
+                )
               : ""
           ].join("")
         : ""
@@ -415,6 +451,14 @@ function renderSystemProsperity(local: SystemEconomyLedger): string {
                   `${pb.factionUnrest > 0 ? "+" : "−"}${rn(Math.abs(pb.factionUnrest) * 100, 1)}%`,
                   tone(-pb.factionUnrest),
                   t("Unrest modifier from local factions")
+                )
+              : "",
+            pb.developmentUnrest
+              ? bullet(
+                  t("Development"),
+                  `${pb.developmentUnrest > 0 ? "+" : "−"}${rn(Math.abs(pb.developmentUnrest) * 100, 1)}%`,
+                  tone(-pb.developmentUnrest),
+                  t("Unrest modifier from local developments")
                 )
               : ""
           ].join("")
@@ -541,9 +585,11 @@ function downloadSystemCapacityCsv(burgId: number): void {
     ["Upkeep", "Infrastructure", rn(local?.upkeep.infrastructure ?? 0, 2)],
     ["Upkeep", "Garrison", rn(local?.upkeep.garrison ?? 0, 2)],
     ["Upkeep", "Station", rn(local?.upkeep.station ?? 0, 2)],
+    ["Upkeep", "General", rn(local?.upkeep.general ?? 0, 2)],
     ["Upkeep", "Total", rn(local?.upkeep.total ?? 0, 2)],
     ["System", "Net", rn(local?.net ?? 0, 2)],
     ["System", "Shortage", rn(local?.shortage ?? 0, 2)],
+    ["System", "Stockpile Days", rn(local?.stockpileDays ?? 0, 0)],
     ["Prosperity", "Access %", rn((local?.access ?? 0) * 100, 1)],
     ["Prosperity", "Access Floor %", rn((pb?.accessFloor ?? 0) * 100, 1)],
     ["Prosperity", "Needs Met %", rn((pb?.needsMet ?? 0) * 100, 1)],
@@ -554,6 +600,14 @@ function downloadSystemCapacityCsv(burgId: number): void {
     ...(burg.adjustments ?? []).map(line => ["Adjustment", line.name, rn(line.value, 2)] as [string, string, number]),
     ...(burg.simAdjustments ?? []).map(
       line => ["Living World", line.name, rn(line.value, 2)] as [string, string, number]
+    ),
+    ...developmentEffectParts(local?.development).map(
+      part => ["Development", part.label, part.text] as [string, string, string]
+    ),
+    ...(local?.development?.lines ?? []).flatMap(line =>
+      developmentEffectParts(line.effects).map(
+        part => ["Development contribution", `${line.name} · ${part.label}`, part.text] as [string, string, string]
+      )
     ),
     ...FactionEffects.forBurg(burgId).flatMap(effect =>
       effect.lines.map(

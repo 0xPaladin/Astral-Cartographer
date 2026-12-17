@@ -3,10 +3,18 @@ import { Corruption } from "@/model/economy/corruption";
 import { DevelopmentEffects } from "@/model/economy/development-effects";
 import { effectiveEconomyMode } from "@/model/economy/economy-mode";
 import { FactionEffects } from "@/model/economy/faction-effects";
+import { polityProfileForState } from "@/model/economy/polity-profiles";
+import { accessFromParts } from "@/model/economy/prosperity";
 import { StateOrders } from "@/model/economy/state-orders";
 import { Pack } from "@/model/graph/pack-generator";
 import type { Burg } from "@/model/political/burgs-generator";
 import { noFinance, type State } from "@/model/political/states-generator";
+import {
+  EMPTY_DEVELOPMENT_EFFECTS,
+  resolveDevelopmentEffects,
+  type SystemDevelopmentEffects
+} from "@/model/system/development-effects";
+import type { SystemDevelopment } from "@/types/development";
 import { SystemEconomy } from "./system-economy";
 
 const good = {
@@ -37,6 +45,25 @@ function makeState(mode = "command"): State {
 
 function makeBurg(population: number): Burg {
   return { i: 1, name: "Test System", cell: 1, state: 1, population, habitable: true } as Burg;
+}
+
+function effectsWith(overrides: Partial<SystemDevelopmentEffects>): SystemDevelopmentEffects {
+  return { ...EMPTY_DEVELOPMENT_EFFECTS, ...overrides, lines: overrides.lines ?? [] };
+}
+
+function setEffects(overrides: Partial<SystemDevelopmentEffects>): void {
+  DevelopmentEffects.set(1, effectsWith(overrides));
+  SystemEconomy.refresh();
+}
+
+function dev(id: string, defId: string, extra: Partial<SystemDevelopment> = {}): SystemDevelopment {
+  return {
+    id,
+    defId,
+    anchor: { type: "body", bodyId: "planet-1", zone: "high" },
+    status: "active",
+    ...extra
+  };
 }
 
 beforeEach(() => {
@@ -110,6 +137,7 @@ describe("system economy shadow ledger", () => {
     expect(ledger.upkeep.total).toBeGreaterThan(0);
     expect(ledger.net).toBeCloseTo(ledger.distributable - ledger.upkeep.total, 5);
     expect(ledger.stockpile).toBe(0);
+    expect(ledger.stockpileDays).toBe(0);
   });
 
   it("records a local shortage instead of a central transfer", () => {
@@ -134,8 +162,9 @@ describe("system economy shadow ledger", () => {
     expect(SystemEconomy.get(1)!.access).toBeGreaterThanOrEqual(0.95);
   });
 
-  it("leaves market systems out of the shadow ledger", () => {
+  it("leaves market systems out of the shadow ledger even with development effects", () => {
     pack.states[1] = makeState("market");
+    DevelopmentEffects.set(1, effectsWith({ productivityPct: 0.5, stationUpkeepFlat: 1 }));
     SystemEconomy.refresh();
     expect(effectiveEconomyMode(pack.states[1])).toBe("market");
     expect(SystemEconomy.get(1)).toBeUndefined();
@@ -172,7 +201,7 @@ describe("system economy shadow ledger", () => {
     SystemEconomy.refresh();
     const base = SystemEconomy.get(1)!;
     const fb = base.frictionBreakdown!;
-    expect(fb.reach + fb.corruption + fb.admin).toBeCloseTo(base.friction, 6);
+    expect(fb.reach + fb.corruption + fb.admin + (fb.development ?? 0)).toBeCloseTo(base.friction, 6);
 
     pack.burgs[1].adjustments = [{ name: "Orbital grant", value: 1.5 }];
     SystemEconomy.refresh();
@@ -182,46 +211,222 @@ describe("system economy shadow ledger", () => {
     expect(boosted.net).toBeCloseTo(base.net + 1.5, 5);
   });
 
-  it("exposes development effects and breakdown fields without changing ledger formulas yet", () => {
+  it("applies development productivity and flat capacity to gross", () => {
     SystemEconomy.refresh();
     const base = SystemEconomy.get(1)!;
-    expect(base.development).toBeDefined();
-    expect(base.development!.lines).toEqual([]);
-    expect(base.prosperityBreakdown!.developmentAccess).toBe(0);
-    expect(base.prosperityBreakdown!.developmentUnrest).toBe(0);
+    expect(base.development).toEqual(EMPTY_DEVELOPMENT_EFFECTS);
 
-    const summary = {
-      ...base.development!,
-      productivityPct: 0.05,
-      accessFlat: 0.02,
-      unrestFlat: -0.01,
-      lines: [
-        {
-          developmentId: "dev-1",
-          defId: "smithy",
-          name: "Smithy",
-          status: "active" as const,
-          tier: "station" as const,
-          scale: 1,
-          effects: { productivityPct: 0.03, accessFlat: 0.02, unrestFlat: -0.01 }
-        }
-      ]
-    };
-    DevelopmentEffects.set(1, summary);
+    setEffects({ productivityPct: 0.1, capacityFlat: 0.5 });
+    const affected = SystemEconomy.get(1)!;
+
+    expect(affected.productivity).toBeCloseTo(base.productivity * 1.1, 10);
+    expect(affected.gross).toBeCloseTo(base.gross * 1.1 + 0.5, 10);
+    expect(affected.development!.productivityPct).toBeCloseTo(0.1, 10);
+  });
+
+  it("applies development corruption, reach, admin and general friction modifiers", () => {
+    vi.spyOn(Corruption, "ofCell").mockReturnValue({
+      id: 1,
+      remoteness: 1,
+      diversity: 0,
+      share: 1,
+      people: 1,
+      factor: 1
+    } as never);
     SystemEconomy.refresh();
-    const withEffects = SystemEconomy.get(1)!;
+    const base = SystemEconomy.get(1)!;
 
-    expect(withEffects.development).toEqual(summary);
-    expect(withEffects.prosperityBreakdown!.developmentAccess).toBe(0.02);
-    expect(withEffects.prosperityBreakdown!.developmentUnrest).toBe(-0.01);
-    // Phase 5B is observability only: the ledger itself does not consume the summary yet.
-    expect(withEffects.productivity).toBeCloseTo(base.productivity, 10);
-    expect(withEffects.gross).toBeCloseTo(base.gross, 10);
-    expect(withEffects.friction).toBeCloseTo(base.friction, 10);
-    expect(withEffects.distributable).toBeCloseTo(base.distributable, 10);
-    expect(withEffects.upkeep.total).toBeCloseTo(base.upkeep.total, 10);
-    expect(withEffects.access).toBeCloseTo(base.access, 10);
-    expect(withEffects.unrest).toBeCloseTo(base.unrest, 10);
+    setEffects({
+      corruptionPoints: 10,
+      reachPct: -0.5,
+      adminFrictionDelta: 0.02,
+      frictionRateDelta: 0.01
+    });
+    const affected = SystemEconomy.get(1)!;
+    const fb = affected.frictionBreakdown!;
+
+    expect(fb.reachRate).toBeCloseTo(base.frictionBreakdown!.reachRate * 0.5, 10);
+    expect(fb.corruptionRate).toBeCloseTo(0.8 * 0.15, 10);
+    expect(fb.adminRate).toBeCloseTo(base.frictionBreakdown!.adminRate + 0.02, 10);
+    expect(affected.frictionRate).toBeCloseTo(fb.reachRate + fb.corruptionRate + fb.adminRate + 0.01, 10);
+    expect(affected.friction).toBeCloseTo(affected.gross * affected.frictionRate, 10);
+    expect(fb.developmentRate).toBeCloseTo(0.01, 10);
+    expect(fb.reach + fb.corruption + fb.admin + (fb.development ?? 0)).toBeCloseTo(affected.friction, 6);
+  });
+
+  it("clamps development corruption and friction at their bounds", () => {
+    setEffects({ corruptionPoints: 200, frictionRateDelta: 1 });
+    const affected = SystemEconomy.get(1)!;
+    expect(affected.frictionRate).toBeCloseTo(0.65, 10);
+
+    setEffects({ corruptionPoints: -100, frictionRateDelta: -1 });
+    const floored = SystemEconomy.get(1)!;
+    expect(floored.frictionRate).toBeCloseTo(0, 10);
+    expect(floored.friction).toBeCloseTo(0, 10);
+    const flooredBreakdown = floored.frictionBreakdown!;
+    expect(
+      flooredBreakdown.reach +
+        flooredBreakdown.corruption +
+        flooredBreakdown.admin +
+        (flooredBreakdown.development ?? 0)
+    ).toBeCloseTo(0, 6);
+  });
+
+  it("applies development upkeep modifiers and flat upkeep components", () => {
+    SystemEconomy.refresh();
+    const base = SystemEconomy.get(1)!;
+
+    setEffects({
+      populationUpkeepPct: 0.1,
+      infrastructureUpkeepPct: 0.2,
+      garrisonUpkeepFlat: 0.3,
+      stationUpkeepFlat: 0.4,
+      upkeepFlat: 0.25
+    });
+    const affected = SystemEconomy.get(1)!;
+
+    expect(affected.upkeep.population).toBeCloseTo(base.upkeep.population * 1.1, 10);
+    expect(affected.upkeep.infrastructure).toBeCloseTo(base.upkeep.infrastructure * 1.2, 10);
+    expect(affected.upkeep.garrison).toBeCloseTo(0.3, 10);
+    expect(affected.upkeep.station).toBeCloseTo(0.4, 10);
+    expect(affected.upkeep.general).toBeCloseTo(0.25, 10);
+    expect(affected.upkeep.total).toBeCloseTo(
+      affected.upkeep.population +
+        affected.upkeep.infrastructure +
+        affected.upkeep.garrison +
+        affected.upkeep.station +
+        0.25,
+      10
+    );
+    expect(affected.upkeepPaid).toBeCloseTo(Math.min(affected.upkeep.total, affected.distributable), 10);
+    expect(affected.net).toBeCloseTo(Math.max(0, affected.distributable - affected.upkeep.total), 10);
+  });
+
+  it("turns development upkeep into a local shortage before net", () => {
+    options.map.goods = [{ ...good, value: 20 }];
+    pack.burgs[1].population = 1;
+    SystemEconomy.refresh();
+    const base = SystemEconomy.get(1)!;
+    expect(base.shortage).toBeGreaterThan(0);
+    expect(base.net).toBe(0);
+
+    setEffects({ stationUpkeepFlat: 0.4 });
+    const affected = SystemEconomy.get(1)!;
+    expect(affected.shortage).toBeCloseTo(base.shortage + 0.4, 5);
+    expect(affected.net).toBe(0);
+  });
+
+  it("applies development unrest and access modifiers with infrastructure provision", () => {
+    SystemEconomy.refresh();
+    const base = SystemEconomy.get(1)!;
+    const profile = polityProfileForState(pack.states[1]);
+
+    setEffects({
+      accessFlat: 0.05,
+      infrastructureProvision: 0.2,
+      unrestFlat: 0.05,
+      unrestPct: 0.5
+    });
+    const affected = SystemEconomy.get(1)!;
+    const pb = affected.prosperityBreakdown!;
+    const basePb = base.prosperityBreakdown!;
+    const served = Math.min(1, basePb.infrastructure + 0.2);
+    const expectedAccess = Math.min(
+      1,
+      Math.max(
+        profile.accessFloor,
+        accessFromParts(basePb.needsMet, basePb.comfort, basePb.variety, served, profile.needsFloor)
+      ) + 0.05
+    );
+    const expectedUnrest = Math.min(
+      1,
+      (basePb.shortageUnrest + basePb.sizeUnrest) * profile.unrestMultiplier * 1.5 + 0.05
+    );
+
+    expect(pb.infrastructure).toBeCloseTo(served, 10);
+    expect(affected.access).toBeCloseTo(expectedAccess, 10);
+    expect(pb.developmentAccess).toBeCloseTo(0.05, 10);
+    expect(affected.unrest).toBeCloseTo(expectedUnrest, 10);
+    expect(pb.developmentUnrest).toBeCloseTo(0.05, 10);
+  });
+
+  it("tracks development stockpile days without changing the stored stockpile yet", () => {
+    setEffects({ stockpileDays: 21 });
+    const affected = SystemEconomy.get(1)!;
+    expect(affected.stockpileDays).toBe(21);
+    expect(affected.stockpile).toBe(0);
+  });
+
+  it("scales catalog developments by tier and status and caps stacked contributions", () => {
+    SystemEconomy.refresh();
+    const base = SystemEconomy.get(1)!;
+
+    DevelopmentEffects.set(1, resolveDevelopmentEffects([dev("a", "spaceport", { tier: "major" })]));
+    SystemEconomy.refresh();
+    const major = SystemEconomy.get(1)!;
+    expect(major.productivity).toBeCloseTo(base.productivity * 1.04, 10);
+    expect(major.upkeep.station).toBeCloseTo(0.4, 10);
+
+    DevelopmentEffects.set(1, resolveDevelopmentEffects([dev("a", "spaceport", { tier: "outpost" })]));
+    SystemEconomy.refresh();
+    const outpost = SystemEconomy.get(1)!;
+    expect(outpost.productivity).toBeCloseTo(base.productivity * 1.01, 10);
+    expect(outpost.upkeep.station).toBeCloseTo(0.1, 10);
+
+    DevelopmentEffects.set(1, resolveDevelopmentEffects([dev("a", "spaceport", { tier: "major", status: "planned" })]));
+    SystemEconomy.refresh();
+    const planned = SystemEconomy.get(1)!;
+    expect(planned.productivity).toBeCloseTo(base.productivity, 10);
+    expect(planned.upkeep.station).toBeCloseTo(0, 10);
+
+    const stacked = Array.from({ length: 20 }, (_, index) => dev(`s-${index}`, "smithy", { tier: "major" }));
+    DevelopmentEffects.set(1, resolveDevelopmentEffects(stacked));
+    SystemEconomy.refresh();
+    const capped = SystemEconomy.get(1)!;
+    expect(capped.development!.productivityPct).toBe(0.5);
+    expect(capped.productivity).toBeCloseTo(base.productivity * 1.5, 10);
+  });
+
+  it("keeps post-scarcity systems active with their profile floors and clamps effects", () => {
+    pack.states[1].economy.mode = "post-scarcity";
+    SystemEconomy.refresh();
+    const base = SystemEconomy.get(1)!;
+    const profile = polityProfileForState(pack.states[1]);
+
+    expect(base.mode).toBe("post-scarcity");
+    expect(base.profileId).toBe("federation");
+    expect(base.access).toBeGreaterThanOrEqual(profile.accessFloor);
+
+    setEffects({
+      productivityPct: -0.5,
+      capacityFlat: -20,
+      accessFlat: -0.25,
+      unrestFlat: 0.25,
+      unrestPct: 0.5
+    });
+    const affected = SystemEconomy.get(1)!;
+    expect(affected.productivity).toBeGreaterThan(0);
+    expect(affected.gross).toBeGreaterThanOrEqual(0);
+    expect(affected.access).toBeGreaterThanOrEqual(0);
+    expect(affected.access).toBeLessThanOrEqual(1);
+    expect(affected.unrest).toBeGreaterThanOrEqual(0);
+    expect(affected.unrest).toBeLessThanOrEqual(1);
+  });
+
+  it("does not double count a development linked to a PF2e settlement structure", () => {
+    const plain = resolveDevelopmentEffects([dev("a", "smithy", { tier: "major" })]);
+    const linked = resolveDevelopmentEffects([
+      dev("a", "smithy", { tier: "major", kingdomLink: { burgId: 1, structureInstanceId: "structure-1" } })
+    ]);
+    expect(linked).toEqual(plain);
+
+    SystemEconomy.refresh();
+    const base = SystemEconomy.get(1)!;
+    DevelopmentEffects.set(1, linked);
+    SystemEconomy.refresh();
+    const affected = SystemEconomy.get(1)!;
+    expect(affected.productivity).toBeCloseTo(base.productivity * (1 + 0.06), 10);
+    expect(affected.development).toEqual(linked);
   });
 
   it("reduces corruption and reach friction and boosts variety when budget funds them", () => {

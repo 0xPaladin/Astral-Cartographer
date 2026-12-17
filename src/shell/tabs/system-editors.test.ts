@@ -340,6 +340,38 @@ describe("system-editors (Belts & Structures)", () => {
     expect(controller.getState().system!.developments).toHaveLength(2);
   });
 
+  it("shows per-development and system economy effects in the Developments Editor", async () => {
+    const controller = await createSystemController("DevelopmentsEffectsSys");
+    controller.addSystemDevelopment({
+      defId: "spaceport",
+      anchor: { type: "star", orbitAU: 1.5 },
+      status: "active",
+      tier: "major",
+      lock: true
+    });
+    const development = controller.getState().system!.developments[0]!;
+    openSystemDevelopmentsEditor(controller);
+
+    const row = document.querySelector<HTMLElement>(`#sysDevBody .states[data-id="${development.id}"]`)!;
+    const effectsCell = row.querySelector<HTMLElement>('[data-col="effects"]')!;
+    expect(effectsCell.textContent).toContain("Production +4%");
+    expect(effectsCell.textContent).toContain("Station upkeep +0.4");
+    expect(effectsCell.dataset.tip).toContain("Spaceport");
+    const summary = document.getElementById("sysDevEffects")!;
+    expect(summary.textContent).toContain("Effects: Production +4%");
+    expect(summary.dataset.tip).toContain("Spaceport");
+
+    const status = row.querySelector<HTMLSelectElement>('[data-col="status"]')!;
+    status.value = "planned";
+    status.dispatchEvent(new Event("change", { bubbles: true }));
+    const plannedRow = document.querySelector<HTMLElement>(`#sysDevBody .states[data-id="${development.id}"]`)!;
+    expect(plannedRow.querySelector('[data-col="effects"]')?.textContent).toBe("—");
+    expect(plannedRow.querySelector<HTMLElement>('[data-col="effects"]')?.dataset.tip).toContain(
+      "No economy effect while inactive"
+    );
+    expect(document.getElementById("sysDevEffects")?.textContent).toContain("Effects: none");
+  });
+
   it("wires the legacy adoption action in the Developments Editor and renders add bar as full-width flex row", async () => {
     const controller = await createSystemController("DevelopmentsLegacySys");
     const adopt = vi.spyOn(controller, "adoptLegacySystemDevelopments").mockImplementation(() => {});

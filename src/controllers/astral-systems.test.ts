@@ -143,5 +143,9 @@ describe("AstralSystems overview", () => {
     expect(reasonIdx).toBeGreaterThan(-1);
     expect(dataRows[0][reasonIdx]).toBe("Fleet Anchorage");
     expect(dataRows[1][reasonIdx]).toBe("Black Bazaar");
+    const effectsIdx = columns.indexOf("Development Effects");
+    expect(effectsIdx).toBeGreaterThan(-1);
+    expect(dataRows[0][effectsIdx]).toBe("");
+    expect(dataRows[1][effectsIdx]).toBe("");
   });
 });

@@ -20,6 +20,7 @@ vi.mock("@/model/political/stability", () => ({
 import { Accounts, type ProvinceAccounts, type StateAccounts } from "@/model/economy/accounts";
 import { SystemEconomy } from "@/model/economy/system-economy";
 import { noFinance } from "@/model/political/states-generator";
+import { Csv } from "@/services/io/csv";
 import { getProvinceFigures, getStateFigures, PROVINCE_FIGURES, STATE_FIGURES } from "@/ui/economy-view";
 import { EconomyOverview } from "./economy-overview";
 
@@ -49,6 +50,56 @@ const provinceAccounts = {
   levels: { urban: new Array(10).fill(0), rural: new Array(10).fill(0) },
   living: { urban: null, rural: null }
 } as unknown as ProvinceAccounts;
+
+function makeSystemLedger() {
+  return {
+    burgId: 1,
+    stateId: 1,
+    mode: "command" as const,
+    profileId: "imperium",
+    people: 1_000_000,
+    peopleMillions: 1,
+    productivity: 2,
+    gross: 2,
+    frictionRate: 0.1,
+    friction: 0.2,
+    distributable: 1.8,
+    upkeep: { population: 0.2, infrastructure: 0.1, garrison: 0, station: 0, total: 0.3 },
+    upkeepPaid: 0.3,
+    shortage: 0,
+    net: 1.5,
+    stockpile: 0,
+    stockpileDays: 0,
+    access: 0.8,
+    unrest: 0.1,
+    frictionBreakdown: {
+      reach: 0.05,
+      corruption: 0.05,
+      admin: 0.1,
+      reachRate: 0.025,
+      corruptionRate: 0.025,
+      adminRate: 0.05,
+      capped: false
+    },
+    adjustments: { faction: 0, user: 0, sim: 0 },
+    prosperityBreakdown: {
+      needsMet: 1,
+      comfort: 1.5,
+      variety: 1.9,
+      infrastructure: 0.5,
+      needsFloor: 0.8,
+      accessFloor: 0.65,
+      shortageRatio: 0,
+      shortageUnrest: 0,
+      sizeUnrest: 0,
+      unrestMultiplier: 1.1,
+      factionAccess: 0,
+      factionUnrest: 0,
+      developmentAccess: 0,
+      developmentUnrest: 0
+    }
+  };
+}
 
 beforeEach(() => {
   document.body.innerHTML = `<div id="dialogs"></div><svg></svg>`;
@@ -120,50 +171,7 @@ beforeEach(() => {
     exportedUnits: [],
     importedUnits: []
   });
-  const systemLedger = {
-    burgId: 1,
-    stateId: 1,
-    mode: "command",
-    profileId: "imperium",
-    people: 1_000_000,
-    peopleMillions: 1,
-    productivity: 2,
-    gross: 2,
-    frictionRate: 0.1,
-    friction: 0.2,
-    distributable: 1.8,
-    upkeep: { population: 0.2, infrastructure: 0.1, garrison: 0, station: 0, total: 0.3 },
-    upkeepPaid: 0.3,
-    shortage: 0,
-    net: 1.5,
-    stockpile: 0,
-    access: 0.8,
-    unrest: 0.1,
-    frictionBreakdown: {
-      reach: 0.05,
-      corruption: 0.05,
-      admin: 0.1,
-      reachRate: 0.025,
-      corruptionRate: 0.025,
-      adminRate: 0.05,
-      capped: false
-    },
-    adjustments: { faction: 0, user: 0, sim: 0 },
-    prosperityBreakdown: {
-      needsMet: 1,
-      comfort: 1.5,
-      variety: 1.9,
-      infrastructure: 0.5,
-      needsFloor: 0.8,
-      accessFloor: 0.65,
-      shortageRatio: 0,
-      shortageUnrest: 0,
-      sizeUnrest: 0,
-      unrestMultiplier: 1.1,
-      factionAccess: 0,
-      factionUnrest: 0
-    }
-  } as never;
+  const systemLedger = makeSystemLedger() as never;
   vi.spyOn(SystemEconomy, "get").mockReturnValue(systemLedger);
   vi.spyOn(SystemEconomy, "all").mockReturnValue([systemLedger]);
 });
@@ -236,6 +244,67 @@ describe("EconomyOverview command state", () => {
     expect(body.textContent).not.toContain("Budget priorities");
     expect(body.textContent).not.toContain("Starbase capacity");
     expect(body.textContent).not.toContain("Revenue and expenses");
+  });
+
+  it("shows development contributions, upkeep lines and CSV rows in the system capacity dialog", () => {
+    const base = makeSystemLedger();
+    const summary = {
+      productivityPct: 0.05,
+      capacityFlat: 0,
+      corruptionPoints: 0,
+      adminFrictionDelta: 0,
+      reachPct: 0,
+      frictionRateDelta: 0.01,
+      populationUpkeepPct: 0,
+      infrastructureUpkeepPct: 0,
+      garrisonUpkeepFlat: 0,
+      stationUpkeepFlat: 0.2,
+      upkeepFlat: 0,
+      unrestFlat: -0.01,
+      unrestPct: 0,
+      accessFlat: 0.02,
+      infrastructureProvision: 0,
+      stockpileDays: 14,
+      lines: [
+        {
+          developmentId: "dev-1",
+          defId: "smithy",
+          name: "Smithy",
+          status: "active" as const,
+          tier: "station" as const,
+          scale: 1,
+          effects: { productivityPct: 0.05, accessFlat: 0.02, unrestFlat: -0.01, stationUpkeepFlat: 0.2 }
+        }
+      ]
+    };
+    vi.mocked(SystemEconomy.get).mockReturnValue({
+      ...base,
+      upkeep: { ...base.upkeep, station: 0.2, general: 0.05, total: base.upkeep.total + 0.25 },
+      frictionBreakdown: { ...base.frictionBreakdown!, development: 0.02, developmentRate: 0.01 },
+      stockpileDays: 14,
+      development: summary,
+      prosperityBreakdown: { ...base.prosperityBreakdown!, developmentAccess: 0.02, developmentUnrest: -0.01 }
+    });
+    const csv = vi.spyOn(Csv, "download").mockImplementation(() => {});
+
+    EconomyOverview.openSystemCapacity(1);
+    const body = document.querySelector("#systemCapacity1Body")!;
+    expect(body.textContent).toContain("Development friction (1%)");
+    expect(body.textContent).toContain("Station upkeep");
+    expect(body.textContent).toContain("General upkeep");
+    expect(body.textContent).toContain("Developments");
+    expect(body.textContent).toContain("Smithy · Production");
+    expect(body.textContent).toContain("Development prosperity");
+    expect(body.textContent).toContain("Development");
+    expect(body.querySelector('[data-tip*="Stockpile cap: 14 days"]')).toBeTruthy();
+
+    document.getElementById("systemCapacity1Export")!.click();
+    expect(csv).toHaveBeenCalledTimes(1);
+    const [, , rows] = csv.mock.calls[0] as [string, string[], [string, string, string | number][]];
+    expect(rows).toContainEqual(["Development", "Production", "+5%"]);
+    expect(rows).toContainEqual(["Development contribution", "Smithy · Production", "+5%"]);
+    expect(rows).toContainEqual(["Upkeep", "General", 0.05]);
+    expect(rows).toContainEqual(["System", "Stockpile Days", 14]);
   });
 
   it("shows the command capacity share in a province without credits", () => {

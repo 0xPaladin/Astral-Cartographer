@@ -222,13 +222,18 @@ A non-market polity uses one scalar **capacity** unit, defined per million peopl
 ```
 people        = systemPeople(burg.population)
 peopleMillions = people / 1,000,000
-productivity  = base × development × specialization
-gross         = peopleMillions × productivity
-friction      = gross × (reach + corruption + adminFriction)
-distributable = gross − friction
-upkeep        = population needs + infrastructure + garrison + station
+development   = DevelopmentEffects.forBurg(burg)  // active system developments
+productivity  = base × developmentFactor × specialization × (1 + development.productivityPct)
+gross         = max(0, peopleMillions × productivity + development.capacityFlat)
+friction      = gross × clamp(reach × (1 + reachPct) + corruption + adminFriction
+                         + adminFrictionDelta + frictionRateDelta, 0, MAX_FRICTION)
+distributable = max(0, gross − friction + faction + adjustments)
+upkeep        = population needs × (1 + populationUpkeepPct)
+              + infrastructure × (1 + infrastructureUpkeepPct)
+              + garrisonUpkeepFlat + stationUpkeepFlat + upkeepFlat
 net           = max(0, distributable − upkeep)
 shortage      = max(0, upkeep − distributable)
+stockpileDays = baseStockpileDays + development.stockpileDays
 pool          = Σ system.net
 available     = pool − starbase upkeep
 allocated[e]  = available × budget[e] / 100
@@ -237,7 +242,8 @@ effective[e]  = allocated[e], scaled down if the shares overcommit the pool
 
 `SystemEconomy` ([system-economy.ts](../../src/model/economy/system-economy.ts)) computes the per-system ledger; `SystemUpkeep` ([system-upkeep.ts](../../src/model/economy/system-upkeep.ts)) spends each system's local budget on its own needs and writes `kept` deals; `PolityEconomy` ([polity-economy.ts](../../src/model/economy/polity-economy.ts)) aggregates net into the pool. `StateCommandLedger` mirrors the pool for the dialogs and stability.
 
-- **Local upkeep comes first.** A system pays its own population, infrastructure, garrison and station costs before any net reaches the polity. There is no central allocation sent back down.
+- **Developments feed the system ledger only.** Active location-anchored developments contribute their resolved effect profiles (tier-scaled, capped and listed per development) to the non-market system ledger. A linked PF2e settlement structure stays on the Kingdom Sheet, so the same building is not counted in both ledgers. Market worlds remain on the FMG market model untouched; see [development-economy.md](../plans/development-economy.md).
+- **Local upkeep comes first.** A system pays its own population, infrastructure, garrison, station and general development upkeep before any net reaches the polity. There is no central allocation sent back down.
 - **Friction is local.** Reach, corruption and the polity profile's administration rate reduce the system's distributable output. It is not a separate state-level tax.
 - **Net is the polity pool.** Budget shares now allocate that pool as priorities. If the shares sum past 100%, they are scaled down and the remainder stays in reserve.
 - **A shortage is local.** It lowers access, raises unrest and feeds stability; it never becomes a central debt or a free transfer.

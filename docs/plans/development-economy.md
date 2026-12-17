@@ -1,7 +1,7 @@
 # Plan — PF2e Settlement Buildings as System Developments (Economy Bridge)
 
 **Created:** 2026-12-17
-**Status:** Phase 5A–5B shipped — catalog coverage, effect resolver and provider; Phases 5C–5E proposed
+**Status:** Phase 5A–5C shipped — catalog coverage, resolver/provider and non-market economy integration; Phases 5D–5E proposed
 **Branch:** `astral-system-developments` (fast-forwarded to `origin/dev-001` at `c82e765f`)
 **Related:** [system-developments.md](system-developments.md), [astral-system-economy.md](astral-system-economy.md), [astral-economy-modes.md](astral-economy-modes.md), [astral-spaceports.md](astral-spaceports.md), [kingdom-sheet.md](kingdom-sheet.md), [setting-content.md](setting-content.md)
 
@@ -9,7 +9,9 @@
 
 **Phase 5A shipped:** 56 new templates were added to the 23 existing ones — **79 templates** now cover **75 unique PF2e structures**; `rubble` is explicitly excluded. `DevelopmentDef` gained `effectProfile`, optional `effects`, `requiresCapital` and `source`; `DevelopmentEffects` now carries the ledger-aligned fields. `src/data/development-effect-profiles.ts` holds 24 starting profiles.
 
-**Phase 5B shipped (2026-12-17):** `resolveDevelopmentEffects` sums active/damaged developments with tier scaling, caps and contributor lines; the per-burg `DevelopmentEffects` registry is kept in sync by the shell from active, parked, saved and unopened systems; `SystemEconomyLedger` exposes the summary and breakdown fields without consuming them yet. Economy formulas are unchanged (Phase 5C).
+**Phase 5B shipped (2026-12-17):** `resolveDevelopmentEffects` sums active/damaged developments with tier scaling, caps and contributor lines; the per-burg `DevelopmentEffects` registry is kept in sync by the shell from active, parked, saved and unopened systems; `SystemEconomyLedger` exposes the summary and breakdown fields.
+
+**Phase 5C shipped (2026-12-17):** development effects now drive the non-market system ledger — productivity and flat capacity, corruption/friction components, population/infrastructure/flat upkeep, unrest, access/infrastructure provision and stockpile days. `SystemUpkeep` pays flat development upkeep after goods and infrastructure. Market worlds stay untouched. The System Capacity dialog, Star Systems and Developments Editor show development effect lines and contributor summaries; CSVs include them.
 
 ---
 
@@ -478,7 +480,7 @@ impact in the first pass.
   (or behind a feature flag if calibration needs staging).
 - Gate: resolver/provider tests; market state still untouched.
 
-### Phase 5C — System economy integration
+### Phase 5C — System economy integration — ✅ shipped
 
 - Apply the formulas in §5.5 to `SystemEconomy` and `SystemUpkeep`.
 - Add development lines to the System Capacity dialog / Economy overview / CSV.
@@ -566,7 +568,9 @@ impact in the first pass.
 4. Should factories/mills use `productivityPct` only, or also add physical good output later?
    First pass: scalar only.
 5. Should the seeded spaceport have a nonzero `stationUpkeepFlat` immediately, or a smaller
-   starter effect while tests/calibration settle? Decide in Phase 5C.
+   starter effect while tests/calibration settle? **Decided in Phase 5C:** the seeded spaceport
+   uses the normal `station` profile by tier (outpost 0.1 / station 0.2 / major 0.4 station
+   upkeep plus 1% / 2% / 4% productivity).
 6. Should corruption from developments appear on the province Corruption display immediately,
    or only in the system ledger? Recommendation: system ledger first.
 7. Do we want a market-mode bridge at all, or keep market worlds governed by FMG market and
@@ -644,3 +648,31 @@ stockpiles, market worlds and global Corruption/Stability integration as clean f
 
 - `npx tsc --noEmit` clean; Biome clean on touched files.
 - Resolver/registry/economy/shell provider tests **37 passed**; full suite **492 files / 5,777 tests passed**.
+
+---
+
+## 13. Phase 5C completion record (2026-12-17)
+
+**Shipped files**
+
+- `src/model/economy/system-economy.ts` — applies §5.5 development effects to productivity,
+  gross, corruption/reach/admin/general friction, population/infrastructure/garrison/station/
+  general upkeep, unrest, access/infrastructure provision and `stockpileDays`. Friction
+  breakdown gains an optional `development`/`developmentRate` component; upkeep gains optional
+  `general`. Market states remain skipped.
+- `src/model/economy/system-upkeep.ts` — local allocation still buys goods first and pays
+  infrastructure, then pays remaining flat development upkeep from the local budget.
+- `src/ui/development-effects-view.ts` — shared effect labels, sign/unit formatting, tone and
+  aggregate/contributor tooltip text.
+- `src/controllers/economy/entities/economy-overview.ts` — System Capacity dialog shows
+  development friction, general upkeep, development prosperity/unrest lines and a
+  per-development contribution block; System Capacity CSV adds development and upkeep rows.
+- `src/controllers/astral-systems.ts` — Star Systems CSV adds a **Development Effects** column
+  and non-market gross tooltips include the effect summary.
+- `src/shell/tabs/system-developments-editor.ts` — per-row **Effects** column/tooltip, footer
+  system-effects summary/tooltip, live status/tier effect refresh and an Effects CSV column.
+
+**Verification**
+
+- `npx tsc --noEmit` clean; Biome clean on touched files.
+- Targeted economy/editor/overview tests **61 passed**; full suite **492 files / 5,789 tests passed**.

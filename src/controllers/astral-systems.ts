@@ -18,6 +18,7 @@ import { removeEmblem } from "@/renderers/draw-emblems";
 import { Layers } from "@/renderers/layers";
 import { Csv } from "@/services/io/csv";
 import { astralShell } from "@/shell/shell-state";
+import { developmentEffectSummary } from "@/ui/development-effects-view";
 import { developmentTip } from "@/ui/development-view";
 import { Dialog } from "@/ui/dialog/dialog";
 import { closeEntityDialogs } from "@/ui/dialog/dialog-helpers";
@@ -55,6 +56,7 @@ const CSV_COLUMNS = [
   "Product",
   "Prosperity",
   "Development",
+  "Development Effects",
   "Wealth",
   "Balance",
   "Net",
@@ -517,6 +519,8 @@ function renderSystemRows(view: TableView<StarSystem>): void {
       ? (local?.access ?? profile?.prosperity ?? living?.prosperity ?? null)
       : (profile?.prosperity ?? living?.prosperity ?? null);
     const development = profile?.development ?? (b ? pack.cells.development?.[b.cell] : undefined);
+    const developmentEffects = nonMarket ? local?.development : undefined;
+    const developmentEffectsText = developmentEffectSummary(developmentEffects);
     const market = getCenteredMarket(system.id);
     const rowOpenTip = nonMarket ? capacityTip : openTip;
 
@@ -556,7 +560,13 @@ function renderSystemRows(view: TableView<StarSystem>): void {
         ).join("")}</select>
         <input data-tip="${t("Culture Set")}" value="${escapeHtml(system.cultureSet)}" data-col="cultureSet" disabled />
         <input data-tip="${t("Population")}" value="${population}" data-col="population" disabled />
-        <div data-col="grossproduct" class="burgEconomy pointer" data-tip="${sentences(nonMarket ? t("Gross system capacity") : EconomyTerms.product(), rowOpenTip)}${escapeHtml(nonMarket ? "" : source)}">
+        <div data-col="grossproduct" class="burgEconomy pointer" data-tip="${sentences(
+          nonMarket ? t("Gross system capacity") : EconomyTerms.product(),
+          rowOpenTip,
+          ...(developmentEffectsText
+            ? [t("Development effects: {{effects}}", { effects: developmentEffectsText })]
+            : [])
+        )}${escapeHtml(nonMarket ? "" : source)}">
           ${
             nonMarket
               ? formatCapacity(local?.gross ?? 0)
@@ -765,6 +775,7 @@ function downloadSystemsData(): void {
       nonMarket ? rn(local?.gross ?? 0, 2) : profile ? rn(profile.product, 2) : rn(b?.product || 0, 2),
       prosperity == null ? "" : rn(prosperity * 100),
       profile?.development ?? (b && pack.cells.development ? pack.cells.development[b.cell] : ""),
+      nonMarket ? developmentEffectSummary(local?.development) : "",
       nonMarket
         ? comfort != null
           ? rn(comfort, 2)
