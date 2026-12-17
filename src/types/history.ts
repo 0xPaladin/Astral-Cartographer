@@ -3,6 +3,7 @@ import type { Alignment } from "@/data/culture-traits";
 import type { CharacterRelations, HeroProgression, HeroSheet } from "@/types/character";
 import type { DelveRecord } from "@/types/delves";
 import type { Emblem } from "@/types/emblems";
+import type { FateSheet } from "@/types/fate";
 import type { DisciplineId, HeroArchetypeId, LivingWorldState } from "@/types/living";
 import type { Relic, Scheme } from "@/types/schemes";
 
@@ -139,6 +140,8 @@ export interface Character {
 
   /** full sheet; only heroes have one */
   hero?: HeroSheet;
+  /** parallel FATE hero sheet, preserved independently of `hero` */
+  fateHero?: FateSheet;
 }
 
 /** Fields old saves and pre-Phase-3 call sites still carry. Read-only for migration. */

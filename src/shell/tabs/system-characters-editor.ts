@@ -3,6 +3,7 @@ import { heroStartingPackage, rollHeroAttributes } from "@/data/character-action
 import { ALIGNMENTS, type Alignment, rollAlignment, rollFigureTraits, traitsRng } from "@/data/culture-traits";
 import { defaultHeroCondition, figureLevel } from "@/data/hero-vitals";
 import { roleName } from "@/data/settings/terms";
+import { FateSheets } from "@/model/political/fate-sheets";
 import {
   buildSystemHeroSheet,
   type SystemCharacterRecord,
@@ -36,6 +37,8 @@ import {
   renderEditorPagination,
   type TableView
 } from "@/ui/dialog/table";
+import { bindFateSheetEvents, renderFateSheetBody } from "@/ui/fate-sheet-view";
+import { bindRuleSystemPill } from "@/ui/rule-system-pill";
 import { t } from "@/utils/i18n";
 import { ensureEl, findEl } from "@/utils/node-utils";
 import { createRng } from "@/utils/rng";
@@ -475,6 +478,8 @@ const SYSTEM_SHEET_IDS: CharacterSheetIds = {
   save: "sysSaveCharBtn"
 };
 
+let cleanupSystemRulePill: (() => void) | undefined;
+
 /** Open the sheet dialog for a single system character. */
 export function openSystemCharacterDetails(controller: AstralShellController, characterId: string): void {
   const model = controller.getState().system;
@@ -570,20 +575,25 @@ export function openSystemCharacterDetails(controller: AstralShellController, ch
       roles,
       factionIds,
       relations,
-      ...(hero ? { hero } : {})
+      ...(hero ? { hero } : {}),
+      ...(base.fateHero ? { fateHero: base.fateHero } : {})
     };
   };
 
   let activeTab: CharacterSheetTab = "profile";
+  let draft: SystemCharacterRecord = structuredClone(character);
+  cleanupSystemRulePill?.();
+  cleanupSystemRulePill = undefined;
   Dialog.destroy(detailsId);
   ensureDialogsHost().insertAdjacentHTML(
     "beforeend",
     `<div id="${detailsId}" class="dialog stable astral-char-sheet"></div>`
   );
+  const root = ensureEl(detailsId);
 
-  const mountSheet = (draft: SystemCharacterRecord, tab: CharacterSheetTab) => {
+  const mountSheet = (nextDraft: SystemCharacterRecord, tab: CharacterSheetTab) => {
+    draft = nextDraft;
     activeTab = tab;
-    const root = ensureEl(detailsId);
     const cultureOptionsHtml = `<option value="">${t("None")}</option>${cultures
       .map(
         c =>
@@ -638,6 +648,9 @@ export function openSystemCharacterDetails(controller: AstralShellController, ch
           <button type="button" id="sysAddRelBtn" class="astral-btn" ${factions.length ? "" : "disabled"}>${t("+ Relation")}</button>
         </div>`,
       hero: draft.hero,
+      fateHero: draft.fateHero,
+      ruleSystem: FateSheets.getRuleSystem(),
+      fateScopeKey: "sys-hero",
       settingId
     });
 
@@ -719,17 +732,20 @@ export function openSystemCharacterDetails(controller: AstralShellController, ch
     findEl(SYSTEM_SHEET_IDS.promote)?.addEventListener("click", () => {
       const current = controller.getState().system?.characters?.find(c => c.id === characterId);
       if (!current) return;
-      const unsaved = snapshotSystemForm(current);
+      const unsaved = snapshotSystemForm(draft);
       const hero = buildSystemHeroSheet(`${model.systemSeed}:${characterId}`);
+      const fateHero =
+        unsaved.fateHero ??
+        (FateSheets.getRuleSystem() === "fate" ? FateSheets.createDefaultSheet(unsaved.name) : undefined);
       const list = controller.getState().system?.characters ?? [];
       controller.setSystemCharacters(list.map(c => (c.id === characterId ? { ...c, hero, lock: true } : c)));
-      mountSheet({ ...unsaved, hero, lock: true }, "hero");
+      mountSheet({ ...unsaved, hero, fateHero, lock: true }, "hero");
     });
 
     findEl(SYSTEM_SHEET_IDS.rerollHero)?.addEventListener("click", () => {
       const current = controller.getState().system?.characters?.find(c => c.id === characterId);
       if (!current?.hero) return;
-      const unsaved = snapshotSystemForm(current);
+      const unsaved = snapshotSystemForm(draft);
       const hero = unsaved.hero ?? current.hero;
       const archetype = (findEl<HTMLSelectElement>(SYSTEM_SHEET_IDS.archetype)?.value ??
         hero.archetype ??
@@ -766,19 +782,40 @@ export function openSystemCharacterDetails(controller: AstralShellController, ch
     ensureEl(SYSTEM_SHEET_IDS.save).addEventListener("click", () => {
       const current = controller.getState().system?.characters?.find(c => c.id === characterId);
       if (!current) return;
-      const updated = snapshotSystemForm(current);
+      const updated = snapshotSystemForm(draft);
+      if (updated.fateHero) updated.fateHero = { ...updated.fateHero, name: updated.name };
       const list = controller.getState().system?.characters ?? [];
       controller.setSystemCharacters(list.map(c => (c.id === characterId ? updated : c)));
       Dialog.close(detailsId);
     });
   };
 
-  mountSheet(character, activeTab);
+  cleanupSystemRulePill = bindRuleSystemPill(root, next => {
+    const unsaved = snapshotSystemForm(draft);
+    if (next === "fate" && !unsaved.fateHero) {
+      unsaved.fateHero = FateSheets.createDefaultSheet(unsaved.name);
+    }
+    mountSheet(unsaved, "hero");
+  });
+
+  bindFateSheetEvents(root, (_scope, apply) => {
+    const name = findEl<HTMLInputElement>(SYSTEM_SHEET_IDS.name)?.value.trim() || draft.name;
+    draft.fateHero ??= FateSheets.createDefaultSheet(name);
+    apply(draft.fateHero);
+    const host = root.querySelector<HTMLElement>("[data-fate-host]");
+    if (host) host.innerHTML = renderFateSheetBody("sys-hero", draft.fateHero);
+  });
+
+  mountSheet(draft, activeTab);
   Dialog.open(detailsId, {
     title: `${character.name} — ${t("Character Sheet")}`,
     width: 600,
     height: "auto",
     maxHeight: window.innerHeight - 50,
-    resizable: true
+    resizable: true,
+    onClose: () => {
+      cleanupSystemRulePill?.();
+      cleanupSystemRulePill = undefined;
+    }
   });
 }

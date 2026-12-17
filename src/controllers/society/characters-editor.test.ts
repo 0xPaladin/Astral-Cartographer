@@ -429,4 +429,52 @@ describe("CharactersEditor", () => {
     expect(Characters.get(character.i)?.name).toBe("Ser Bran");
     expect(Characters.get(character.i)?.hero).toBeDefined();
   });
+
+  it("switches a hero sheet between Astral and FATE without losing either sheet", () => {
+    const character = Characters.add({
+      name: "Kaelen",
+      culture: 1,
+      birth: 940,
+      hero: true,
+      archetype: "warden",
+      manual: true
+    });
+    openCharacterDetails(character.i);
+
+    const dialog = document.querySelector("#characterDetailsDialog")!;
+    dialog.querySelector<HTMLInputElement>('[data-attr="might"]')!.value = "2";
+    const pill = dialog.querySelector<HTMLButtonElement>(".ruleSystemPill")!;
+    expect(pill.textContent).toContain("Astral");
+    expect(pill.classList.contains("ruleSystem--astral")).toBe(true);
+
+    dialog.querySelector<HTMLButtonElement>('[data-action="toggle-rule-menu"]')!.click();
+    dialog.querySelector<HTMLButtonElement>('[data-rule-system="fate"]')!.click();
+
+    expect(options.map.ruleSystem).toBe("fate");
+    expect(dialog.querySelector(".ruleSystemPill")?.textContent).toContain("FATE");
+    expect(dialog.querySelector("[data-sheet-level]")?.textContent).toContain("FATE");
+    expect(dialog.querySelector(".fateBody")).not.toBeNull();
+
+    dialog.querySelector<HTMLButtonElement>('[data-fate-action="add-aspect"]')!.click();
+    const aspectInput = dialog.querySelector<HTMLInputElement>(".fateAspectInput")!;
+    aspectInput.value = "Oathbound Void Knight";
+    aspectInput.dispatchEvent(new Event("change", { bubbles: true }));
+
+    dialog.querySelector<HTMLButtonElement>('[data-fate-action="toggle-stress"][data-index="0"]')!.click();
+
+    // Switch back to Astral and confirm both edits remain intact
+    dialog.querySelector<HTMLButtonElement>('[data-action="toggle-rule-menu"]')!.click();
+    dialog.querySelector<HTMLButtonElement>('[data-rule-system="pathfinder"]')!.click();
+    expect(dialog.querySelector<HTMLInputElement>('[data-attr="might"]')?.value).toBe("2");
+
+    dialog.querySelector<HTMLElement>("#saveCharacterButton")?.click();
+    const saved = Characters.get(character.i)!;
+    expect(saved.hero?.attributes.might).toBe(2);
+    expect(saved.fateHero?.aspects).toEqual(["Oathbound Void Knight"]);
+    expect(saved.fateHero?.stress.filled[0]).toBe(true);
+
+    const { json, snapshotRecords } = serializeHistory(pack.history, 0);
+    const loaded = parseHistory(json, snapshotRecords, 0);
+    expect(loaded.figures?.[0]?.fateHero?.aspects).toEqual(["Oathbound Void Knight"]);
+  });
 });

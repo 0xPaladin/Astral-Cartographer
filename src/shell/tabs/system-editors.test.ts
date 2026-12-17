@@ -14,6 +14,7 @@ import {
   mountSystemEditorPanel,
   openCultureClaimsEditor,
   openSystemBeltsEditor,
+  openSystemCharacterDetails,
   openSystemCharactersEditor,
   openSystemFactionsEditor,
   openSystemGoodsEditor,
@@ -978,6 +979,21 @@ describe("system-editors (Belts & Structures)", () => {
     expect(saved).toBeDefined();
     expect(saved.alignment).toBe("lawful");
     expect(saved.hero?.actions.command).toBe("d10");
+
+    // Re-open and switch hero to FATE mode, edit FATE sheet, and save both non-destructively
+    openSystemCharacterDetails(controller, saved.id);
+    const reopen = document.querySelector("#systemCharacterDetailsDialog")!;
+    reopen.querySelector<HTMLButtonElement>('[data-action="toggle-rule-menu"]')!.click();
+    reopen.querySelector<HTMLButtonElement>('[data-rule-system="fate"]')!.click();
+    reopen.querySelector<HTMLButtonElement>('[data-fate-action="add-aspect"]')!.click();
+    const aspect = reopen.querySelector<HTMLInputElement>(".fateAspectInput")!;
+    aspect.value = "Fleet Tactician of Helios";
+    aspect.dispatchEvent(new Event("change", { bubbles: true }));
+    reopen.querySelector<HTMLButtonElement>("#sysSaveCharBtn")!.click();
+
+    const updated = controller.getState().system!.characters!.find(c => c.id === saved.id)!;
+    expect(updated.hero?.actions.command).toBe("d10");
+    expect(updated.fateHero?.aspects).toEqual(["Fleet Tactician of Helios"]);
     Dialog.close("systemCharactersEditor");
   });
 });

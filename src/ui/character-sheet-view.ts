@@ -5,9 +5,13 @@ import { ALIGNMENTS, type Alignment } from "@/data/culture-traits";
 import { HERO_ARCHETYPE_IDS, HERO_ARCHETYPES } from "@/data/hero-archetypes";
 import { figureLevel } from "@/data/hero-vitals";
 import { heroArchetypeLabel } from "@/data/settings/terms";
+import { FateSheets } from "@/model/political/fate-sheets";
 import type { CharacterAttributes, CharacterStatus, HeroCondition, HeroSheet } from "@/types/character";
 import type { ActionId, Die } from "@/types/character-actions";
+import type { FateSheet, RuleSystem } from "@/types/fate";
 import type { HeroArchetypeId } from "@/types/living";
+import { fateSheetStyle, renderFateSheetBody } from "@/ui/fate-sheet-view";
+import { renderRuleSystemPill, ruleSystemPillStyle } from "@/ui/rule-system-pill";
 import { t } from "@/utils/i18n";
 import { capitalize, escapeHtml } from "@/utils/string-utils";
 
@@ -75,6 +79,9 @@ export interface CharacterSheetRenderParams {
   relationsTitle: string;
   relationAddHtml: string;
   hero?: HeroSheet;
+  fateHero?: FateSheet;
+  ruleSystem?: RuleSystem;
+  fateScopeKey?: string;
   settingId?: string;
 }
 
@@ -116,10 +123,20 @@ export function renderTraitPillsHtml(virtues: readonly string[] = [], vices: rea
 }
 
 export function renderCharacterSheetHtml(params: CharacterSheetRenderParams): string {
-  const { ids, hero, status, age } = params;
-  const activeTab: CharacterSheetTab = params.activeTab === "hero" && !hero ? "profile" : params.activeTab;
+  const { ids, hero, fateHero, status, age } = params;
+  const isHero = Boolean(hero || fateHero);
+  const ruleSystem: RuleSystem = params.ruleSystem ?? FateSheets.getRuleSystem();
+  const activeTab: CharacterSheetTab = params.activeTab === "hero" && !isHero ? "profile" : params.activeTab;
   const tiesCount = params.rolesCount + params.relationsCount;
   const level = hero ? figureLevel(hero.xp ?? 0) : undefined;
+  const heroBadgeText =
+    ruleSystem === "fate"
+      ? `${t("Hero")} · ${t("FATE")}`
+      : level !== undefined
+        ? `${t("Hero")} · ${t("Lv.")} ${level}`
+        : t("Hero");
+  const fateScope = params.fateScopeKey ?? "hero";
+  const effectiveFate = fateHero ?? FateSheets.createDefaultSheet(params.name);
 
   const locateButton = ids.locate
     ? `<button id="${ids.locate}" type="button" class="astral-btn astral-btn--ghost astral-btn--icon icon-dot-circled" data-tip="${t("Locate")}" ${params.canLocate ? "" : "disabled"}></button>`
@@ -130,13 +147,32 @@ export function renderCharacterSheetHtml(params: CharacterSheetRenderParams): st
       `<option value="${option}"${params.alignment === option ? " selected" : ""}>${capitalize(option)}</option>`
   ).join("");
 
+  const heroPanelContent = isHero
+    ? /* html */ `
+      <div class="astral-char-sheet__hero-bar">
+        <span class="astral-caption">${ruleSystem === "fate" ? t("FATE Hero Sheet") : t("Astral Hero Sheet")}</span>
+        ${renderRuleSystemPill(ruleSystem, { primaryLabel: t("Astral"), primaryVariant: "astral" })}
+      </div>
+      ${
+        ruleSystem === "fate"
+          ? `<div data-fate-host>${renderFateSheetBody(fateScope, effectiveFate)}</div>`
+          : hero
+            ? renderHeroTabHtml(hero, ids, params.settingId)
+            : ""
+      }`
+    : "";
+
   return /* html */ `
+    <style>
+      ${ruleSystemPillStyle(".astral-char-sheet")}
+      ${fateSheetStyle(".astral-char-sheet")}
+    </style>
     <header class="astral-char-sheet__header">
       <div class="astral-char-sheet__identity">
         <span class="astral-char-sheet__title" data-sheet-title>${escapeHtml(params.name)}</span>
         <span class="astral-char-sheet__pill astral-char-sheet__pill--${status}" data-sheet-status>${capitalize(status)}</span>
         <span class="astral-char-sheet__pill" data-sheet-age>${age} ${t("yr")}</span>
-        ${level !== undefined ? `<span class="astral-char-sheet__pill astral-char-sheet__pill--hero" data-sheet-level>${t("Hero")} · ${t("Lv.")} ${level}</span>` : ""}
+        ${isHero ? `<span class="astral-char-sheet__pill astral-char-sheet__pill--hero" data-sheet-level>${heroBadgeText}</span>` : ""}
       </div>
       <div class="astral-char-sheet__flags">
         ${locateButton}
@@ -148,7 +184,7 @@ export function renderCharacterSheetHtml(params: CharacterSheetRenderParams): st
     <div class="astral-tabs astral-char-sheet__tabs" role="tablist">
       <button type="button" role="tab" class="astral-btn astral-btn--ghost astral-tabs__tab${activeTab === "profile" ? " astral-tabs__tab--active" : ""}" data-char-tab="profile" aria-selected="${activeTab === "profile"}">${t("Profile")}</button>
       <button type="button" role="tab" class="astral-btn astral-btn--ghost astral-tabs__tab${activeTab === "relations" ? " astral-tabs__tab--active" : ""}" data-char-tab="relations" aria-selected="${activeTab === "relations"}">${t("Roles & Ties")}${tiesCount ? ` (${tiesCount})` : ""}</button>
-      ${hero ? `<button type="button" role="tab" class="astral-btn astral-btn--ghost astral-tabs__tab${activeTab === "hero" ? " astral-tabs__tab--active" : ""}" data-char-tab="hero" aria-selected="${activeTab === "hero"}">${t("Hero")}</button>` : ""}
+      ${isHero ? `<button type="button" role="tab" class="astral-btn astral-btn--ghost astral-tabs__tab${activeTab === "hero" ? " astral-tabs__tab--active" : ""}" data-char-tab="hero" aria-selected="${activeTab === "hero"}">${t("Hero")}</button>` : ""}
     </div>
 
     <div class="astral-char-sheet__body">
@@ -212,14 +248,14 @@ export function renderCharacterSheetHtml(params: CharacterSheetRenderParams): st
         </div>
       </section>
 
-      ${hero ? `<section class="astral-tabs__panel astral-char-sheet__panel" data-char-panel="hero" role="tabpanel"${activeTab === "hero" ? "" : " hidden"}>${renderHeroTabHtml(hero, ids, params.settingId)}</section>` : ""}
+      ${isHero ? `<section class="astral-tabs__panel astral-char-sheet__panel" data-char-panel="hero" role="tabpanel"${activeTab === "hero" ? "" : " hidden"}>${heroPanelContent}</section>` : ""}
     </div>
 
     <footer class="astral-char-sheet__footer">
       <button id="${ids.remove}" type="button" class="astral-btn astral-btn--ghost astral-char-sheet__danger icon-trash" data-tip="${t("Remove character")}"></button>
       <span class="astral-char-sheet__spacer"></span>
       <button id="${ids.cancel}" type="button" class="astral-btn astral-btn--ghost">${t("Cancel")}</button>
-      ${hero ? "" : `<button id="${ids.promote}" type="button" class="astral-btn">${t("Promote to hero")}</button>`}
+      ${isHero ? "" : `<button id="${ids.promote}" type="button" class="astral-btn">${t("Promote to hero")}</button>`}
       <button id="${ids.save}" type="button" class="astral-btn astral-btn--primary">${t("Save")}</button>
     </footer>`;
 }
@@ -340,6 +376,7 @@ export function bindCharacterSheetChrome(
   }
 ): void {
   const switchTab = (tab: CharacterSheetTab) => {
+    root.dataset.charTab = tab;
     for (const button of Array.from(root.querySelectorAll<HTMLButtonElement>("[data-char-tab]"))) {
       const active = button.dataset.charTab === tab;
       button.classList.toggle("astral-tabs__tab--active", active);
@@ -351,11 +388,37 @@ export function bindCharacterSheetChrome(
     options.onTabChange?.(tab);
   };
 
-  root.addEventListener("click", event => {
-    const tabBtn = (event.target as HTMLElement)?.closest<HTMLButtonElement>("[data-char-tab]");
-    const tab = tabBtn?.dataset.charTab as CharacterSheetTab | undefined;
-    if (tab) switchTab(tab);
-  });
+  if (!root.dataset.charChromeBound) {
+    root.dataset.charChromeBound = "1";
+    root.addEventListener("click", event => {
+      const tabBtn = (event.target as HTMLElement)?.closest<HTMLButtonElement>("[data-char-tab]");
+      const tab = tabBtn?.dataset.charTab as CharacterSheetTab | undefined;
+      if (tab) switchTab(tab);
+    });
+    root.addEventListener("input", event => {
+      const target = event.target as HTMLElement;
+      if (target.matches("[data-attr]")) {
+        const input = target as HTMLInputElement;
+        input.dataset.sign = attrSign(Number(input.value) || 0);
+      } else if (target.id === ids.abilities) {
+        const count = root.querySelector("[data-abilities-count]");
+        if (count) count.textContent = String(countLines((target as HTMLTextAreaElement).value));
+      } else if (target.id === ids.inventory) {
+        const count = root.querySelector("[data-inventory-count]");
+        if (count) count.textContent = String(countLines((target as HTMLTextAreaElement).value));
+      }
+    });
+    root.addEventListener("change", event => {
+      const target = event.target as HTMLElement;
+      if (target.matches("[data-action]")) {
+        const select = target as HTMLSelectElement;
+        select.dataset.die = select.value;
+      } else if (target.matches("[data-relation-tier]")) {
+        const select = target as HTMLSelectElement;
+        select.dataset.tier = select.value;
+      }
+    });
+  }
 
   const nameInput = root.querySelector<HTMLInputElement>(`#${ids.name}`);
   const titleEl = root.querySelector<HTMLElement>("[data-sheet-title]");
@@ -401,31 +464,6 @@ export function bindCharacterSheetChrome(
   };
   syncMeter(ids.resolve, ids.maxResolve, "[data-resolve-meter]");
   syncMeter(ids.stamina, ids.maxStamina, "[data-stamina-meter]");
-
-  root.addEventListener("input", event => {
-    const target = event.target as HTMLElement;
-    if (target.matches("[data-attr]")) {
-      const input = target as HTMLInputElement;
-      input.dataset.sign = attrSign(Number(input.value) || 0);
-    } else if (target.id === ids.abilities) {
-      const count = root.querySelector("[data-abilities-count]");
-      if (count) count.textContent = String(countLines((target as HTMLTextAreaElement).value));
-    } else if (target.id === ids.inventory) {
-      const count = root.querySelector("[data-inventory-count]");
-      if (count) count.textContent = String(countLines((target as HTMLTextAreaElement).value));
-    }
-  });
-
-  root.addEventListener("change", event => {
-    const target = event.target as HTMLElement;
-    if (target.matches("[data-action]")) {
-      const select = target as HTMLSelectElement;
-      select.dataset.die = select.value;
-    } else if (target.matches("[data-relation-tier]")) {
-      const select = target as HTMLSelectElement;
-      select.dataset.tier = select.value;
-    }
-  });
 }
 
 export function readTraitDataset(box: HTMLElement | null, key: "virtues" | "vices"): string[] {
@@ -447,6 +485,7 @@ export function readHeroFromSheet(
   if (!previous) return undefined;
 
   const byId = <T extends HTMLElement>(id: string) => root.querySelector<T>(`#${id}`);
+  if (!byId(ids.archetype) && !byId(ids.xp)) return previous;
   const numOr = (id: string, fallback: number): number => {
     const input = byId<HTMLInputElement>(id);
     if (!input || input.value.trim() === "") return fallback;

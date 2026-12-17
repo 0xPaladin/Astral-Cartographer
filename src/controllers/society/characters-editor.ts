@@ -6,6 +6,7 @@ import { ALIGNMENTS, type Alignment, rollAlignment, rollFigureTraits, traitsRng 
 import { defaultHeroCondition, figureLevel } from "@/data/hero-vitals";
 import { roleName } from "@/data/settings/terms";
 import { ensureHeroGuildState } from "@/model/physical/living-heroes";
+import { FateSheets } from "@/model/political/fate-sheets";
 import { Characters } from "@/model/society/characters";
 import { Schemes } from "@/model/story/schemes-generator";
 import { Layers } from "@/renderers/layers";
@@ -36,7 +37,9 @@ import {
   renderEditorPagination,
   type TableView
 } from "@/ui/dialog/table";
+import { bindFateSheetEvents, renderFateSheetBody } from "@/ui/fate-sheet-view";
 import { zoomTo } from "@/ui/map/zoom";
+import { bindRuleSystemPill } from "@/ui/rule-system-pill";
 import { t } from "@/utils/i18n";
 import { ensureEl, findEl } from "@/utils/node-utils";
 import { createRng } from "@/utils/rng";
@@ -507,22 +510,28 @@ function addCharacter(): void {
   }
 }
 
+let cleanupCharacterRulePill: (() => void) | undefined;
+
 export function openCharacterDetails(characterId: number): void {
   const character = Characters.get(characterId);
   if (!character) return;
   if (character.hero) ensureHeroGuildState(character);
 
   let activeTab: CharacterSheetTab = "profile";
+  let draft: HistoricalFigure = structuredClone(character);
 
+  cleanupCharacterRulePill?.();
+  cleanupCharacterRulePill = undefined;
   Dialog.destroy(detailsId);
   document.body.insertAdjacentHTML(
     "beforeend",
     `<div id="${detailsId}" class="dialog stable astral-char-sheet"></div>`
   );
+  const root = ensureEl(detailsId);
 
-  const mountSheet = (draft: HistoricalFigure, tab: CharacterSheetTab) => {
+  const mountSheet = (nextDraft: HistoricalFigure, tab: CharacterSheetTab) => {
+    draft = nextDraft;
     activeTab = tab;
-    const root = ensureEl(detailsId);
     root.innerHTML = renderDetails(draft, activeTab);
     bindCharacterSheetChrome(root, SECTOR_SHEET_IDS, {
       currentYear: currentYear(),
@@ -531,7 +540,33 @@ export function openCharacterDetails(characterId: number): void {
       }
     });
 
-    ensureEl(SECTOR_SHEET_IDS.save).addEventListener("click", () => saveCharacter(characterId));
+    ensureEl(SECTOR_SHEET_IDS.save).addEventListener("click", () => {
+      const current = Characters.get(characterId);
+      if (!current) return;
+      const finalDraft = snapshotForm(draft);
+      if (finalDraft.fateHero) finalDraft.fateHero = { ...finalDraft.fateHero, name: finalDraft.name };
+      Characters.update(characterId, {
+        name: finalDraft.name,
+        culture: finalDraft.culture,
+        birth: finalDraft.birth,
+        death: finalDraft.death,
+        gender: finalDraft.gender,
+        cell: finalDraft.cell,
+        manual: finalDraft.manual,
+        lock: finalDraft.lock,
+        alignment: finalDraft.alignment,
+        virtues: finalDraft.virtues,
+        vices: finalDraft.vices,
+        tags: finalDraft.tags,
+        note: finalDraft.note,
+        roles: finalDraft.roles,
+        relations: finalDraft.relations,
+        hero: finalDraft.hero,
+        fateHero: finalDraft.fateHero
+      });
+      refreshCharacters();
+      Dialog.close(detailsId);
+    });
     ensureEl(SECTOR_SHEET_IDS.cancel).addEventListener("click", () => Dialog.close(detailsId));
     ensureEl(SECTOR_SHEET_IDS.remove).addEventListener("click", () => deleteCharacter(characterId));
     ensureEl(SECTOR_SHEET_IDS.addRole).addEventListener("click", () => appendRoleRow());
@@ -571,7 +606,7 @@ export function openCharacterDetails(characterId: number): void {
     findEl(SECTOR_SHEET_IDS.rerollHero)?.addEventListener("click", () => {
       const current = Characters.get(characterId);
       if (!current?.hero) return;
-      const unsaved = snapshotForm(current);
+      const unsaved = snapshotForm(draft);
       const nextHero = buildRerolledHero(characterId, unsaved.hero ?? current.hero);
       Characters.update(characterId, { hero: nextHero });
       refreshCharacters();
@@ -590,21 +625,44 @@ export function openCharacterDetails(characterId: number): void {
     findEl(SECTOR_SHEET_IDS.promote)?.addEventListener("click", () => {
       const current = Characters.get(characterId);
       if (!current) return;
-      const unsaved = snapshotForm(current);
+      const unsaved = snapshotForm(draft);
       Characters.promoteToHero(characterId);
       const promoted = Characters.get(characterId);
+      const fateHero =
+        unsaved.fateHero ??
+        (FateSheets.getRuleSystem() === "fate" ? FateSheets.createDefaultSheet(unsaved.name) : undefined);
       refreshCharacters();
-      mountSheet({ ...unsaved, hero: promoted?.hero }, "hero");
+      mountSheet({ ...unsaved, hero: promoted?.hero, fateHero }, "hero");
     });
   };
 
-  mountSheet(character, activeTab);
+  cleanupCharacterRulePill = bindRuleSystemPill(root, next => {
+    const unsaved = snapshotForm(draft);
+    if (next === "fate" && !unsaved.fateHero) {
+      unsaved.fateHero = FateSheets.createDefaultSheet(unsaved.name);
+    }
+    mountSheet(unsaved, "hero");
+  });
+
+  bindFateSheetEvents(root, (_scope, apply) => {
+    const name = readText(SECTOR_SHEET_IDS.name) || draft.name;
+    draft.fateHero ??= FateSheets.createDefaultSheet(name);
+    apply(draft.fateHero);
+    const host = root.querySelector<HTMLElement>("[data-fate-host]");
+    if (host) host.innerHTML = renderFateSheetBody("hero", draft.fateHero);
+  });
+
+  mountSheet(draft, activeTab);
   Dialog.open(detailsId, {
     title: `${character.name} — ${t("Character Sheet")}`,
     width: 600,
     height: "auto",
     maxHeight: window.innerHeight - 50,
-    resizable: true
+    resizable: true,
+    onClose: () => {
+      cleanupCharacterRulePill?.();
+      cleanupCharacterRulePill = undefined;
+    }
   });
 }
 
@@ -749,7 +807,10 @@ function renderDetails(character: HistoricalFigure, activeTab: CharacterSheetTab
         <select id="newRelationTier" class="astral-control" aria-label="${t("Relation")}">${RELATIONS.map(rel => `<option value="${rel}">${rel}</option>`).join("")}</select>
         <button id="addRelationButton" type="button" class="astral-btn">${t("+ Relation")}</button>
       </div>`,
-    hero: character.hero
+    hero: character.hero,
+    fateHero: character.fateHero,
+    ruleSystem: FateSheets.getRuleSystem(),
+    fateScopeKey: "hero"
   });
 }
 
@@ -917,36 +978,9 @@ function snapshotForm(character: HistoricalFigure): HistoricalFigure {
     note: readText(SECTOR_SHEET_IDS.note) || undefined,
     roles: readRoles(),
     relations: readRelations(character),
-    hero: readHeroFromSheet(root, character.hero, SECTOR_SHEET_IDS)
+    hero: readHeroFromSheet(root, character.hero, SECTOR_SHEET_IDS),
+    fateHero: character.fateHero
   };
-}
-
-function saveCharacter(characterId: number): void {
-  const character = Characters.get(characterId);
-  if (!character) return;
-  const draft = snapshotForm(character);
-
-  Characters.update(characterId, {
-    name: draft.name,
-    culture: draft.culture,
-    birth: draft.birth,
-    death: draft.death,
-    gender: draft.gender,
-    cell: draft.cell,
-    manual: draft.manual,
-    lock: draft.lock,
-    alignment: draft.alignment,
-    virtues: draft.virtues,
-    vices: draft.vices,
-    tags: draft.tags,
-    note: draft.note,
-    roles: draft.roles,
-    relations: draft.relations,
-    hero: draft.hero
-  });
-
-  refreshCharacters();
-  Dialog.close(detailsId);
 }
 
 function deleteCharacter(characterId: number): void {
