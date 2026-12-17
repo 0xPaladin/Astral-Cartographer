@@ -271,6 +271,29 @@ const columns: EditorColumn<StarSystem>[] = [
     sortBy: system => SystemEconomy.get(system.id)?.unrest ?? -1
   },
   {
+    key: "traits",
+    label: t("Traits"),
+    width: "12em",
+    sortBy: system => system.traits.join(", "),
+    sortType: "alpha"
+  },
+  {
+    key: "reason",
+    label: t("Reason"),
+    width: "10em",
+    mobileHidden: true,
+    sortBy: system => system.hook?.name ?? "",
+    sortType: "alpha"
+  },
+  {
+    key: "tags",
+    label: t("Tags"),
+    width: "12em",
+    mobileHidden: true,
+    sortBy: system => system.tags.join(", "),
+    sortType: "alpha"
+  },
+  {
     key: "capital",
     label: t("Capital"),
     icon: "icon-star-empty",
@@ -296,29 +319,6 @@ const columns: EditorColumn<StarSystem>[] = [
     width: "2.2em",
     mobileHidden: true,
     sortBy: system => (getCenteredMarket(system.id) ? 1 : 0)
-  },
-  {
-    key: "traits",
-    label: t("Traits"),
-    width: "12em",
-    sortBy: system => system.traits.join(", "),
-    sortType: "alpha"
-  },
-  {
-    key: "reason",
-    label: t("Reason"),
-    width: "10em",
-    mobileHidden: true,
-    sortBy: system => system.hook?.name ?? "",
-    sortType: "alpha"
-  },
-  {
-    key: "tags",
-    label: t("Tags"),
-    width: "12em",
-    mobileHidden: true,
-    sortBy: system => system.tags.join(", "),
-    sortType: "alpha"
   },
   { key: "edit", width: "1.1em", sortBy: system => system.id },
   { key: "lock", width: "1.1em", sortBy: system => (pack.burgs[system.id]?.lock ? 1 : 0) },
@@ -603,6 +603,9 @@ function renderSystemRows(view: TableView<StarSystem>): void {
         <div data-col="unrest" class="pointer" data-tip="${nonMarket ? t("Local unrest from shortage and size") : t("Market systems use credits")}">
           ${nonMarket ? `${rn((local?.unrest ?? 0) * 100)}%` : "—"}
         </div>
+        <input data-tip="${t("Traits")}" value="${escapeHtml(system.traits.join(", "))}" data-col="traits" disabled />
+        <input data-tip="${t("Reason")}" value="${escapeHtml(system.hook ? `${system.hook.icon} ${system.hook.name}` : "")}" data-col="reason" disabled />
+        <input data-tip="${t("World tags")}" value="${escapeHtml(system.tags.join(", "))}" data-col="tags" disabled />
         <span data-col="capital"
           data-tip="${system.capital ? t("Capital") : t("Not a capital")}"
           class="icon-star-empty${system.capital ? "" : " inactive"}"></span>
@@ -612,9 +615,6 @@ function renderSystemRows(view: TableView<StarSystem>): void {
         <span data-col="market"
           data-tip="${market ? t("Center of the {{market}} market. Click to open", { market: Markets.getName(market) }) : t("This system is NOT a market center")}"
           class="icon-store${market ? " pointer" : " inactive"}" data-market="${market?.i ?? ""}"></span>
-        <input data-tip="${t("Traits")}" value="${escapeHtml(system.traits.join(", "))}" data-col="traits" disabled />
-        <input data-tip="${t("Reason")}" value="${escapeHtml(system.hook ? `${system.hook.icon} ${system.hook.name}` : "")}" data-col="reason" disabled />
-        <input data-tip="${t("World tags")}" value="${escapeHtml(system.tags.join(", "))}" data-col="tags" disabled />
         <span data-col="edit" data-tip="${t("Open the System Editor")}" class="icon-pencil"></span>
         <span data-col="lock" class="locks pointer ${b?.lock ? "icon-lock" : "icon-lock-open inactive"}" data-lock-tip></span>
         <span data-col="remove" data-tip="${t("Remove")}" class="icon-trash-empty"></span>

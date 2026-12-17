@@ -363,6 +363,49 @@ class SchemesModule {
     return schemes;
   }
 
+  /** Promote an existing figure to a villain with a compiled scheme (no-op if already active). */
+  promoteToVillain(figureId: number): Scheme | undefined {
+    const figure = Characters.get(figureId);
+    if (!figure || figure.removed) return undefined;
+
+    const schemes = this.ensureSchemes();
+    const existing = schemes.find(scheme => scheme.villainFigure === figureId && scheme.status === "active");
+    if (existing) return existing;
+
+    const relics = this.ensureRelics();
+    this.schemeSequence = schemes.reduce((max, scheme) => Math.max(max, scheme.i), this.schemeSequence);
+    this.relicSequence = relics.reduce((max, relic) => Math.max(max, relic.i), this.relicSequence);
+    for (const relic of relics) this.usedRelicNames.add(relic.name);
+
+    const candidate: MastermindCandidate = collectCandidates().find(entry => entry.figureId === figureId) ?? {
+      pool: "wild",
+      ref: { kind: "figure", id: figure.i },
+      figureId: figure.i,
+      culture: figure.culture,
+      score: figureVillainScore(figure),
+      hidden: true,
+      cell: figure.cell
+    };
+
+    ensurePowerTier(figure, 1);
+    const goal = chooseGoal(candidate.pool);
+    const draft = this.instantiate(candidate, figure, goal, new Set());
+    const scheme: Scheme = {
+      i: ++this.schemeSequence,
+      goal: goal.id,
+      mastermind: candidate.ref,
+      keystone: draft.keystone,
+      villainFigure: figure.i,
+      template: draft.template,
+      secrecy: candidate.hidden ? rand(55, 85) : rand(20, 50),
+      steps: draft.steps,
+      status: "active",
+      startedYear: this.year()
+    };
+    schemes.push(scheme);
+    return scheme;
+  }
+
   /** Recompile one scheme for the same mastermind with a fresh goal and targets (god tool). */
   reroll(scheme: Scheme): boolean {
     const candidate = collectCandidates().find(

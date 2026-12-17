@@ -51,7 +51,8 @@ body.astral-shell-active .dialog-window .editorDialog .states {
 }
 
 /* zebra stripe on even rows (the header is the first child of the table) */
-body.astral-shell-active .dialog-window .editorDialog .table > .states:nth-child(even) {
+body.astral-shell-active .dialog-window .editorDialog .table > .states:nth-child(even),
+body.astral-shell-active .dialog-window .editorDialog .table > [id$="Rows"] > .states:nth-child(even) {
   background-image: none;
   background-color: rgba(148, 163, 184, 0.08);
 }

@@ -180,6 +180,14 @@ const columns: EditorColumn<Burg>[] = [
     sortBy: b => rn(b.treasury || 0, 2)
   },
   {
+    key: "tags",
+    label: t("Tags"),
+    width: "10em",
+    hidden: true,
+    sortBy: b => Tags.format(b.tags),
+    sortType: "alpha"
+  },
+  {
     key: "capital",
     label: t("Capital"),
     icon: "icon-star-empty",
@@ -202,14 +210,6 @@ const columns: EditorColumn<Burg>[] = [
     width: "2.2em",
     mobileHidden: true,
     sortBy: b => (getCenteredMarket(b) ? 1 : 0)
-  },
-  {
-    key: "tags",
-    label: t("Tags"),
-    width: "10em",
-    hidden: true,
-    sortBy: b => Tags.format(b.tags),
-    sortType: "alpha"
   },
   { key: "edit", width: "1.1em", sortBy: b => b.i },
   { key: "lock", width: "1.1em", sortBy: b => (b.lock ? 1 : 0) },
@@ -556,14 +556,6 @@ function renderBurgsPage(view: TableView<Burg>): void {
           <span>${getMoneySymbol()}</span>
           <input class="pointer" value=${treasury} readonly />
         </div>
-        <span data-col="capital"
-          data-tip="${b.capital ? t("This burg is a state capital") : t("This burg is NOT a state capital")}"
-          class="icon-star-empty${b.capital ? "" : " inactive"}"></span>
-        <span data-col="port" data-tip="${b.port ? t("This burg is a port") : t("This burg is NOT a port")}"
-          class="icon-anchor${b.port ? "" : " inactive"}"></span>
-        <span data-col="market"
-          data-tip="${market ? t("Center of the {{market}} market. Click to open", { market: Markets.getName(market) }) : t("This burg is NOT a market center")}"
-          class="icon-store${market ? " pointer" : " inactive"}" data-market="${market?.i ?? ""}"></span>
         <div data-col="tags">
           <input
             data-tip="${t("Tags (comma-separated)")}"
@@ -574,6 +566,14 @@ function renderBurgsPage(view: TableView<Burg>): void {
             spellcheck="false"
           />
         </div>
+        <span data-col="capital"
+          data-tip="${b.capital ? t("This burg is a state capital") : t("This burg is NOT a state capital")}"
+          class="icon-star-empty${b.capital ? "" : " inactive"}"></span>
+        <span data-col="port" data-tip="${b.port ? t("This burg is a port") : t("This burg is NOT a port")}"
+          class="icon-anchor${b.port ? "" : " inactive"}"></span>
+        <span data-col="market"
+          data-tip="${market ? t("Center of the {{market}} market. Click to open", { market: Markets.getName(market) }) : t("This burg is NOT a market center")}"
+          class="icon-store${market ? " pointer" : " inactive"}" data-market="${market?.i ?? ""}"></span>
         <span data-col="edit" data-tip="${t("Edit Burg")}" class="icon-pencil"></span>
         <span data-col="lock" class="locks pointer ${
           b.lock ? "icon-lock" : "icon-lock-open inactive"

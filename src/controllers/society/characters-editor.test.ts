@@ -6,10 +6,9 @@ vi.mock("@/renderers/layers", () => ({
 }));
 vi.mock("@/ui/map/zoom", () => ({ zoomTo: vi.fn() }));
 
-const { schemesOpen, delveOpen } = vi.hoisted(() => ({ schemesOpen: vi.fn(), delveOpen: vi.fn() }));
+const { delveOpen } = vi.hoisted(() => ({ delveOpen: vi.fn() }));
 vi.mock("@/controllers", () => ({
   Controllers: {
-    SchemesOverview: { open: schemesOpen },
     DelveScreen: { openPartyPickerForCharacter: delveOpen }
   }
 }));
@@ -115,8 +114,33 @@ describe("CharactersEditor", () => {
 
     const row = document.querySelector(`#characterRow-${villain.i}`)!;
     expect(row.querySelector('[data-col="villain"]')?.textContent).toContain("Yes");
-    (row.querySelector('[data-action="scheme"]') as HTMLButtonElement).click();
-    expect(schemesOpen).toHaveBeenCalledWith({ schemeId: 3 });
+    (row.querySelector('[data-action="villain"]') as HTMLButtonElement).click();
+
+    const dialog = document.querySelector("#characterDetailsDialog")!;
+    expect(dialog.querySelector('[data-char-tab="villain"]')?.classList.contains("astral-tabs__tab--active")).toBe(
+      true
+    );
+    expect(dialog.querySelector('[data-char-panel="villain"]')?.hasAttribute("hidden")).toBe(false);
+  });
+
+  it("promotes a character to villain from the sheet and opens the villain tab", () => {
+    const character = Characters.add({ name: "Morgath", culture: 1, birth: 950, manual: true });
+    CharactersEditor.open();
+    showAllStatuses();
+    openCharacterDetails(character.i);
+
+    const button = document.querySelector<HTMLButtonElement>("#makeVillainCharacterButton");
+    expect(button).not.toBeNull();
+    button!.click();
+
+    const dialog = document.querySelector("#characterDetailsDialog")!;
+    expect(dialog.querySelector('[data-char-tab="villain"]')?.classList.contains("astral-tabs__tab--active")).toBe(
+      true
+    );
+    expect(dialog.querySelector('[data-char-panel="villain"]')?.hasAttribute("hidden")).toBe(false);
+    expect(dialog.querySelector('[data-char-panel="villain"] .schemeCard')).not.toBeNull();
+    expect(dialog.querySelector("#makeVillainCharacterButton")).toBeNull();
+    expect(document.querySelector(`#characterRow-${character.i} [data-col="villain"]`)?.textContent).toContain("Yes");
   });
 
   it("orders the columns and names each role's target", () => {

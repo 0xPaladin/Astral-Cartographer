@@ -255,8 +255,8 @@ export function mountSystemCharactersEditorPanel(
           <div id="sysCharacterRow-${escapeHtml(c.id)}" class="states${c.removed ? " removed" : ""}" data-id="${escapeHtml(c.id)}">
             <div data-col="locate" class="pointer ${c.locationNodeId ? "icon-dot-circled" : ""}" data-action="locate" data-tip="${t("Locate in system")}"></div>
             <span data-col="name" class="pointer" data-action="details" style="text-decoration: underline;">${escapeHtml(c.name)}</span>
-            <span data-col="status" class="badge">${capitalize(status)}</span>
-            <span data-col="age" style="text-align: center;">${age}</span>
+            <span data-col="status"><span class="badge">${capitalize(status)}</span></span>
+            <span data-col="age">${age}</span>
             <span data-col="culture">${escapeHtml(cultureName(controller, c.cultureId))}</span>
             <span data-col="alignment">
               <select data-action="alignment">
@@ -270,8 +270,8 @@ export function mountSystemCharactersEditorPanel(
             </span>
             <span data-col="role">${escapeHtml(role)}</span>
             <span data-col="faction">${escapeHtml(faction)}</span>
-            <span data-col="tier" style="text-align: center;">${tierBadge}</span>
-            <span data-col="hero" style="text-align: center;">${c.hero ? `<span class="badge">${t("Hero")}</span>` : "—"}</span>
+            <span data-col="tier">${tierBadge}</span>
+            <span data-col="hero">${c.hero ? `<span class="badge">${t("Hero")}</span>` : "—"}</span>
             <span data-col="lock" data-action="lock" class="pointer ${c.lock ? "icon-lock" : "icon-lock-open"}" data-tip="${t("Lock across regeneration")}"></span>
             <div data-col="details" class="pointer icon-pencil" data-action="details" data-tip="${t("Open character sheet")}"></div>
             <div data-col="remove" class="pointer ${removeIcon}" data-action="${removeAction}"></div>

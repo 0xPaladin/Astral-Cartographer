@@ -1,6 +1,5 @@
 // Characters editor: the table and the sheet dialog. See docs/plans/characters.md.
 
-import { Controllers } from "@/controllers";
 import { ACTION_DEFS, DICE, heroStartingPackage, rollHeroAttributes } from "@/data/character-actions";
 import { powerTierLabel, powerTierReadsAs } from "@/data/character-powers";
 import { ALIGNMENTS, type Alignment, rollAlignment, rollFigureTraits, traitsRng } from "@/data/culture-traits";
@@ -357,7 +356,7 @@ function renderRow(character: HistoricalFigure): string {
     : "—";
   const scheme = villainScheme(character);
   const villain = scheme
-    ? `<button type="button" class="characterSchemeBtn" data-action="scheme" data-scheme="${scheme.i}" data-tip="${t("Open this villain's scheme")}" style="border:none;background:none;padding:0;color:var(--ac-accent, #3d5a99);text-decoration:underline;cursor:pointer;font-size:inherit;">${t("Yes")}</button>`
+    ? `<button type="button" class="characterSchemeBtn" data-action="villain" data-tip="${t("Open villain schemes on the Character Sheet")}" style="border:none;background:none;padding:0;color:var(--ac-accent, #3d5a99);text-decoration:underline;cursor:pointer;font-size:inherit;">${t("Yes")}</button>`
     : `<span class="characterMuted" style="color:var(--ac-muted, #888);">${t("No")}</span>`;
   const traits = traitSummary(character) || "—";
   const tierLevel = character.powerTier ?? 0;
@@ -375,8 +374,8 @@ function renderRow(character: HistoricalFigure): string {
     <div id="characterRow-${character.i}" class="states${removedClass}" data-id="${character.i}">
       <div data-col="locate" class="pointer ${locate}" data-action="locate" data-tip="${t("Locate on map")}"></div>
       <span data-col="name" class="pointer" data-action="details" style="text-decoration: underline;">${escapeHtml(character.name)}</span>
-      <span data-col="status" class="badge">${capitalize(status)}</span>
-      <span data-col="age" style="text-align: center;">${ageOf(character)}</span>
+      <span data-col="status"><span class="badge">${capitalize(status)}</span></span>
+      <span data-col="age">${ageOf(character)}</span>
       <span data-col="culture">${escapeHtml(culture)}</span>
       <span data-col="alignment">
         <select data-action="alignment" aria-label="${t("Alignment")}">
@@ -390,9 +389,9 @@ function renderRow(character: HistoricalFigure): string {
       </span>
       <span data-col="role">${escapeHtml(role)}</span>
       <span data-col="faction">${escapeHtml(faction)}</span>
-      <span data-col="tier" style="text-align: center;">${tier}</span>
-      <span data-col="hero" style="text-align: center;">${hero}</span>
-      <span data-col="villain" style="text-align: center;">${villain}</span>
+      <span data-col="tier">${tier}</span>
+      <span data-col="hero">${hero}</span>
+      <span data-col="villain">${villain}</span>
       <div data-col="details" class="pointer icon-pencil" data-action="details" data-tip="${t("Open character sheet")}"></div>
       <div data-col="remove" class="pointer ${removeIcon}" data-action="${removeAction}" data-tip="${removeTip}"></div>
     </div>`;
@@ -423,9 +422,8 @@ function handleTableClick(event: MouseEvent): void {
   } else if (target.dataset.action === "restore") {
     Characters.restore(character.i);
     refreshCharacters();
-  } else if (target.dataset.action === "scheme") {
-    const schemeId = Number(target.dataset.scheme ?? 0);
-    if (schemeId) void Controllers.SchemesOverview.open({ schemeId });
+  } else if (target.dataset.action === "villain") {
+    openCharacterDetails(character.i, "villain");
   }
 }
 
@@ -453,7 +451,7 @@ function rerollTraits(character: HistoricalFigure): void {
   refreshCharacters();
 }
 
-const SECTOR_SHEET_IDS: CharacterSheetIds = {
+const SECTOR_SHEET_IDS = {
   name: "characterName",
   culture: "characterCulture",
   birth: "characterBirth",
@@ -485,8 +483,9 @@ const SECTOR_SHEET_IDS: CharacterSheetIds = {
   remove: "deleteCharacterButton",
   cancel: "cancelCharacterButton",
   promote: "promoteCharacterButton",
+  makeVillain: "makeVillainCharacterButton",
   save: "saveCharacterButton"
-};
+} satisfies CharacterSheetIds;
 
 /** Reset the hero's attributes, actions, ability and vitals to a fresh archetype roll */
 function buildRerolledHero(characterId: number, hero: HeroSheet): HeroSheet {
@@ -532,12 +531,16 @@ function addCharacter(): void {
 
 let cleanupCharacterRulePill: (() => void) | undefined;
 
-export function openCharacterDetails(characterId: number): void {
+export function openCharacterDetails(characterId: number, initialTab: CharacterSheetTab = "profile"): void {
   const character = Characters.get(characterId);
   if (!character) return;
   if (character.hero) ensureHeroGuildState(character);
 
-  let activeTab: CharacterSheetTab = "profile";
+  let activeTab: CharacterSheetTab =
+    (initialTab === "hero" && !character.hero) ||
+    (initialTab === "villain" && villainSchemesOf(character.i).length === 0)
+      ? "profile"
+      : initialTab;
   let draft: HistoricalFigure = structuredClone(character);
 
   cleanupCharacterRulePill?.();
@@ -654,6 +657,16 @@ export function openCharacterDetails(characterId: number): void {
         (FateSheets.getRuleSystem() === "fate" ? FateSheets.createDefaultSheet(unsaved.name) : undefined);
       refreshCharacters();
       mountSheet({ ...unsaved, hero: promoted?.hero, fateHero }, "hero");
+    });
+
+    findEl(SECTOR_SHEET_IDS.makeVillain)?.addEventListener("click", () => {
+      const current = Characters.get(characterId);
+      if (!current) return;
+      const unsaved = snapshotForm(draft);
+      if (!Schemes.promoteToVillain(characterId)) return;
+      const promoted = Characters.get(characterId);
+      refreshCharacters();
+      mountSheet({ ...unsaved, powerTier: promoted?.powerTier ?? unsaved.powerTier }, "villain");
     });
   };
 

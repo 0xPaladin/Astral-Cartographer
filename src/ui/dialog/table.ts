@@ -261,16 +261,26 @@ export function syncTableEditorColumns(dialogId: string): void {
   // Measure using pure min-content tracks so neither 1fr stretching nor row differences pollute cell widths
   dialog.style.setProperty("--table-columns", visible.map(() => "min-content").join(" "));
 
-  // Prevent text inputs without explicit size from snapping to the UA default ~20ch width during measurement
-  const savedInputs: Array<{ el: HTMLInputElement; width: string; minWidth: string }> = [];
+  // Temporarily size inputs to their value width and un-shrink selects so min-content fits real content
+  const savedControls: Array<{ el: HTMLInputElement | HTMLSelectElement; styleAttr: string | null }> = [];
   for (const input of dialog.querySelectorAll<HTMLInputElement>(
     '.states [data-col] input:not([type="checkbox"]):not([type="color"]):not([type="radio"]), .states > input[data-col]:not([type="checkbox"]):not([type="color"]):not([type="radio"])'
   )) {
-    savedInputs.push({ el: input, width: input.style.width, minWidth: input.style.minWidth });
+    savedControls.push({ el: input, styleAttr: input.getAttribute("style") });
+    input.style.flex = "0 0 auto";
     input.style.width = "1px";
     input.style.minWidth = "0";
     const valueWidth = Math.ceil(input.scrollWidth);
     if (valueWidth > 0) input.style.width = `${Math.max(12, valueWidth + 6)}px`;
+  }
+  for (const select of dialog.querySelectorAll<HTMLSelectElement>(
+    ".states [data-col] select, .states > select[data-col]"
+  )) {
+    savedControls.push({ el: select, styleAttr: select.getAttribute("style") });
+    select.style.flex = "0 0 auto";
+    select.style.minWidth = "0";
+    select.style.width = "auto";
+    if (!select.style.maxWidth) select.style.maxWidth = "14em";
   }
 
   const measureCell = (el: HTMLElement) => {
@@ -291,19 +301,36 @@ export function syncTableEditorColumns(dialogId: string): void {
     if (needed > 0) minPx.set(column.key, needed);
   }
 
-  for (const { el, width, minWidth } of savedInputs) {
-    el.style.width = width;
-    el.style.minWidth = minWidth;
+  for (const { el, styleAttr } of savedControls) {
+    if (styleAttr === null) el.removeAttribute("style");
+    else el.setAttribute("style", styleAttr);
   }
 
-  // Only allow proportional fr expansion when the table fits cleanly inside the 1000px dialog
+  // Always emit exact px tracks once measured (expanding stretchable columns in JS) so header and rows never diverge
   const tableEl = dialog.querySelector<HTMLElement>(":scope > .table");
   const containerWidth = tableEl && tableEl.clientWidth > 0 && tableEl.clientWidth <= 1000 ? tableEl.clientWidth : 980;
-  const totalMeasuredWidth =
-    Array.from(minPx.values()).reduce((sum, w) => sum + w, 0) + Math.max(0, visible.length - 1) * 6 + 10;
-  const stretchToFill = minPx.size === 0 || totalMeasuredWidth < containerWidth;
+  const overhead = Math.max(0, visible.length - 1) * 6 + 10;
+  const measuredTotal = Array.from(minPx.values()).reduce((sum, w) => sum + w, 0) + overhead;
+  const finalPx = new Map(minPx);
+  if (finalPx.size > 0 && measuredTotal < containerWidth - 2) {
+    const stretchCols = visible.filter(col => isStretchableColumn(col) && (finalPx.get(col.key) ?? 0) > 0);
+    const weightSum = stretchCols.reduce((sum, col) => sum + (finalPx.get(col.key) ?? 0), 0);
+    const extra = containerWidth - 2 - measuredTotal;
+    if (weightSum > 0 && extra > 0) {
+      let distributed = 0;
+      for (const col of stretchCols) {
+        const base = finalPx.get(col.key)!;
+        const add = Math.floor((extra * base) / weightSum);
+        finalPx.set(col.key, base + add);
+        distributed += add;
+      }
+      for (let i = 0, rem = extra - distributed; i < stretchCols.length && rem > 0; i++, rem--) {
+        finalPx.set(stretchCols[i].key, finalPx.get(stretchCols[i].key)! + 1);
+      }
+    }
+  }
 
-  dialog.style.setProperty("--table-columns", buildTracks(entry.columns, hidden, minPx, stretchToFill));
+  dialog.style.setProperty("--table-columns", buildTracks(entry.columns, hidden, finalPx, false));
 }
 
 function applyColumnVisibility(dialogId: string, hidden: Set<string>): void {
@@ -487,6 +514,9 @@ export function initColumnVisibility({
     }
     onUpdate?.();
   };
+  if (isStandardTable) {
+    dialog?.addEventListener?.("dialog:open", () => syncTableEditorColumns(dialogId));
+  }
   bindColumnsPicker({ dialogId, columns, onChange });
   dialogState.onReset(dialogId, "columns", onChange);
 }
