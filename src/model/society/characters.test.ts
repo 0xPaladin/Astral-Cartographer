@@ -121,6 +121,23 @@ describe("Characters", () => {
     expect(again?.hero?.archetype).toBe("priest");
   });
 
+  it("rolls a power tier when a figure becomes a hero under a powers pack", () => {
+    (globalThis.options as any).generation = { setting: "cosmicSupers" };
+    const background = Characters.add({ name: "Nerys", culture: 1, birth: 900, manual: true });
+    expect(background.powerTier).toBeUndefined();
+
+    const promoted = Characters.promoteToHero(background.i, "warden");
+    expect(promoted?.powerTier).toBeGreaterThanOrEqual(0);
+    expect(promoted?.powerTier).toBeLessThanOrEqual(6);
+
+    const createdHero = Characters.add({ name: "Vex", culture: 1, birth: 930, hero: true, archetype: "shadow" });
+    expect(createdHero.powerTier).toBeGreaterThanOrEqual(0);
+
+    (globalThis.options as any).generation = { setting: "fantasy" };
+    const plain = Characters.add({ name: "Bran", culture: 1, birth: 950, hero: true });
+    expect(plain.powerTier).toBeUndefined();
+  });
+
   it("hides removed and dead characters from active()", () => {
     const living = Characters.add({ name: "Faye", culture: 1, birth: 900 });
     const dead = Characters.add({ name: "Gorm", culture: 1, birth: 850 });

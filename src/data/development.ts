@@ -67,6 +67,19 @@ export const SWORD_AND_PLANET_ERAS: readonly Era[] = [
   { level: 65, name: "Starfarer Relics" }
 ];
 
+/** Cosmic Supers era ladder: street-level origins through celestial ascendance */
+export const COSMIC_SUPERS_ERAS: readonly Era[] = [
+  { level: 1, name: "Feral Tribes (TL0)" },
+  { level: 10, name: "Industrial Underworld (TL2)" },
+  { level: 24, name: "Atomic Age of Capes (TL3)" },
+  { level: 34, name: "Orbital Watch (TL3+)" },
+  { level: 44, name: "Interstellar Age (TL4)" },
+  { level: 54, name: "Galactic Community (TL4+)" },
+  { level: 66, name: "Cosmic Concord (TL5)" },
+  { level: 78, name: "Post-Scarcity Transcendents (TL5+)" },
+  { level: 90, name: "Celestial Ascendant (TL6)" }
+];
+
 export const DEFAULT_DEVELOPMENT = 33; // a culture's level when none is set: Commercial Revolution
 export const WILDLANDS_DEVELOPMENT = 3; // foragers
 export const POST_SCARCITY_DEVELOPMENT = 90; // matter-from-energy threshold (TL5+)

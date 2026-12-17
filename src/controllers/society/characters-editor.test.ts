@@ -27,6 +27,7 @@ import { Characters } from "@/model/society/characters";
 import { parseHistory, serializeHistory } from "@/services/io/epochs-format";
 import type { Faction } from "@/types/factions";
 import type { PackedGraph } from "@/types/packed-graph";
+import type { Scheme } from "@/types/schemes";
 import { dialogState } from "@/ui/dialog/state";
 
 function addFaction(id: number, overrides: Partial<Faction> = {}): Faction {
@@ -104,7 +105,7 @@ describe("CharactersEditor", () => {
         status: "active",
         startedYear: 990
       }
-    ] as never;
+    ] satisfies Scheme[];
 
     CharactersEditor.open();
     showAllStatuses();
@@ -353,7 +354,43 @@ describe("CharactersEditor", () => {
     expect(updated.vices).toHaveLength(counts.vices);
   });
 
-  it("renders tabbed Profile and Roles & Ties, shows alignment traits, and omits Hero tab for background characters", () => {
+  it("shows power tiers in the table and edits them on the sheet under a powers pack", () => {
+    const plain = Characters.add({ name: "Bran", culture: 1, birth: 950, manual: true });
+    openCharacterDetails(plain.i);
+    expect(document.querySelector("#characterPowerTier")).toBeNull();
+
+    (globalThis.options as { generation?: { setting?: string } }).generation = { setting: "cosmicSupers" };
+    const tiered = Characters.add({ name: "Vex", culture: 1, birth: 980, manual: true, powerTier: 4 });
+
+    CharactersEditor.open();
+    showAllStatuses();
+    const row = document.querySelector(`#characterRow-${tiered.i}`)!;
+    expect(row.querySelector('[data-col="tier"]')?.textContent).toContain("Galactic");
+    expect(document.querySelector(`#characterRow-${plain.i} [data-col="tier"]`)?.textContent).toContain("—");
+
+    openCharacterDetails(tiered.i);
+    const select = document.querySelector<HTMLSelectElement>("#characterPowerTier")!;
+    expect(select.value).toBe("4");
+    expect(document.querySelector("#characterPowerReadsAs")?.textContent).toContain("a fleet");
+    expect(document.querySelector("[data-sheet-tier]")?.textContent).toContain("Galactic");
+
+    select.value = "5";
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+    expect(document.querySelector("#characterPowerReadsAs")?.textContent).toContain("outweighs a fleet");
+    expect(document.querySelector("[data-sheet-tier]")?.textContent).toContain("Cosmic");
+    document.querySelector<HTMLButtonElement>("#saveCharacterButton")!.click();
+    expect(Characters.get(tiered.i)?.powerTier).toBe(5);
+
+    openCharacterDetails(tiered.i);
+    const cleared = document.querySelector<HTMLSelectElement>("#characterPowerTier")!;
+    cleared.value = "0";
+    cleared.dispatchEvent(new Event("change", { bubbles: true }));
+    expect(document.querySelector("[data-sheet-tier]")?.hasAttribute("hidden")).toBe(true);
+    document.querySelector<HTMLButtonElement>("#saveCharacterButton")!.click();
+    expect(Characters.get(tiered.i)?.powerTier).toBeUndefined();
+  });
+
+  it("renders tabbed Profile and Roles & Ties, shows alignment traits, and omits Hero/Villain tabs for background characters", () => {
     const character = Characters.add({
       name: "Bran",
       culture: 1,
@@ -476,5 +513,44 @@ describe("CharactersEditor", () => {
     const { json, snapshotRecords } = serializeHistory(pack.history, 0);
     const loaded = parseHistory(json, snapshotRecords, 0);
     expect(loaded.figures?.[0]?.fateHero?.aspects).toEqual(["Oathbound Void Knight"]);
+  });
+
+  it("renders a Villain tab with scheme card and actions when the character leads a scheme", () => {
+    const villain = Characters.add({ name: "Nerath", culture: 1, birth: 900, manual: true });
+    pack.history!.schemes = [
+      {
+        i: 7,
+        goal: "divine_ascension",
+        mastermind: { kind: "faction", id: 1 },
+        villainFigure: villain.i,
+        template: "holy_crusade",
+        secrecy: 45,
+        steps: [
+          { verb: "research_lore", targets: [{ kind: "burg", id: 1 }], status: "active", progress: 2, attempts: 1 }
+        ],
+        status: "active",
+        startedYear: 990
+      }
+    ] satisfies Scheme[];
+
+    openCharacterDetails(villain.i);
+    const dialog = document.querySelector("#characterDetailsDialog")!;
+    expect(dialog.querySelector("[data-sheet-villain]")?.textContent).toContain("Villain");
+    const villainTab = dialog.querySelector<HTMLButtonElement>('[data-char-tab="villain"]')!;
+    expect(villainTab).not.toBeNull();
+
+    villainTab.click();
+    const panel = dialog.querySelector<HTMLElement>('[data-char-panel="villain"]')!;
+    expect(panel.hidden).toBe(false);
+    expect(panel.textContent).toContain("Divine Ascension");
+    expect(panel.textContent).toContain("Holy Crusade");
+    expect(panel.textContent).toContain("Research lore");
+
+    panel.querySelector<HTMLButtonElement>('[data-god="scheme-expose"]')!.click();
+    expect(pack.history!.schemes![0]!.exposed).toBe(true);
+    expect(panel.textContent).toContain("Exposed");
+
+    panel.querySelector<HTMLButtonElement>('[data-god="scheme-abort"]')!.click();
+    expect(pack.history!.schemes![0]!.status).toBe("collapsed");
   });
 });

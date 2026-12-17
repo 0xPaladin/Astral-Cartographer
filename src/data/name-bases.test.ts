@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CULTURE_SETS } from "@/data/culture-sets";
+import { ASTRAL_CULTURE_SETS, CULTURE_SETS } from "@/data/culture-sets";
 import { shields } from "@/data/emblems/shields";
 import { getDefaultNameBases, isAstralBase, type NameBase } from "@/data/name-bases";
 import { BASE_ID_ALIASES } from "@/data/name-bases/index";
@@ -48,7 +48,20 @@ const ASTRAL_SETS = {
     "Verse Frontier",
     "Verse The One"
   ],
-  astralImperium: ["Imperium Core", "Imperium Marches", "Imperium Noble"]
+  astralImperium: ["Imperium Core", "Imperium Marches", "Imperium Noble"],
+  cosmicSupers: [
+    "Cosmic Core",
+    "Cosmic Terran",
+    "Cosmic Concord",
+    "Cosmic Dominion",
+    "Cosmic Skysong",
+    "Cosmic Ravager",
+    "Cosmic Prime",
+    "Cosmic Morphic",
+    "Cosmic Gifted",
+    "Cosmic Mystic",
+    "Cosmic Synthetic"
+  ]
 } as const;
 
 const ALL_ASTRAL_BASE_NAMES = Object.values(ASTRAL_SETS).flat();
@@ -91,9 +104,9 @@ function politiesOf(base: NameBase): string[] {
 }
 
 describe("Astral name bases content rules", () => {
-  it("ships all 38 Astral name bases in getDefaultNameBases()", () => {
+  it("ships all 49 Astral name bases in getDefaultNameBases()", () => {
     const bases = getAstralBases();
-    expect(bases).toHaveLength(38);
+    expect(bases).toHaveLength(49);
     expect(bases.map(b => b.name).toSorted()).toEqual([...ALL_ASTRAL_BASE_NAMES].toSorted());
   });
 
@@ -103,10 +116,10 @@ describe("Astral name bases content rules", () => {
     expect(new Set(indices).size).toBe(all.length);
     expect(indices).toEqual(all.map((_, i) => i));
 
-    // Stock bases 0..42, Astral bases 43..80
+    // Stock bases 0..42, Astral bases 43..91
     const astral = getAstralBases();
     expect(astral[0].i).toBe(43);
-    expect(astral[astral.length - 1].i).toBe(80);
+    expect(astral[astral.length - 1].i).toBe(91);
   });
 
   it("gives every base a unique five-letter id", () => {
@@ -184,10 +197,10 @@ describe("RPG Fantasy name bases content rules", () => {
     expect(new Set(indices).size).toBe(all.length);
     expect(indices).toEqual(all.map((_, i) => i));
 
-    // Stock bases 0..42, Astral bases 43..80, RPG bases 81..91
+    // Stock bases 0..42, Astral bases 43..91, RPG bases 92..102
     const rpg = getRpgBases();
-    expect(rpg[0].i).toBe(81);
-    expect(rpg[rpg.length - 1].i).toBe(91);
+    expect(rpg[0].i).toBe(92);
+    expect(rpg[rpg.length - 1].i).toBe(102);
   });
 
   it("assigns each RPG base its reserved stable five-letter id", () => {
@@ -250,6 +263,92 @@ describe("RPG Fantasy name bases content rules", () => {
     const bases = getRpgBases();
     const allNames = bases.flatMap(systemsOf);
     expect(new Set(allNames).size).toBe(allNames.length);
+  });
+});
+
+describe("Cosmic Supers culture set", () => {
+  it("registers cosmicSupers in CULTURE_SETS and the astral register", () => {
+    expect(CULTURE_SETS.cosmicSupers).toEqual({ name: "Cosmic Supers", max: 100, probability: 5 });
+    expect(ASTRAL_CULTURE_SETS).toContain("cosmicSupers");
+  });
+
+  const ALL_SHIELDS = Object.entries(shields)
+    .filter(([key]) => key !== "types")
+    .flatMap(([, record]) => Object.keys(record));
+
+  it("getDefault() returns the ten cosmic cultures resolved to valid bases and real shields", () => {
+    const origMap = options.map;
+    const origPack = (globalThis as any).pack;
+    const origGrid = (globalThis as any).grid;
+    try {
+      options.map = {
+        ...origMap,
+        cultures: { set: "cosmicSupers" }
+      } as any;
+      (globalThis as any).pack = {
+        cells: {
+          s: [10, 20, 30],
+          t: [1, 1, 1],
+          h: [20, 50, 80],
+          g: [0, 1, 2],
+          biome: [6, 8, 11],
+          haven: [0, 0, 0]
+        },
+        features: [{ type: "ocean" }]
+      };
+      (globalThis as any).grid = {
+        cells: {
+          temp: [12, 0, -20]
+        }
+      };
+
+      const cultures = Cultures.getDefault();
+      expect(cultures).toHaveLength(10);
+      expect(cultures.map(culture => culture.name)).toEqual([
+        "Terran Drift (Human)",
+        "Velor Concord (Peacekeeper)",
+        "Ashari Dominion (Warrior)",
+        "Vanir Aeslings (Sky-God)",
+        "Free Ravager Clans (Clan)",
+        "Primevane (Hidden)",
+        "Morphics (Shifter)",
+        "Gifted Enclaves (Gifted)",
+        "Mystic Circle (Sorcerer)",
+        "Synthetics (Machine)"
+      ]);
+
+      const allBases = getDefaultNameBases();
+      const allBaseIds = new Set([...allBases.map(b => b.id), ...Object.values(BASE_ID_ALIASES)]);
+
+      for (const culture of cultures) {
+        expect(allBaseIds.has(culture.base)).toBe(true);
+        expect(typeof culture.sort).toBe("function");
+        expect(culture.odd).toBeGreaterThan(0);
+        expect(ALL_SHIELDS).toContain(culture.shield);
+      }
+    } finally {
+      options.map = origMap;
+      (globalThis as any).pack = origPack;
+      (globalThis as any).grid = origGrid;
+    }
+  });
+
+  it("is classified as an astral set so its bases stay in the star-map register", () => {
+    const cosmicLegacyIds = [
+      "SUPCC",
+      "SUPTE",
+      "SUPCO",
+      "SUPAS",
+      "SUPGE",
+      "SUPRV",
+      "SUPPR",
+      "SUPMP",
+      "SUPMU",
+      "SUPMY",
+      "SUPSY"
+    ];
+    for (const id of cosmicLegacyIds)
+      expect(isAstralBase({ id, name: id, i: 0, min: 4, max: 12, d: "", m: 0, b: "" })).toBe(true);
   });
 });
 
@@ -383,6 +482,7 @@ describe("Astral culture sets", () => {
     expect(CULTURE_SETS.astralImperium).toEqual({ name: "Astral Imperium", max: 100, probability: 3 });
     expect(CULTURE_SETS.grimdark).toEqual({ name: "Grimdark", max: 100, probability: 3 });
     expect(CULTURE_SETS.verse).toEqual({ name: "Verse", max: 100, probability: 5 });
+    expect(CULTURE_SETS.cosmicSupers).toEqual({ name: "Cosmic Supers", max: 100, probability: 5 });
   });
 
   const ALL_SHIELDS = Object.entries(shields)
@@ -393,7 +493,8 @@ describe("Astral culture sets", () => {
     astralTrek: 10,
     astralImperium: 10,
     grimdark: 9,
-    verse: 26
+    verse: 26,
+    cosmicSupers: 10
   };
 
   for (const [setId, baseNames] of Object.entries(ASTRAL_SETS)) {

@@ -11,6 +11,7 @@ import type { OrganizationArchetypeDef, OrganizationStartingPackage } from "@/ty
 import { ASTRAL_IMPERIUM_PACK } from "./astral-imperium";
 import { ASTRAL_TREK_PACK } from "./astral-trek";
 import { CORE_VOCABULARY } from "./core-sci-fi";
+import { COSMIC_SUPERS_PACK } from "./cosmic-supers";
 import { FANTASY_PACK } from "./fantasy";
 import { GRIMDARK_PACK } from "./grimdark";
 import { NEAR_FUTURE_PACK } from "./near-future";
@@ -30,6 +31,7 @@ export type {
   SettingMarkerFamilyText,
   SettingMarkerTypeOverride,
   SettingPack,
+  SettingPowersConfig,
   SystemPopulationScale,
   Vocabulary
 } from "./types";
@@ -39,7 +41,8 @@ export const SETTING_PACKS: Record<string, SettingPack> = {
   [ASTRAL_TREK_PACK.id]: ASTRAL_TREK_PACK,
   [ASTRAL_IMPERIUM_PACK.id]: ASTRAL_IMPERIUM_PACK,
   [GRIMDARK_PACK.id]: GRIMDARK_PACK,
-  [VERSE_PACK.id]: VERSE_PACK
+  [VERSE_PACK.id]: VERSE_PACK,
+  [COSMIC_SUPERS_PACK.id]: COSMIC_SUPERS_PACK
 };
 
 /** Additional packs scoped to standalone/system-level generation without altering the sector list. */

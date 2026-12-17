@@ -1,6 +1,7 @@
 // Shared compact Astral character sheet view & interactive chrome for sector and system dialogs.
 
 import { ACTION_DEFS, ACTIONS, DICE } from "@/data/character-actions";
+import { clampPowerTier, powerTierLabel, powerTierMax, powerTierReadsAs, tierPower } from "@/data/character-powers";
 import { ALIGNMENTS, type Alignment } from "@/data/culture-traits";
 import { HERO_ARCHETYPE_IDS, HERO_ARCHETYPES } from "@/data/hero-archetypes";
 import { figureLevel } from "@/data/hero-vitals";
@@ -10,12 +11,14 @@ import type { CharacterAttributes, CharacterStatus, HeroCondition, HeroSheet } f
 import type { ActionId, Die } from "@/types/character-actions";
 import type { FateSheet, RuleSystem } from "@/types/fate";
 import type { HeroArchetypeId } from "@/types/living";
+import type { Scheme } from "@/types/schemes";
 import { fateSheetStyle, renderFateSheetBody } from "@/ui/fate-sheet-view";
 import { renderRuleSystemPill, ruleSystemPillStyle } from "@/ui/rule-system-pill";
+import { renderSchemeCard, schemeCardStyle } from "@/ui/schemes-card";
 import { t } from "@/utils/i18n";
 import { capitalize, escapeHtml } from "@/utils/string-utils";
 
-export type CharacterSheetTab = "profile" | "relations" | "hero";
+export type CharacterSheetTab = "profile" | "relations" | "hero" | "villain";
 
 export interface CharacterSheetIds {
   name: string;
@@ -23,6 +26,8 @@ export interface CharacterSheetIds {
   birth: string;
   death: string;
   gender: string;
+  powerTier: string;
+  powerReadsAs: string;
   alignment: string;
   rerollTraits: string;
   traitsBox: string;
@@ -59,6 +64,7 @@ export interface CharacterSheetRenderParams {
   birth: number;
   death?: number;
   gender?: string;
+  powerTier?: number;
   alignment?: Alignment;
   virtues?: readonly string[];
   vices?: readonly string[];
@@ -80,9 +86,21 @@ export interface CharacterSheetRenderParams {
   relationAddHtml: string;
   hero?: HeroSheet;
   fateHero?: FateSheet;
+  villainSchemes?: readonly Scheme[];
   ruleSystem?: RuleSystem;
   fateScopeKey?: string;
   settingId?: string;
+}
+
+export function powerTierBand(level: number): "low" | "mid" | "high" {
+  if (level >= 5) return "high";
+  if (level >= 3) return "mid";
+  return "low";
+}
+
+function powerValueText(level: number, settingId?: string): string {
+  const power = tierPower(level, settingId);
+  return power > 0 ? `+${power.toLocaleString()} ${t("pwr")}` : t("Baseline");
 }
 
 const ATTRIBUTE_GROUPS: readonly { key: keyof CharacterAttributes; label: string; actions: readonly ActionId[] }[] = [
@@ -125,8 +143,13 @@ export function renderTraitPillsHtml(virtues: readonly string[] = [], vices: rea
 export function renderCharacterSheetHtml(params: CharacterSheetRenderParams): string {
   const { ids, hero, fateHero, status, age } = params;
   const isHero = Boolean(hero || fateHero);
+  const schemes = params.villainSchemes ?? [];
+  const isVillain = schemes.length > 0;
   const ruleSystem: RuleSystem = params.ruleSystem ?? FateSheets.getRuleSystem();
-  const activeTab: CharacterSheetTab = params.activeTab === "hero" && !isHero ? "profile" : params.activeTab;
+  const activeTab: CharacterSheetTab =
+    (params.activeTab === "hero" && !isHero) || (params.activeTab === "villain" && !isVillain)
+      ? "profile"
+      : params.activeTab;
   const tiesCount = params.rolesCount + params.relationsCount;
   const level = hero ? figureLevel(hero.xp ?? 0) : undefined;
   const heroBadgeText =
@@ -137,6 +160,8 @@ export function renderCharacterSheetHtml(params: CharacterSheetRenderParams): st
         : t("Hero");
   const fateScope = params.fateScopeKey ?? "hero";
   const effectiveFate = fateHero ?? FateSheets.createDefaultSheet(params.name);
+  const tierMax = powerTierMax(params.settingId);
+  const tierLevel = tierMax > 0 ? clampPowerTier(params.powerTier ?? 0, params.settingId) : 0;
 
   const locateButton = ids.locate
     ? `<button id="${ids.locate}" type="button" class="astral-btn astral-btn--ghost astral-btn--icon icon-dot-circled" data-tip="${t("Locate")}" ${params.canLocate ? "" : "disabled"}></button>`
@@ -146,6 +171,24 @@ export function renderCharacterSheetHtml(params: CharacterSheetRenderParams): st
     option =>
       `<option value="${option}"${params.alignment === option ? " selected" : ""}>${capitalize(option)}</option>`
   ).join("");
+
+  const powerRowHtml =
+    tierMax > 0
+      ? /* html */ `
+        <div class="astral-char-sheet__power-row">
+          <label class="astral-char-sheet__field">${t("Power Tier")}
+            <select id="${ids.powerTier}" class="astral-control">${Array.from(
+              { length: tierMax + 1 },
+              (_, entry) =>
+                `<option value="${entry}"${entry === tierLevel ? " selected" : ""}>${entry} — ${escapeHtml(powerTierLabel(entry, params.settingId))}</option>`
+            ).join("")}</select>
+          </label>
+          <div class="astral-char-sheet__power-readout">
+            <span id="${ids.powerReadsAs}">${escapeHtml(powerTierReadsAs(tierLevel))}</span>
+            <span class="astral-char-sheet__power-val" data-power-value>${escapeHtml(powerValueText(tierLevel, params.settingId))}</span>
+          </div>
+        </div>`
+      : "";
 
   const heroPanelContent = isHero
     ? /* html */ `
@@ -162,10 +205,15 @@ export function renderCharacterSheetHtml(params: CharacterSheetRenderParams): st
       }`
     : "";
 
+  const villainPanelContent = isVillain
+    ? `<div class="schemeList" data-villain-host>${schemes.map(scheme => renderSchemeCard(scheme, { showVillainLink: false })).join("")}</div>`
+    : "";
+
   return /* html */ `
     <style>
       ${ruleSystemPillStyle(".astral-char-sheet")}
       ${fateSheetStyle(".astral-char-sheet")}
+      ${schemeCardStyle(".astral-char-sheet")}
     </style>
     <header class="astral-char-sheet__header">
       <div class="astral-char-sheet__identity">
@@ -173,6 +221,8 @@ export function renderCharacterSheetHtml(params: CharacterSheetRenderParams): st
         <span class="astral-char-sheet__pill astral-char-sheet__pill--${status}" data-sheet-status>${capitalize(status)}</span>
         <span class="astral-char-sheet__pill" data-sheet-age>${age} ${t("yr")}</span>
         ${isHero ? `<span class="astral-char-sheet__pill astral-char-sheet__pill--hero" data-sheet-level>${heroBadgeText}</span>` : ""}
+        ${isVillain ? `<span class="astral-char-sheet__pill astral-char-sheet__pill--villain" data-sheet-villain>${t("Villain")}</span>` : ""}
+        ${tierMax > 0 ? `<span class="astral-char-sheet__pill astral-char-sheet__pill--tier-${powerTierBand(tierLevel)}" data-sheet-tier${tierLevel > 0 ? "" : " hidden"}>${escapeHtml(powerTierLabel(tierLevel, params.settingId))}</span>` : ""}
       </div>
       <div class="astral-char-sheet__flags">
         ${locateButton}
@@ -185,6 +235,7 @@ export function renderCharacterSheetHtml(params: CharacterSheetRenderParams): st
       <button type="button" role="tab" class="astral-btn astral-btn--ghost astral-tabs__tab${activeTab === "profile" ? " astral-tabs__tab--active" : ""}" data-char-tab="profile" aria-selected="${activeTab === "profile"}">${t("Profile")}</button>
       <button type="button" role="tab" class="astral-btn astral-btn--ghost astral-tabs__tab${activeTab === "relations" ? " astral-tabs__tab--active" : ""}" data-char-tab="relations" aria-selected="${activeTab === "relations"}">${t("Roles & Ties")}${tiesCount ? ` (${tiesCount})` : ""}</button>
       ${isHero ? `<button type="button" role="tab" class="astral-btn astral-btn--ghost astral-tabs__tab${activeTab === "hero" ? " astral-tabs__tab--active" : ""}" data-char-tab="hero" aria-selected="${activeTab === "hero"}">${t("Hero")}</button>` : ""}
+      ${isVillain ? `<button type="button" role="tab" class="astral-btn astral-btn--ghost astral-tabs__tab${activeTab === "villain" ? " astral-tabs__tab--active" : ""}" data-char-tab="villain" aria-selected="${activeTab === "villain"}">${t("Villain")}${schemes.length > 1 ? ` (${schemes.length})` : ""}</button>` : ""}
     </div>
 
     <div class="astral-char-sheet__body">
@@ -200,6 +251,7 @@ export function renderCharacterSheetHtml(params: CharacterSheetRenderParams): st
             <label class="astral-char-sheet__field">${t("Death")}<input id="${ids.death}" class="astral-control astral-number" type="number" value="${params.death ?? ""}" /></label>
             <label class="astral-char-sheet__field">${t("Gender")}<input id="${ids.gender}" class="astral-control" value="${escapeHtml(params.gender ?? "")}" /></label>
           </div>
+          ${powerRowHtml}
           <div class="astral-char-sheet__grid astral-char-sheet__grid--location">${params.locationHtml}</div>
         </div>
 
@@ -249,6 +301,7 @@ export function renderCharacterSheetHtml(params: CharacterSheetRenderParams): st
       </section>
 
       ${isHero ? `<section class="astral-tabs__panel astral-char-sheet__panel" data-char-panel="hero" role="tabpanel"${activeTab === "hero" ? "" : " hidden"}>${heroPanelContent}</section>` : ""}
+      ${isVillain ? `<section class="astral-tabs__panel astral-char-sheet__panel" data-char-panel="villain" role="tabpanel"${activeTab === "villain" ? "" : " hidden"}>${villainPanelContent}</section>` : ""}
     </div>
 
     <footer class="astral-char-sheet__footer">
@@ -372,6 +425,7 @@ export function bindCharacterSheetChrome(
   ids: CharacterSheetIds,
   options: {
     currentYear: number;
+    settingId?: string;
     onTabChange?: (tab: CharacterSheetTab) => void;
   }
 ): void {
@@ -464,6 +518,21 @@ export function bindCharacterSheetChrome(
   };
   syncMeter(ids.resolve, ids.maxResolve, "[data-resolve-meter]");
   syncMeter(ids.stamina, ids.maxStamina, "[data-stamina-meter]");
+
+  const powerSelect = root.querySelector<HTMLSelectElement>(`#${ids.powerTier}`);
+  powerSelect?.addEventListener("change", () => {
+    const level = clampPowerTier(Number(powerSelect.value) || 0, options.settingId);
+    const readsAs = root.querySelector<HTMLElement>(`#${ids.powerReadsAs}`);
+    if (readsAs) readsAs.textContent = powerTierReadsAs(level);
+    const valueEl = root.querySelector<HTMLElement>("[data-power-value]");
+    if (valueEl) valueEl.textContent = powerValueText(level, options.settingId);
+    const pill = root.querySelector<HTMLElement>("[data-sheet-tier]");
+    if (pill) {
+      pill.hidden = level <= 0;
+      pill.textContent = powerTierLabel(level, options.settingId);
+      pill.className = `astral-char-sheet__pill astral-char-sheet__pill--tier-${powerTierBand(level)}`;
+    }
+  });
 }
 
 export function readTraitDataset(box: HTMLElement | null, key: "virtues" | "vices"): string[] {

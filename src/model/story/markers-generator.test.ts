@@ -1043,4 +1043,30 @@ describe("MarkersModule sci-fi setting-native generation", () => {
     expect(barsoomMarker.name).toMatch(/Red-Stone Citadel Dune|Sunken Canal Palace|Obsidian Ziggurat of Helios/);
     expect(barsoomMarker.icon).toBe(Icons.reference(resolveMarkerReading("ruins", "swordAndPlanet")!.icon));
   });
+
+  it("manually adding a gated sci-fi marker on a fantasy map uses the active setting's baseline, not astralTrek's", async () => {
+    await import("./markers-generator");
+    options.map.lore.history = { mode: "none", echoes: false, realms: 0 } as any;
+    globalThis.pack = {
+      cells: {
+        i: Uint16Array.from([0, 1]),
+        h: Uint8Array.from([20, 45]),
+        state: Uint16Array.from([0, 1]),
+        culture: Uint16Array.from([0, 1]),
+        religion: Uint16Array.from([0, 0]),
+        burg: Uint16Array.from([0, 1]),
+        good: Uint16Array.from([0, 0])
+      },
+      states: [undefined, { i: 1, name: "Helios" }],
+      cultures: [undefined, { i: 1, name: "Dune" }],
+      religions: [undefined],
+      burgs: [undefined, { i: 1, name: "Solis", cell: 1 }],
+      markers: []
+    } as any;
+
+    options.generation.setting = "fantasy";
+    const added = Markers.add({ type: "listening-array", cell: 1 } as Marker);
+    expect(added.name).toBe("Listening arrays"); // the shared baseline reading, not Trek's "Subspace Array"
+    expect(added.note).toBeTruthy();
+  });
 });

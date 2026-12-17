@@ -1,5 +1,6 @@
 import { listSystemNodes } from "@/bridge/system/system-nodes";
 import { heroStartingPackage, rollHeroAttributes } from "@/data/character-actions";
+import { powerTierLabel, powerTierReadsAs, rollPowerTier } from "@/data/character-powers";
 import { ALIGNMENTS, type Alignment, rollAlignment, rollFigureTraits, traitsRng } from "@/data/culture-traits";
 import { defaultHeroCondition, figureLevel } from "@/data/hero-vitals";
 import { roleName } from "@/data/settings/terms";
@@ -196,6 +197,7 @@ export function mountSystemCharactersEditorPanel(
       sortBy: c => factionSummary(controller, c),
       sortType: "alpha"
     },
+    { key: "tier", label: t("Tier"), width: "7em", sortBy: c => c.powerTier ?? 0, sortType: "number" },
     { key: "hero", label: t("Hero"), width: "4em", sortBy: c => (c.hero ? 1 : 0), sortType: "number" },
     { key: "lock", width: "1.2em" },
     { key: "details", width: "1.2em" },
@@ -242,6 +244,11 @@ export function mountSystemCharactersEditorPanel(
         const traits = traitSummary(c) || "—";
         const role = roleSummary(controller, c) || "—";
         const faction = factionSummary(controller, c) || "—";
+        const tierLevel = c.powerTier ?? 0;
+        const tierBadge =
+          tierLevel > 0
+            ? `<span class="badge" data-tip="${escapeHtml(`${t("Power tier")} ${tierLevel}: ${powerTierLabel(tierLevel, settingOf(controller))} — ${powerTierReadsAs(tierLevel)}`)}">${escapeHtml(powerTierLabel(tierLevel, settingOf(controller)))}</span>`
+            : "—";
         const removeAction = c.removed ? "restore" : "remove";
         const removeIcon = c.removed ? "icon-ccw" : "icon-trash";
         return /* html */ `
@@ -263,6 +270,7 @@ export function mountSystemCharactersEditorPanel(
             </span>
             <span data-col="role">${escapeHtml(role)}</span>
             <span data-col="faction">${escapeHtml(faction)}</span>
+            <span data-col="tier" style="text-align: center;">${tierBadge}</span>
             <span data-col="hero" style="text-align: center;">${c.hero ? `<span class="badge">${t("Hero")}</span>` : "—"}</span>
             <span data-col="lock" data-action="lock" class="pointer ${c.lock ? "icon-lock" : "icon-lock-open"}" data-tip="${t("Lock across regeneration")}"></span>
             <div data-col="details" class="pointer icon-pencil" data-action="details" data-tip="${t("Open character sheet")}"></div>
@@ -451,6 +459,8 @@ const SYSTEM_SHEET_IDS: CharacterSheetIds = {
   birth: "sysCharBirth",
   death: "sysCharDeath",
   gender: "sysCharGender",
+  powerTier: "sysCharPowerTier",
+  powerReadsAs: "sysCharPowerReadsAs",
   alignment: "sysCharAlignment",
   rerollTraits: "sysRerollTraitsBtn",
   traitsBox: "sysCharTraitsBox",
@@ -555,6 +565,8 @@ export function openSystemCharacterDetails(controller: AstralShellController, ch
       .filter(Boolean);
     const traitsBox = findEl(SYSTEM_SHEET_IDS.traitsBox);
     const alignment = (findEl<HTMLSelectElement>(SYSTEM_SHEET_IDS.alignment)?.value as Alignment) || undefined;
+    const tierSelect = findEl<HTMLSelectElement>(SYSTEM_SHEET_IDS.powerTier);
+    const powerTier = tierSelect ? Number(tierSelect.value) || undefined : base.powerTier;
     const hero = readHeroFromSheet(dlg, base.hero, SYSTEM_SHEET_IDS);
 
     return {
@@ -575,6 +587,7 @@ export function openSystemCharacterDetails(controller: AstralShellController, ch
       roles,
       factionIds,
       relations,
+      ...(powerTier !== undefined ? { powerTier } : { powerTier: undefined }),
       ...(hero ? { hero } : {}),
       ...(base.fateHero ? { fateHero: base.fateHero } : {})
     };
@@ -623,6 +636,7 @@ export function openSystemCharacterDetails(controller: AstralShellController, ch
       birth: draft.birth,
       death: draft.death,
       gender: draft.gender,
+      powerTier: draft.powerTier,
       alignment: draft.alignment,
       virtues: draft.virtues,
       vices: draft.vices,
@@ -656,6 +670,7 @@ export function openSystemCharacterDetails(controller: AstralShellController, ch
 
     bindCharacterSheetChrome(root, SYSTEM_SHEET_IDS, {
       currentYear: currentYear(),
+      settingId,
       onTabChange: next => {
         activeTab = next;
       }
@@ -734,12 +749,17 @@ export function openSystemCharacterDetails(controller: AstralShellController, ch
       if (!current) return;
       const unsaved = snapshotSystemForm(draft);
       const hero = buildSystemHeroSheet(`${model.systemSeed}:${characterId}`);
+      const powerTier = unsaved.powerTier ?? rollPowerTier(`${model.systemSeed}:${characterId}`, settingId);
       const fateHero =
         unsaved.fateHero ??
         (FateSheets.getRuleSystem() === "fate" ? FateSheets.createDefaultSheet(unsaved.name) : undefined);
       const list = controller.getState().system?.characters ?? [];
-      controller.setSystemCharacters(list.map(c => (c.id === characterId ? { ...c, hero, lock: true } : c)));
-      mountSheet({ ...unsaved, hero, fateHero, lock: true }, "hero");
+      controller.setSystemCharacters(
+        list.map(c =>
+          c.id === characterId ? { ...c, hero, ...(powerTier !== undefined ? { powerTier } : {}), lock: true } : c
+        )
+      );
+      mountSheet({ ...unsaved, hero, fateHero, powerTier, lock: true }, "hero");
     });
 
     findEl(SYSTEM_SHEET_IDS.rerollHero)?.addEventListener("click", () => {

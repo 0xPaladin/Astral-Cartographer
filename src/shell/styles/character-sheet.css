@@ -95,6 +95,59 @@
   color: var(--ac-accent-2);
 }
 
+.astral-char-sheet__pill--villain {
+  border-color: var(--ac-danger-border, rgba(239, 68, 68, 0.45));
+  background: var(--ac-danger-bg, rgba(239, 68, 68, 0.16));
+  color: var(--ac-danger-text, #fca5a5);
+}
+
+.astral-char-sheet__pill--tier-low {
+  border-color: rgba(var(--ac-accent-rgb), 0.45);
+  background: var(--ac-accent-tint);
+  color: var(--ac-accent);
+}
+
+.astral-char-sheet__pill--tier-mid {
+  border-color: rgba(129, 140, 248, 0.5);
+  background: rgba(129, 140, 248, 0.18);
+  color: var(--ac-accent-2);
+}
+
+.astral-char-sheet__pill--tier-high {
+  border-color: var(--ac-warn-border, rgba(245, 158, 11, 0.5));
+  background: var(--ac-warn-bg, rgba(245, 158, 11, 0.18));
+  color: var(--ac-warning);
+}
+
+.astral-char-sheet__power-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr);
+  align-items: end;
+  gap: var(--ac-space-3);
+}
+
+.astral-char-sheet__power-readout {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ac-space-2);
+  min-height: 26px;
+  padding: 2px var(--ac-space-3);
+  border: 1px solid var(--ac-border-soft);
+  border-radius: var(--ac-radius-sm);
+  background: var(--ac-well);
+  color: var(--ac-muted);
+  font-size: var(--ac-text-xs);
+  box-sizing: border-box;
+}
+
+.astral-char-sheet__power-val {
+  color: var(--ac-accent);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
 .astral-char-sheet__flags {
   display: flex;
   align-items: center;

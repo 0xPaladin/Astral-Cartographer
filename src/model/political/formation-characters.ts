@@ -1,4 +1,5 @@
 // Attached characters for Astral formations: generation, attachment and detachment.
+import { rollPowerTier } from "@/data/character-powers";
 import { rollAlignment, rollFigureTraits, traitsRng } from "@/data/culture-traits";
 import { Characters } from "@/model/society/characters";
 import { Names } from "@/model/society/names-generator";
@@ -66,6 +67,7 @@ export function generateFormationCharacter(stateId: number, formationId: number)
   const alignment = rollAlignment(rng, pack.cultures?.[culture]?.alignment);
   const { virtues, vices } = rollFigureTraits(rng, alignment);
   const station = pack.burgs?.[formation.stationSystem];
+  const tier = rollPowerTier(seedKey);
   const character = Characters.add({
     name: Names.getCulture(culture),
     culture,
@@ -75,9 +77,31 @@ export function generateFormationCharacter(stateId: number, formationId: number)
     vices,
     roles: [{ type: "general", target: { kind: "state", id: state.i }, from: year }],
     seedKey,
+    ...(tier !== undefined ? { powerTier: tier } : {}),
     ...(station?.cell !== undefined ? { cell: station.cell } : {})
   });
   formation.characterIds ??= [];
   formation.characterIds.push(character.i);
   return character.i;
+}
+
+/** Living figures attached to a side's regiments: top-level formation attaches plus crew commanders, deduped. */
+export function regimentCharacterFigures(
+  regiments: readonly { state?: number; formationId?: number; crew?: number[] }[]
+): HistoricalFigure[] {
+  const ids = new Set<number>();
+  for (const regiment of regiments) {
+    for (const figureId of regiment.crew ?? []) ids.add(figureId);
+    if (regiment.formationId === undefined) continue;
+    const formations = (regiment.state ? pack.states?.[regiment.state]?.formations : undefined) ?? [];
+    let formation = formations.find(candidate => candidate.i === regiment.formationId);
+    for (let guard = 0; formation?.parent !== undefined && guard < 16; guard++) {
+      const parent = formation.parent;
+      formation = formations.find(candidate => candidate.i === parent);
+    }
+    for (const figureId of formation?.characterIds ?? []) ids.add(figureId);
+  }
+  return [...ids]
+    .map(id => Characters.get(id))
+    .filter((figure): figure is HistoricalFigure => Boolean(figure && !figure.removed && figure.death === undefined));
 }

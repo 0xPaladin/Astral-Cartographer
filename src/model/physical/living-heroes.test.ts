@@ -99,6 +99,31 @@ describe("living-heroes", () => {
     expect(ensureHeroSheet(fig).condition?.stamina).toBe(3);
   });
 
+  it("backfills a power tier on the hero sheet under a powers pack, idempotently", () => {
+    (globalThis.options as any).generation = { setting: "cosmicSupers" };
+    const fig = makeFigure(6);
+    pack.history.figures!.push(fig);
+
+    ensureHeroSheet(fig);
+    const first = fig.powerTier;
+    expect(first).toBeGreaterThanOrEqual(0);
+    expect(first).toBeLessThanOrEqual(6);
+
+    ensureHeroSheet(fig);
+    expect(fig.powerTier).toBe(first);
+
+    const locked = makeFigure(7, { powerTier: 5 });
+    pack.history.figures!.push(locked);
+    ensureHeroSheet(locked);
+    expect(locked.powerTier).toBe(5);
+
+    (globalThis.options as any).generation = { setting: "fantasy" };
+    const plain = makeFigure(8);
+    pack.history.figures!.push(plain);
+    ensureHeroSheet(plain);
+    expect(plain.powerTier).toBeUndefined();
+  });
+
   it("spawns a protege carrying one skill point forward", () => {
     const veteran = makeFigure(2);
     pack.history.figures!.push(veteran);

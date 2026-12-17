@@ -994,6 +994,18 @@ describe("system-editors (Belts & Structures)", () => {
     const updated = controller.getState().system!.characters!.find(c => c.id === saved.id)!;
     expect(updated.hero?.actions.command).toBe("d10");
     expect(updated.fateHero?.aspects).toEqual(["Fleet Tactician of Helios"]);
+
+    // Power tier selector renders and persists under a powers-enabled setting
+    controller.getState().system!.society!.settingId = "cosmicSupers";
+    openSystemCharacterDetails(controller, saved.id);
+    const tieredDlg = document.querySelector("#systemCharacterDetailsDialog")!;
+    const tierSel = tieredDlg.querySelector<HTMLSelectElement>("#sysCharPowerTier")!;
+    expect(tierSel).not.toBeNull();
+    tierSel.value = "4";
+    tierSel.dispatchEvent(new Event("change", { bubbles: true }));
+    expect(tieredDlg.querySelector("#sysCharPowerReadsAs")?.textContent).toContain("a fleet");
+    tieredDlg.querySelector<HTMLButtonElement>("#sysSaveCharBtn")!.click();
+    expect(controller.getState().system!.characters!.find(c => c.id === saved.id)?.powerTier).toBe(4);
     Dialog.close("systemCharactersEditor");
   });
 });

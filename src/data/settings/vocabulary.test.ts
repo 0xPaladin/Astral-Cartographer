@@ -60,6 +60,30 @@ describe("setting vocabulary", () => {
     expect(capitalShortLabel("magic", "fantasy")).toBe("M");
     expect(capitalShortLabel("magic", "astralTrek")).toBe("Ps");
     expect(capitalShortLabel("influence", "astralImperium")).toBe("Pt");
+    expect(capitalShortLabel("magic", "cosmicSupers")).toBe("C");
+  });
+
+  it("resolves the Cosmic Supers register", () => {
+    const supers = resolveTerms("cosmicSupers");
+    expect(supers.roles.ruler).toBe("Prime");
+    expect(supers.roles.general).toBe("Warlord");
+    expect(supers.skills.magic).toBe("Power Mastery");
+    expect(supers.capitals.magic).toBe("Cosmic Power");
+    expect(supers.governments.despotism).toBe("Conqueror's Dominion");
+    expect(supers.structures.castle).toBe("Hero Citadel");
+    expect(supers.structures.militaryAcademy).toBe("Academy of Powers");
+    expect(supers.events.monsterActivity).toBe("Kaiju Incursion");
+    expect(supers.teams.mage).toBe("Adept");
+    expect(supers.organizations.vagabonds).toBe("Ravagers");
+    expect(supers.cultureTypes.Hunting).toBe("Rimworld");
+    expect(supers.virtues.chaste).toBe("selfless");
+    expect(factionCategoryLabel("adventuring", "cosmicSupers")).toBe("Heroic");
+    expect(factionArchetypeLabel("adventurer_guild", "Adventurers' Guild", "cosmicSupers")).toBe("Hero League");
+    expect(factionArchetypeLabel("dread_host", "Dread Host", "cosmicSupers")).toBe("World-Devourer's Horde");
+    expect(heroArchetypeLabel("warden", "Warden", "cosmicSupers")).toBe("Paragon");
+    expect(heroArchetypeLabel("warlock", "Warlock", "cosmicSupers")).toBe("Mystic");
+    expect(roleName("general", "General", "cosmicSupers")).toBe("Warlord");
+    expect(vehicleKindLabel("ship", "Ship", "cosmicSupers")).toBe("Starship");
   });
 
   it("keeps every core and pack downtime relabel inside the Pathfinder catalog key spaces", () => {
@@ -114,7 +138,15 @@ describe("setting vocabulary", () => {
   });
 
   it("ships every pack in the Create-panel registry", () => {
-    expect(Object.keys(SETTING_PACKS).sort()).toEqual(["astralImperium", "astralTrek", "fantasy", "grimdark", "verse"]);
+    expect(Object.keys(SETTING_PACKS).sort()).toEqual([
+      "astralImperium",
+      "astralTrek",
+      "cosmicSupers",
+      "fantasy",
+      "grimdark",
+      "verse"
+    ]);
     expect(getSettingPack("astralTrek").label).toBe("Astral Trek");
+    expect(getSettingPack("cosmicSupers").label).toBe("Cosmic Supers");
   });
 });

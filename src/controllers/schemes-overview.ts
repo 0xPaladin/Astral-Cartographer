@@ -4,26 +4,26 @@ import { Living } from "@/model/physical/living-generator";
 import { Schemes } from "@/model/story/schemes-generator";
 import type { Scheme } from "@/types/schemes";
 import { Dialog } from "@/ui/dialog/dialog";
-import { renderSchemeCard } from "@/ui/schemes-card";
+import { renderSchemeCard, schemeCardStyle } from "@/ui/schemes-card";
 import { findEl } from "@/utils";
+import { t } from "@/utils/i18n";
 
 const DIALOG_ID = "schemeOverview";
 
 let current: { schemeId?: number; villainFigure?: number } = {};
 
 const STYLE = /* html */ `<style>
-  #${DIALOG_ID} .livingSection { margin-top: 0.55em; padding-top: 0.45em; border-top: 1px solid rgba(0, 0, 0, 0.1); }
-  #${DIALOG_ID} .livingSectionTitle { font-weight: bold; font-size: 0.92em; margin-bottom: 0.25em; color: #333; }
-  #${DIALOG_ID} .livingMuted { color: #666; font-size: 0.9em; }
-  #${DIALOG_ID} .livingMeterRow { display: flex; align-items: center; justify-content: space-between; gap: 0.4em; margin-top: 0.2em; }
-  #${DIALOG_ID} .livingBar { flex: 1; height: 6px; border-radius: 3px; background: rgba(0, 0, 0, 0.12); overflow: hidden; }
-  #${DIALOG_ID} .livingBar > i { display: block; height: 100%; background: #5e4fa2; }
-  #${DIALOG_ID} .livingBar.danger > i { background: #a33d3d; }
-  #${DIALOG_ID} .livingBadge { display: inline-block; padding: 0.05em 0.35em; border-radius: 3px; color: #fff; font-size: 0.8em; }
-  #${DIALOG_ID} .livingButtons { display: flex; flex-wrap: wrap; gap: 0.25em; margin-top: 0.25em; }
-  #${DIALOG_ID} .livingButtons button { font-size: 0.85em; padding: 0.2em 0.45em; cursor: pointer; }
-  #${DIALOG_ID} .livingLinkBtn { border: none; background: transparent; padding: 0; color: #3d5a99; text-decoration: underline; cursor: pointer; font-size: inherit; text-align: left; }
-  #${DIALOG_ID} ul { margin: 0.2em 0 0; padding-left: 1.1em; }
+  #${DIALOG_ID} {
+    font-family: var(--ac-font, Inter, system-ui, -apple-system, "Segoe UI", sans-serif);
+    color: var(--ac-text, #1e293b);
+  }
+  #${DIALOG_ID} .schemeOverview__empty {
+    color: var(--ac-muted, #64748b);
+    font-size: 12px;
+    font-style: italic;
+    padding: 8px 0;
+  }
+  ${schemeCardStyle(`#${DIALOG_ID}`)}
 </style>`;
 
 function matchingSchemes(): Scheme[] {
@@ -38,8 +38,11 @@ function matchingSchemes(): Scheme[] {
 
 function content(): string {
   const schemes = matchingSchemes();
-  return `${STYLE}<div class="livingInspectorTitle">${schemes.length === 1 ? "Villain Scheme" : "Villain Schemes"}</div>
-    ${schemes.length ? schemes.map(renderSchemeCard).join("") : '<div class="livingMuted">No scheme found for this character.</div>'}`;
+  return `${STYLE}<div class="schemeList">${
+    schemes.length
+      ? schemes.map(scheme => renderSchemeCard(scheme)).join("")
+      : `<div class="schemeOverview__empty">${t("No scheme found for this character.")}</div>`
+  }</div>`;
 }
 
 function open(options: { schemeId?: number; villainFigure?: number } = {}): void {
@@ -47,12 +50,12 @@ function open(options: { schemeId?: number; villainFigure?: number } = {}): void
   Dialog.destroy(DIALOG_ID);
   document.body.insertAdjacentHTML(
     "beforeend",
-    `<div id="${DIALOG_ID}" class="dialog stable" style="width: 36em; max-height: 70vh; overflow-y: auto;">${content()}</div>`
+    `<div id="${DIALOG_ID}" class="dialog stable" style="width: 38em; max-height: 75vh; overflow-y: auto;">${content()}</div>`
   );
   bind();
   Dialog.open(DIALOG_ID, {
-    title: "Villain Scheme",
-    width: "36em",
+    title: t("Villain Scheme"),
+    width: "38em",
     onClose: () => Dialog.destroy(DIALOG_ID)
   });
 }

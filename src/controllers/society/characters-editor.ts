@@ -2,9 +2,11 @@
 
 import { Controllers } from "@/controllers";
 import { ACTION_DEFS, DICE, heroStartingPackage, rollHeroAttributes } from "@/data/character-actions";
+import { powerTierLabel, powerTierReadsAs } from "@/data/character-powers";
 import { ALIGNMENTS, type Alignment, rollAlignment, rollFigureTraits, traitsRng } from "@/data/culture-traits";
 import { defaultHeroCondition, figureLevel } from "@/data/hero-vitals";
 import { roleName } from "@/data/settings/terms";
+import { Living } from "@/model/physical/living-generator";
 import { ensureHeroGuildState } from "@/model/physical/living-heroes";
 import { FateSheets } from "@/model/political/fate-sheets";
 import { Characters } from "@/model/society/characters";
@@ -40,6 +42,7 @@ import {
 import { bindFateSheetEvents, renderFateSheetBody } from "@/ui/fate-sheet-view";
 import { zoomTo } from "@/ui/map/zoom";
 import { bindRuleSystemPill } from "@/ui/rule-system-pill";
+import { renderSchemeCard } from "@/ui/schemes-card";
 import { t } from "@/utils/i18n";
 import { ensureEl, findEl } from "@/utils/node-utils";
 import { createRng } from "@/utils/rng";
@@ -98,6 +101,7 @@ const columns: EditorColumn<HistoricalFigure>[] = [
   },
   { key: "role", label: t("Role"), width: "16em", sortBy: roleSummary, sortType: "alpha" },
   { key: "faction", label: t("Faction"), width: "11em", sortBy: factionSummary, sortType: "alpha" },
+  { key: "tier", label: t("Tier"), width: "7em", sortBy: c => c.powerTier ?? 0, sortType: "number" },
   { key: "hero", label: t("Hero"), width: "4em", sortBy: c => (c.hero ? 1 : 0), sortType: "number" },
   { key: "villain", label: t("Villain"), width: "5em", sortBy: c => (villainScheme(c) ? 1 : 0), sortType: "number" },
   { key: "details", width: "1.2em" },
@@ -118,10 +122,16 @@ function cultureName(character: HistoricalFigure): string {
   return pack.cultures?.[character.culture]?.name ?? `Culture ${character.culture}`;
 }
 
+/** All schemes led by this character, active first. */
+function villainSchemesOf(characterId: number): Scheme[] {
+  return Schemes.ensureSchemes()
+    .filter(scheme => scheme.villainFigure === characterId)
+    .sort((a, b) => Number(b.status === "active") - Number(a.status === "active"));
+}
+
 /** The character's living scheme, preferring an active one. */
 function villainScheme(character: HistoricalFigure): Scheme | undefined {
-  const schemes = Schemes.ensureSchemes().filter(scheme => scheme.villainFigure === character.i);
-  return schemes.find(scheme => scheme.status === "active") ?? schemes[0];
+  return villainSchemesOf(character.i)[0];
 }
 
 function statusOf(character: HistoricalFigure): string {
@@ -348,6 +358,11 @@ function renderRow(character: HistoricalFigure): string {
     ? `<button type="button" class="characterSchemeBtn" data-action="scheme" data-scheme="${scheme.i}" data-tip="${t("Open this villain's scheme")}" style="border:none;background:none;padding:0;color:var(--ac-accent, #3d5a99);text-decoration:underline;cursor:pointer;font-size:inherit;">${t("Yes")}</button>`
     : `<span class="characterMuted" style="color:var(--ac-muted, #888);">${t("No")}</span>`;
   const traits = traitSummary(character) || "—";
+  const tierLevel = character.powerTier ?? 0;
+  const tier =
+    tierLevel > 0
+      ? `<span class="badge" data-tip="${escapeHtml(`${t("Power tier")} ${tierLevel}: ${powerTierLabel(tierLevel)} — ${powerTierReadsAs(tierLevel)}`)}">${escapeHtml(powerTierLabel(tierLevel))}</span>`
+      : `<span class="characterMuted" style="color:var(--ac-muted, #888);">—</span>`;
   const locate = character.cell !== undefined ? "icon-dot-circled" : "";
   const removedClass = character.removed ? " removed" : "";
   const removeAction = character.removed ? "restore" : "remove";
@@ -373,6 +388,7 @@ function renderRow(character: HistoricalFigure): string {
       </span>
       <span data-col="role">${escapeHtml(role)}</span>
       <span data-col="faction">${escapeHtml(faction)}</span>
+      <span data-col="tier" style="text-align: center;">${tier}</span>
       <span data-col="hero" style="text-align: center;">${hero}</span>
       <span data-col="villain" style="text-align: center;">${villain}</span>
       <div data-col="details" class="pointer icon-pencil" data-action="details" data-tip="${t("Open character sheet")}"></div>
@@ -441,6 +457,8 @@ const SECTOR_SHEET_IDS: CharacterSheetIds = {
   birth: "characterBirth",
   death: "characterDeath",
   gender: "characterGender",
+  powerTier: "characterPowerTier",
+  powerReadsAs: "characterPowerReadsAs",
   alignment: "characterAlignment",
   rerollTraits: "rerollCharacterTraitsButton",
   traitsBox: "characterTraitsBox",
@@ -561,6 +579,7 @@ export function openCharacterDetails(characterId: number): void {
         note: finalDraft.note,
         roles: finalDraft.roles,
         relations: finalDraft.relations,
+        powerTier: finalDraft.powerTier,
         hero: finalDraft.hero,
         fateHero: finalDraft.fateHero
       });
@@ -650,6 +669,37 @@ export function openCharacterDetails(characterId: number): void {
     apply(draft.fateHero);
     const host = root.querySelector<HTMLElement>("[data-fate-host]");
     if (host) host.innerHTML = renderFateSheetBody("hero", draft.fateHero);
+  });
+
+  root.addEventListener("click", event => {
+    const button = (event.target as HTMLElement)?.closest<HTMLElement>("[data-god]");
+    const schemeId = Number(button?.dataset.scheme ?? 0);
+    if (!button || !schemeId) return;
+
+    switch (button.dataset.god) {
+      case "scheme-force":
+        Living.forceSchemeStep(schemeId);
+        break;
+      case "scheme-expose":
+        Living.exposeScheme(schemeId);
+        break;
+      case "scheme-abort":
+        Living.abortScheme(schemeId);
+        break;
+      case "scheme-reroll":
+        Living.rerollScheme(schemeId);
+        break;
+      default:
+        return;
+    }
+
+    const host = root.querySelector<HTMLElement>("[data-villain-host]");
+    if (host) {
+      host.innerHTML = villainSchemesOf(characterId)
+        .map(scheme => renderSchemeCard(scheme, { showVillainLink: false }))
+        .join("");
+    }
+    refreshCharacters();
   });
 
   mountSheet(draft, activeTab);
@@ -783,6 +833,7 @@ function renderDetails(character: HistoricalFigure, activeTab: CharacterSheetTab
     birth: character.birth,
     death: character.death,
     gender: character.gender,
+    powerTier: character.powerTier,
     alignment: character.alignment,
     virtues: character.virtues,
     vices: character.vices,
@@ -809,6 +860,7 @@ function renderDetails(character: HistoricalFigure, activeTab: CharacterSheetTab
       </div>`,
     hero: character.hero,
     fateHero: character.fateHero,
+    villainSchemes: villainSchemesOf(character.i),
     ruleSystem: FateSheets.getRuleSystem(),
     fateScopeKey: "hero"
   });
@@ -961,6 +1013,8 @@ function snapshotForm(character: HistoricalFigure): HistoricalFigure {
   const culture = readNumber(SECTOR_SHEET_IDS.culture, character.culture);
   const traitsBox = findEl(SECTOR_SHEET_IDS.traitsBox);
   const alignment = (readText(SECTOR_SHEET_IDS.alignment) as Alignment) || undefined;
+  const tierSelect = findEl<HTMLSelectElement>(SECTOR_SHEET_IDS.powerTier);
+  const powerTier = tierSelect ? Number(tierSelect.value) || undefined : character.powerTier;
   return {
     ...character,
     name: readText(SECTOR_SHEET_IDS.name) || character.name,
@@ -978,6 +1032,7 @@ function snapshotForm(character: HistoricalFigure): HistoricalFigure {
     note: readText(SECTOR_SHEET_IDS.note) || undefined,
     roles: readRoles(),
     relations: readRelations(character),
+    powerTier,
     hero: readHeroFromSheet(root, character.hero, SECTOR_SHEET_IDS),
     fateHero: character.fateHero
   };

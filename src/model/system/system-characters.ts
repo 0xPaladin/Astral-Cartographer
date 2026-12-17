@@ -37,6 +37,7 @@ export interface SystemCharacterRecord {
   roles: SystemCharacterRole[];
   factionIds: string[];
   relations?: Record<string, FactionRelation>;
+  powerTier?: number;
   hero?: HeroSheet;
   fateHero?: FateSheet;
   tags?: string[];

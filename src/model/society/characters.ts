@@ -1,5 +1,7 @@
 // Characters facade over pack.history.figures. See docs/plans/characters.md.
+
 import { heroStartingPackage, rollHeroAttributes } from "@/data/character-actions";
+import { ensurePowerTier } from "@/data/character-powers";
 import { inferHeroArchetype } from "@/data/hero-archetypes";
 import { defaultHeroCondition, figureLevel } from "@/data/hero-vitals";
 import { Names } from "@/model/society/names-generator";
@@ -85,7 +87,10 @@ class CharactersModule {
     };
 
     if (role) character.roles.push(role);
-    if (wantsHero) character.hero = heroSheet(character as HistoricalFigure, archetype);
+    if (wantsHero) {
+      character.hero = heroSheet(character as HistoricalFigure, archetype);
+      ensurePowerTier(character);
+    }
 
     figures.push(character as HistoricalFigure);
     return character;
@@ -133,6 +138,7 @@ class CharactersModule {
     const character = this.get(id);
     if (!character || character.hero) return character;
     character.hero = heroSheet(character, archetype);
+    ensurePowerTier(character);
     return character;
   }
 
