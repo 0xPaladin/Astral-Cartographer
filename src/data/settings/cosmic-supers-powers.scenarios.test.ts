@@ -1,7 +1,7 @@
 // Pins the Cosmic Supers power-tier calibration on a generated sector: docs/plans/cosmic-supers-powers.md P5-C.
 import Alea from "alea";
 import { beforeAll, describe, expect, it, vi } from "vitest";
-import { rollPowerTier, tierPower } from "@/data/character-powers";
+import { rollPowerTier, rollRelicGrantTier, tierPower } from "@/data/character-powers";
 import { DEFAULT_DENSITY, getPointsNumber } from "@/data/graph-density";
 import { getSettingEras, getSettingPack } from "@/data/settings";
 import { Goods } from "@/model/economy/goods-generator";
@@ -141,5 +141,55 @@ describe("Cosmic Supers power tiers on a generated sector", () => {
     const baseline = sideBattleMultiplier([{ ...plain, formationId: cosmicFormation.i }]);
     expect(baseline).toBeCloseTo(base, 10);
     state!.formations = state!.formations.filter(formation => formation.i !== cosmicFormation.i);
+  });
+
+  it("rolls tier-granting relics and turns a held relic into battle power", () => {
+    const relics = pack.history.relics ?? [];
+    expect(relics.length).toBeGreaterThan(1);
+    for (const relic of relics) expect(relic.grantsTier).toBe(rollRelicGrantTier(`relic:${relic.i}`));
+    const granting = relics.find(relic => (relic.grantsTier ?? 0) > 0);
+    expect(granting).toBeDefined();
+
+    const state = living(pack.states).find(candidate => (candidate.military ?? []).some(r => r.a > 0))!;
+    const sample = (state.military ?? []).find(r => r.a > 0)!;
+    const plain: Regiment = { ...sample, formationId: undefined, crew: [], formationReadiness: 1 };
+    const base = sideBattleMultiplier([plain]);
+
+    const bearerFormation: Formation = {
+      i: 987_655,
+      state: state.i,
+      theater: 0,
+      echelon: "fleet",
+      role: "frontier",
+      name: "Relic Test",
+      icon: "x",
+      homeSystem: 1,
+      stationSystem: 1,
+      regimentIds: [],
+      childIds: [],
+      readiness: 1,
+      characterIds: []
+    };
+    state.formations ??= [];
+    state.formations.push(bearerFormation);
+    const bearer = Characters.add({ name: "Relic Bearer", culture: 1, birth: 900, roles: [], powerTier: 0 });
+    bearerFormation.characterIds = [bearer.i];
+    expect(sideBattleMultiplier([{ ...plain, formationId: bearerFormation.i }])).toBeCloseTo(base, 10);
+
+    granting!.holder = { kind: "figure", id: bearer.i };
+    const swung = sideBattleMultiplier([{ ...plain, formationId: bearerFormation.i }]);
+    const expected = base * Math.min(1 + tierPower(granting!.grantsTier!, "cosmicSupers") / sample.a, 3);
+    expect(swung).toBeCloseTo(expected, 6);
+    expect(swung).toBeGreaterThan(base);
+    const breakdown = sideCharacterPower([{ ...plain, formationId: bearerFormation.i }]);
+    expect(breakdown.entries[0]).toMatchObject({
+      figureId: bearer.i,
+      tier: granting!.grantsTier,
+      fromRelic: true
+    });
+
+    granting!.holder = undefined;
+    expect(sideBattleMultiplier([{ ...plain, formationId: bearerFormation.i }])).toBeCloseTo(base, 10);
+    state.formations = state.formations.filter(formation => formation.i !== bearerFormation.i);
   });
 });

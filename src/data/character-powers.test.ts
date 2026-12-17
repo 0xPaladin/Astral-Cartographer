@@ -7,6 +7,7 @@ import {
   characterPowerMult,
   characterPowerSummary,
   clampPowerTier,
+  effectivePowerTier,
   ensurePowerTier,
   MAX_POWER_MULTIPLIER,
   POWER_TIERS,
@@ -14,6 +15,7 @@ import {
   powerTierMax,
   powerTierReadsAs,
   rollPowerTier,
+  rollRelicGrantTier,
   tierPower,
   tierPowerOf
 } from "./character-powers";
@@ -152,6 +154,54 @@ describe("character power tiers", () => {
     expect(characterPowerMult([{ powerTier: 4 }, { powerTier: 4 }], 10_000, "cosmicSupers")).toBeCloseTo(2.8, 10);
     expect(characterPowerMult([{ powerTier: 6 }], 100, "cosmicSupers")).toBe(MAX_POWER_MULTIPLIER);
     expect(characterPowerMult([{ powerTier: 6 }], 100, "fantasy")).toBe(1);
+  });
+
+  it("resolves a holder's effective tier from their relics", () => {
+    const relics = [
+      { grantsTier: 4, holder: { kind: "figure", id: 7 } },
+      { grantsTier: 2, holder: { kind: "figure", id: 8 } },
+      { grantsTier: 5, holder: { kind: "state", id: 7 } }
+    ];
+    expect(effectivePowerTier({ i: 7, powerTier: 1 }, relics)).toBe(4);
+    expect(effectivePowerTier({ i: 8, powerTier: 3 }, relics)).toBe(3);
+    expect(effectivePowerTier({ i: 9 }, relics)).toBe(0);
+    expect(effectivePowerTier({ i: 7 }, relics)).toBe(4);
+    expect(effectivePowerTier({ i: 7, powerTier: 2 })).toBe(2);
+    expect(effectivePowerTier({ i: 7, powerTier: 6 }, relics)).toBe(6);
+  });
+
+  it("rolls tier-granting relics deterministically under a powers pack only", () => {
+    expect(rollRelicGrantTier("relic:1", "fantasy")).toBeUndefined();
+    expect(rollRelicGrantTier("relic:1", "cosmicSupers")).toBe(rollRelicGrantTier("relic:1", "cosmicSupers"));
+    const counts = new Array(6).fill(0);
+    let granted = 0;
+    const samples = 20_000;
+    for (let i = 0; i < samples; i++) {
+      const tier = rollRelicGrantTier(`relic-${i}`, "cosmicSupers");
+      if (tier === undefined) continue;
+      granted += 1;
+      expect(tier).toBeGreaterThanOrEqual(1);
+      expect(tier).toBeLessThanOrEqual(6);
+      counts[tier - 1] += 1;
+    }
+    expect(granted / samples).toBeGreaterThan(0.21);
+    expect(granted / samples).toBeLessThan(0.29);
+    expect(counts[0]).toBeGreaterThan(counts[1]);
+    expect(counts[1]).toBeGreaterThan(counts[2]);
+    expect(counts[4]).toBeLessThan(counts[3]);
+    expect(counts[5]).toBeLessThan(counts[4]);
+    expect(counts[5]).toBeGreaterThan(0);
+  });
+
+  it("marks relic-granted tiers in the battle summary", () => {
+    const summary = characterPowerSummary(
+      [{ i: 3, name: "Nerath", powerTier: 4, fromRelic: true }],
+      10_000,
+      "cosmicSupers"
+    );
+    expect(summary.entries[0]).toMatchObject({ figureId: 3, tier: 4, label: "Galactic", fromRelic: true });
+    const plain = characterPowerSummary([{ i: 4, name: "Vex", powerTier: 2 }], 10_000, "cosmicSupers");
+    expect("fromRelic" in plain.entries[0]).toBe(false);
   });
 
   it("summarises the per-character breakdown for the modifiers line", () => {

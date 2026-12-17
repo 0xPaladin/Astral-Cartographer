@@ -1,6 +1,6 @@
 # Plan — P6 & P7: Hero Strike Teams and Tier-Granting Relics
 
-Updated: 2026-12-17. **Status: P6 shipped (A/B/C). P7 pending.** Inputs:
+Updated: 2026-12-17. **Status: shipped — P6 (hero strike teams) and P7 (tier-granting relics) complete.** Inputs:
 [cosmic-supers-powers.md](cosmic-supers-powers.md) (P5 shipped),
 [villain-schemes.md](villain-schemes.md),
 [astral-military.md](astral-military.md),
@@ -222,10 +222,16 @@ helper, so teams re-tier when their members seize or lose relics.
 
 ### 5.6 Phases
 
-- **P7-A — the power.** Type, generation, `effectivePowerTier` + funnel wiring, succession
-  transfer, tests.
-- **P7-B — the read.** Scheme-card relic names, Wields line on the sheet, champions-line relic
-  tag, seize news flavor, scenario + wiki.
+- **P7-A — the power.** ✅ `Relic.grantsTier` (1..6, absent = mundane); `createRelic` rolls it
+  deterministically from `relic:${id}` under powers packs only (~25% of relics, tier weights
+  50/30/15/4/0.9/0.1); `effectivePowerTier(figure, relics)` feeds the `battle-power.ts` funnel
+  and `syncHeroTeamBlocks`; `ensureVillain` passes held relics to the heir; a successful seize
+  push announces `seizes {relic} — {Tier} power awakens`. Unit, generator, scheme-runtime and
+  sector-scenario tests.
+- **P7-B — the read.** ✅ Scheme cards name the relic on seize steps (with its granted tier and
+  a `— seized` mark when held); the battle champions line tags relic-granted tiers
+  (`Nerath (Cosmic, relic)`); the character sheet gains a **Wields** line listing granting relics
+  held; wiki: [Characters.md](../wiki/Characters.md) *Tier-granting relics*.
 
 ## 6. Out of scope
 

@@ -150,4 +150,27 @@ describe("side battle multiplier", () => {
     expect(mult).toBeCloseTo(1 + 1_500 / 1_200, 10);
     expect(sideCharacterPower([teamReg, plainReg]).entries.map(entry => entry.figureId)).toEqual([1]);
   });
+
+  it("lets a held relic set the figure's effective tier at the funnel", () => {
+    setup("cosmicSupers", [figure(1, 1, { name: "Nerath" }), figure(2, 2)]);
+    const history = pack.history as unknown as { relics: unknown[] };
+    history.relics = [
+      {
+        i: 1,
+        name: "The Crown of Dawn",
+        kind: "crown",
+        at: { cell: 0 },
+        grantsTier: 4,
+        holder: { kind: "figure", id: 1 }
+      },
+      { i: 2, name: "The Quiet Orb", kind: "orb", at: { cell: 0 }, grantsTier: 5, holder: { kind: "state", id: 1 } }
+    ];
+    const state = pack.states[1] as unknown as { formations: Formation[] };
+    state.formations[0].characterIds = [1];
+
+    const mult = sideBattleMultiplier([regiment(1, { a: 10_000, formationId: 0 })]);
+    expect(mult).toBeCloseTo(1 + 9_000 / 10_000, 10);
+    const summary = sideCharacterPower([regiment(1, { a: 10_000, formationId: 0 })]);
+    expect(summary.entries[0]).toMatchObject({ figureId: 1, tier: 4, label: "Galactic", fromRelic: true });
+  });
 });

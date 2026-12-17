@@ -49,6 +49,14 @@ Under a setting pack that defines powers — for now only **Cosmic Supers** — 
 
 **Battle swing.** A side's power multiplier is its readiness/upkeep factor times `characterPowerMult` — `1 + Σ tier power ÷ side power`, clamped at `×3` — over the figures attached to the side: the top-level formation's **Characters** (`Formation.characterIds`, whichever group the engaged regiment belongs to) and each regiment's `crew` commanders, deduped and living only. The battle dialog shows the breakdown (`Attacker champions: Admiral Vex (Planetary) +150% → ×2.50`); seasonal auto-resolve uses the same formula. The Formation Inspector's Characters table shows each attached character's tier.
 
+### Tier-granting relics
+
+Under a powers pack, relics created with villain schemes can carry a power tier: roughly one relic in four grants, weighted toward the low tiers (`Relic.grantsTier`, 1–6). A figure's **effective tier** is the better of its own tier and the best tier a relic it holds grants (`effectivePowerTier`) — resolved in the battle-power funnel and in hero-team block sync, so every consumer sees it with no extra wiring.
+
+- **The arms race** — a successful `seize_relic` push hands the relic to the villain and announces it (`Nerath seizes The Crown of Dawn — Galactic power awakens.`); the effective tier jumps at the next battle automatically. When a mastermind dies, the heir inherits both the scheme and the relics it holds.
+- **Reading it** — scheme cards name the relic on seize steps (with its granted tier and a `— seized` mark once held); the battle champions line tags relic-granted power (`Nerath (Cosmic, relic)`); the character sheet shows a **Wields** line listing the granting relics the figure holds (the tier select still edits the innate tier only).
+- **Generation** — rolled deterministically from the relic's id under a powers pack only; fantasy and other packs never create granting relics.
+
 ### Hero teams
 
 Under a powers pack, the Formation Inspector's **Hero teams** section turns 3–7 living characters into a strike team — a child formation (`echelon: "heroTeam"`) under a top-level fleet or army, mirroring the strike-group pattern. Each member serves in one team per state; disbanding harms no one.

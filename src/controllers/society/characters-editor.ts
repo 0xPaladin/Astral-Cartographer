@@ -605,6 +605,14 @@ function renderDetails(character: HistoricalFigure): string {
     tierMax > 0
       ? `<div id="characterPowerReadsAs" style="font-size: 0.9em; opacity: 0.75; margin-bottom: 4px;">${escapeHtml(powerTierReadsAs(tierLevel))}</div>`
       : "";
+  const wielded = (pack.history?.relics ?? []).filter(
+    relic => (relic.grantsTier ?? 0) > 0 && relic.holder?.kind === "figure" && relic.holder.id === character.i
+  );
+  const wieldsLine = wielded.length
+    ? `<div id="characterWieldedRelics" style="font-size: 0.9em; opacity: 0.85; margin-bottom: 4px;">${escapeHtml(t("Wields"))}: ${wielded
+        .map(relic => `${escapeHtml(relic.name)} (${escapeHtml(powerTierLabel(relic.grantsTier!))})`)
+        .join(", ")}</div>`
+    : "";
 
   return /* html */ `
     <div id="${detailsId}" class="dialog stable" style="padding: 8px; font-size: 0.85em;">
@@ -628,6 +636,7 @@ function renderDetails(character: HistoricalFigure): string {
           ${tierField}
         </div>
         ${tierReadsAs}
+        ${wieldsLine}
         <div style="display: flex; gap: 6px; margin-bottom: 4px;">
           ${locationFields(character.cell)}
         </div>

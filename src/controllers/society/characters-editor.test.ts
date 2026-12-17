@@ -384,6 +384,28 @@ describe("CharactersEditor", () => {
     expect(Characters.get(tiered.i)?.powerTier).toBeUndefined();
   });
 
+  it("lists the granting relics a character wields on the sheet", () => {
+    (globalThis.options as any).generation = { setting: "cosmicSupers" };
+    const character = Characters.add({ name: "Nerath", culture: 1, birth: 950, manual: true, powerTier: 1 });
+    pack.history!.relics = [
+      {
+        i: 1,
+        name: "The Crown of Dawn",
+        kind: "crown",
+        at: { cell: 0 },
+        grantsTier: 4,
+        holder: { kind: "figure", id: character.i }
+      },
+      { i: 2, name: "The Quiet Orb", kind: "orb", at: { cell: 0 }, grantsTier: 5, holder: { kind: "state", id: 1 } },
+      { i: 3, name: "A Plain Ledger", kind: "ledger", at: { cell: 0 }, holder: { kind: "figure", id: character.i } }
+    ];
+    openCharacterDetails(character.i);
+    const wields = document.querySelector("#characterWieldedRelics")?.textContent ?? "";
+    expect(wields).toContain("The Crown of Dawn (Galactic)");
+    expect(wields).not.toContain("Quiet Orb");
+    expect(wields).not.toContain("Plain Ledger");
+  });
+
   it("drops traits from the sheet, tables roles and relations, and shows no Hero section for background characters", () => {
     const character = Characters.add({
       name: "Bran",

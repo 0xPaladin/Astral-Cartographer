@@ -220,8 +220,9 @@ ship patterns (Trek, Grimdark) gain their own register on the sector map; fantas
 
 1. **Power tiers** — shipped as [cosmic-supers-powers.md](cosmic-supers-powers.md) P5 (the axis,
    the battle swing, calibration, wiki). This plan no longer tracks it.
-2. **Hero teams as formations** (P6 candidate) — 3–7 named individuals as a battle unit; tier
-   power is the unit power. Depends on the P5 axis and the character/faction machinery.
-3. **Relics that grant tiers** (P7 candidate) — a `Relic` with `grantsTier`; the existing
-   `seize_relic` scheme machinery becomes a superhuman arms race. Small once P5 lands.
+2. **Hero teams as formations** — shipped as P6 in [cosmic-supers-teams.md](cosmic-supers-teams.md):
+   3–7 named characters fielded as champion blocks, with battle casualties mapped to hero injuries.
+3. **Relics that grant tiers** — shipped as P7 in [cosmic-supers-teams.md](cosmic-supers-teams.md):
+   `Relic.grantsTier`, an effective-tier funnel, and the `seize_relic` machinery as a superhuman
+   arms race.
 4. **Mission/delve bonuses from tier** — a flavor touch-up, not a battle mechanic.

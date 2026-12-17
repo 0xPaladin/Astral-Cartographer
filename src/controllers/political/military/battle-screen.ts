@@ -414,7 +414,10 @@ function characterPowerBar(battle: ActiveBattle): string {
     const summary = sideCharacterPower(regiments);
     if (!summary.entries.length) return "";
     const items = summary.entries
-      .map(entry => `${escapeHtml(entry.name)} (${escapeHtml(entry.label)}) +${Math.round(entry.bonus * 100)}%`)
+      .map(
+        entry =>
+          `${escapeHtml(entry.name)} (${escapeHtml(entry.label)}${entry.fromRelic ? ", relic" : ""}) +${Math.round(entry.bonus * 100)}%`
+      )
       .join(", ");
     return `<span><b>${label}:</b> ${items} → ×${summary.mult.toFixed(2)}</span>`;
   };

@@ -158,6 +158,46 @@ export function ensurePowerTier(figure: TieredFigure, bandShift = 0, settingId?:
   return figure.powerTier ?? 0;
 }
 
+export interface HeldRelic {
+  grantsTier?: number;
+  holder?: { kind: string; id: number };
+}
+
+/** Effective tier: the figure's own tier or the best tier a relic it holds grants (0..6). */
+export function effectivePowerTier(
+  figure: { i: number; powerTier?: number },
+  relics: readonly HeldRelic[] = []
+): number {
+  let tier = figure.powerTier ?? 0;
+  for (const relic of relics) {
+    if (relic.holder?.kind !== "figure" || relic.holder.id !== figure.i) continue;
+    const granted = relic.grantsTier ?? 0;
+    if (granted > tier) tier = granted;
+  }
+  return Math.min(Math.max(0, Math.floor(Number.isFinite(tier) ? tier : 0)), POWER_TIERS.length - 1);
+}
+
+const RELIC_GRANT_CHANCE = 0.25;
+/** tier weights for tiers 1..6 when a relic does grant power */
+const RELIC_GRANT_WEIGHTS = [50, 30, 15, 4, 0.9, 0.1];
+
+/** Roll a relic's granted tier (1..6) deterministically from its seed; undefined for mundane relics or packs without powers. */
+export function rollRelicGrantTier(seedKey: string, settingId?: string): number | undefined {
+  const max = powerTierMax(settingId);
+  if (max <= 0) return undefined;
+  const rng = createRng(`${seedKey}:relic-grant`);
+  if (rng.next() >= RELIC_GRANT_CHANCE) return undefined;
+  const weights = RELIC_GRANT_WEIGHTS.slice(0, max);
+  const total = weights.reduce((sum, weight) => sum + weight, 0);
+  let roll = rng.next() * total;
+  let index = 0;
+  for (; index < weights.length - 1; index++) {
+    roll -= weights[index];
+    if (roll < 0) break;
+  }
+  return index + 1;
+}
+
 /** Side multiplier from attached figures' tiers; clamped at MAX_POWER_MULTIPLIER. */
 export function characterPowerMult(
   figures: readonly { powerTier?: number }[],
@@ -178,6 +218,8 @@ export interface CharacterPowerEntry {
   power: number;
   /** share of the side's power this figure adds, before the clamp */
   bonus: number;
+  /** the tier comes from a held relic rather than the figure's own tier */
+  fromRelic?: boolean;
 }
 
 export interface CharacterPowerSummary {
@@ -187,7 +229,7 @@ export interface CharacterPowerSummary {
 
 /** Side multiplier plus the per-character breakdown for the battle modifiers line. */
 export function characterPowerSummary(
-  figures: readonly { i: number; name?: string; powerTier?: number }[],
+  figures: readonly { i: number; name?: string; powerTier?: number; fromRelic?: boolean }[],
   sidePower: number,
   settingId?: string
 ): CharacterPowerSummary {
@@ -204,7 +246,8 @@ export function characterPowerSummary(
         tier,
         label: powerTierLabel(tier, settingId),
         power,
-        bonus: sidePower > 0 ? power / sidePower : 0
+        bonus: sidePower > 0 ? power / sidePower : 0,
+        ...(figure.fromRelic ? { fromRelic: true } : {})
       };
     });
   return { mult, entries };

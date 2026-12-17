@@ -1,6 +1,6 @@
 ﻿import { least, quadtree, sum } from "d3";
 import { SPACE_POPULATION_SCALE } from "@/data/battle-options";
-import { championUnitTypeId, championUnitTypes, powerTierMax } from "@/data/character-powers";
+import { championUnitTypeId, championUnitTypes, effectivePowerTier, powerTierMax } from "@/data/character-powers";
 import { POST_SCARCITY_DEVELOPMENT } from "@/data/development";
 import { genericUnitTypes } from "@/data/generic-units";
 import type { ResolvedRoster, UnitType } from "@/data/roster-content";
@@ -2432,9 +2432,10 @@ class MilitaryModule {
     return members;
   }
 
-  /** One champion block per member (typed by current tier), carrying per-type health and experience forward. */
+  /** One champion block per member (typed by current effective tier), carrying per-type health and experience forward. */
   private setTeamBlocks(component: Regiment, members: readonly HistoricalFigure[]): void {
     const types = this.getUnitTypes();
+    const relics = pack.history?.relics ?? [];
     const pools = new Map<string, ArmyBlock[]>();
     for (const block of component.units ?? []) {
       if (block.hp <= 0) continue;
@@ -2444,7 +2445,7 @@ class MilitaryModule {
     }
     const blocks: ArmyBlock[] = [];
     for (const member of members) {
-      const type = championUnitTypeId(member.powerTier ?? 0);
+      const type = championUnitTypeId(effectivePowerTier(member, relics));
       const carried = pools.get(type)?.shift();
       blocks.push({ type, hp: carried?.hp ?? 1, exp: carried?.exp ?? 0 });
     }

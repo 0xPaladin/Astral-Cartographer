@@ -242,4 +242,26 @@ describe("hero teams", () => {
     expect(pack.states[1].formations!.some(formation => formation.i === teamId)).toBe(false);
     expect(fleet.childIds).not.toContain(teamId);
   });
+
+  it("types champion blocks by relic-granted tiers", () => {
+    const fleet = setup();
+    const a = figure("Alpha", 1);
+    const b = figure("Beta", 1);
+    const c = figure("Gamma", 1);
+    const history = pack.history as unknown as { relics: Array<Record<string, unknown>> };
+    history.relics = [
+      { i: 1, name: "The Spark", kind: "orb", at: { cell: 0 }, grantsTier: 4, holder: { kind: "figure", id: b.i } }
+    ];
+    const teamId = Military.addFormationTeam(1, fleet.i, "Wielders", [a.i, b.i, c.i]);
+    expect(
+      teamRegiment(teamId)
+        .units!.map(block => block.type)
+        .sort()
+    ).toEqual([championUnitTypeId(1), championUnitTypeId(1), championUnitTypeId(4)].sort());
+
+    // Losing the relic re-types the block at the next sync.
+    history.relics[0].holder = undefined;
+    Military.syncHeroTeamBlocks(1, teamId);
+    expect(teamRegiment(teamId).units!.every(block => block.type === championUnitTypeId(1))).toBe(true);
+  });
 });

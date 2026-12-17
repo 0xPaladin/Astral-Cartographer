@@ -72,5 +72,7 @@ export interface Relic {
   /** where it lies until seized */
   at: { cell: number; markerId?: number };
   holder?: HistRef;
+  /** power tier this relic grants its holder (1..6); absent = mundane */
+  grantsTier?: number;
   tags?: string[];
 }
