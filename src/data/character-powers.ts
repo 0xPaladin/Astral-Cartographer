@@ -27,15 +27,18 @@ export const MAX_POWER_MULTIPLIER = 3;
 /** Abstract men per champion block: enough for gradual attrition through the men bridge. */
 export const CHAMPION_BLOCK_QUANTITY = 100;
 
-/** Placeholder champion stats by tier (attack + defense ≈ engine block power); calibrated in P6-C. */
+/**
+ * Champion stats by tier: attack = defense so engine power ≈ (attack + defense) × 0.85 = tier power
+ * × 0.39, the engine-per-power ratio measured on a Cosmic Supers sector (P6-C).
+ */
 const CHAMPION_STATS: readonly { attack: number; defense: number }[] = [
+  { attack: 3, defense: 3 },
   { attack: 6, defense: 6 },
-  { attack: 15, defense: 15 },
-  { attack: 40, defense: 40 },
-  { attack: 100, defense: 100 },
-  { attack: 250, defense: 250 },
-  { attack: 700, defense: 700 },
-  { attack: 2_000, defense: 2_000 }
+  { attack: 57, defense: 57 },
+  { attack: 344, defense: 344 },
+  { attack: 2_065, defense: 2_065 },
+  { attack: 13_765, defense: 13_765 },
+  { attack: 91_765, defense: 91_765 }
 ];
 
 /** Unit-type id of a tier's champion block (`champion_t0`..`champion_t6`). */

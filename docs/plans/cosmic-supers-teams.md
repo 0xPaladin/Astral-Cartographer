@@ -1,6 +1,6 @@
 # Plan — P6 & P7: Hero Strike Teams and Tier-Granting Relics
 
-Updated: 2026-12-17. **Status: P6-A and P6-B shipped (the team + the fight). P6-C, P7 pending.** Inputs:
+Updated: 2026-12-17. **Status: P6 shipped (A/B/C). P7 pending.** Inputs:
 [cosmic-supers-powers.md](cosmic-supers-powers.md) (P5 shipped),
 [villain-schemes.md](villain-schemes.md),
 [astral-military.md](astral-military.md),
@@ -161,8 +161,17 @@ from `Living.getState()` where available. A `note` line on the team regiment rec
   `battle-screen.ts` and all three Living World battle resolvers (`resolveArmyBattle`,
   `resolveStateFactionBattle`, `resolveFactionBattle`). Battle tests incl. a jsdom battle-screen
   run.
-- **P6-C — calibration & docs.** Champion stat calibration scenario (engine power vs typical
-  formations), token polish if cheap, wiki section, plan status.
+- **P6-C — calibration & docs.** ✅ `cosmic-supers-teams.scenarios.test.ts` generates a Cosmic
+  Supers sector and pins the engine calibration: champion block engine power ≈ tier power × 0.39
+  (the measured engine-per-power ratio: median formation 1,472 engine power over 3,750 raw
+  power), giving tiers 0–6 engine powers 5 / 10 / 97 / 585 / 3,510 / 23,400 / 156,000. Against the
+  sector's measured formations — armies median 317 (max 4,262), fleets median 32,067 (min 1,574,
+  p90 95,542, max 243,415) — tier 3 is about a strike group (~1.85× a median army), tier 5 is on
+  the order of a median fleet, tier 6 stands above the p90 fleet, and a tier-3-led strike team of
+  four outpowers a median army but not the smallest fleet. Wiki: [Characters.md](../wiki/Characters.md)
+  *Hero teams*, [Astral-Cartographer.md](../wiki/Astral-Cartographer.md) inspector bullet. Map-token
+  glyph skipped: teams share their parent formation's token and the overview Teams column covers
+  them.
 
 ## 5. P7 design
 

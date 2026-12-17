@@ -49,6 +49,24 @@ Under a setting pack that defines powers — for now only **Cosmic Supers** — 
 
 **Battle swing.** A side's power multiplier is its readiness/upkeep factor times `characterPowerMult` — `1 + Σ tier power ÷ side power`, clamped at `×3` — over the figures attached to the side: the top-level formation's **Characters** (`Formation.characterIds`, whichever group the engaged regiment belongs to) and each regiment's `crew` commanders, deduped and living only. The battle dialog shows the breakdown (`Attacker champions: Admiral Vex (Planetary) +150% → ×2.50`); seasonal auto-resolve uses the same formula. The Formation Inspector's Characters table shows each attached character's tier.
 
+### Hero teams
+
+Under a powers pack, the Formation Inspector's **Hero teams** section turns 3–7 living characters into a strike team — a child formation (`echelon: "heroTeam"`) under a top-level fleet or army, mirroring the strike-group pattern. Each member serves in one team per state; disbanding harms no one.
+
+**Champion blocks.** A team fights through one backing regiment with **one champion block per member**, typed by the member's tier (`champion_t0..t6` unit types, dual-domain so they fight in space and ground; 100 abstract men per block so attrition is gradual). Champion stats are calibrated in the battle engine's own power units: a block's engine power is about the tier's battle power × 0.39 (Baseline ≈ 5, Enhanced ≈ 10, Metahuman ≈ 97, Planetary ≈ 585 — a strike group, Galactic ≈ 3,500, Cosmic ≈ 23,400 — a median fleet, Abstract ≈ 156,000 — beyond almost any single fleet). Team members are fielded as blocks, so their regiment's crew is **not** also counted in the passive `characterPowerMult`.
+
+**Before the battle** (`syncHeroTeamBlocks`), each engaged team re-reads its living members and current tiers and rewrites the blocks, carrying per-type block health and experience forward — damage sticks between battles, and a promotion or new member takes effect at the next engagement.
+
+**After the battle** the block delta maps onto the members:
+
+| Outcome | Member effect |
+|---|---|
+| block survives | none; the block keeps its experience |
+| block destroyed | one member of that tier gets a `wounded` or `shaken` injury and is benched (`downUntilTick` two seasons out) |
+| team wiped | every member gets the lasting `lost` injury and is benched |
+
+Characters never die automatically in battle; a wiped team's formation is pruned on the next formation refresh while its members live on and heal through the usual seasonal recovery.
+
 ### Checks
 
 A heroic task resolves as one **action check**:
