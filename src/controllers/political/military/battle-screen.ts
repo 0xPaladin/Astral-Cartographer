@@ -28,6 +28,7 @@ import { Icons } from "@/model/icons";
 import { fromBattleUnitsMen, toBattleUnitsMen } from "@/model/physical/living-armies";
 import { formationComponentIds } from "@/model/political/astral-forces";
 import { sideBattleMultiplier, sideCharacterPower } from "@/model/political/battle-power";
+import { applyHeroTeamRegimentCasualties, heroTeamOfRegiment } from "@/model/political/hero-team-casualties";
 import {
   getCategoryForUnit,
   Military,
@@ -113,6 +114,7 @@ function formationRegiments(stateId: number, formationId: number): Regiment[] {
 function openBattle(attackers: Regiment[], defenders: Regiment[]): void {
   if (!attackers.length || !defenders.length) return;
   if (options.app.mode) return;
+  syncBattleTeams([...attackers, ...defenders]);
   Dialog.closeAll(".stable");
   options.app.mode = "battle"; // an edit mode keeps other dialogs from opening
 
@@ -1109,10 +1111,29 @@ function applyResults(): void {
   closeBattleScreen();
 }
 
+/** Re-read each engaged hero team's living members and tiers before the first blow. */
+function syncBattleTeams(regiments: Regiment[]): void {
+  const done = new Set<string>();
+  for (const regiment of regiments) {
+    const team = heroTeamOfRegiment(regiment);
+    if (!team) continue;
+    const key = `${regiment.state}-${team.i}`;
+    if (done.has(key)) continue;
+    done.add(key);
+    try {
+      Military.syncHeroTeamBlocks(regiment.state, team.i);
+    } catch {
+      // a team without a fielded company is skipped; it has no blocks to sync
+    }
+  }
+}
+
 function applyEntryResults(entry: RegimentEntry, isWinner: boolean, isAttacker: boolean, b: ActiveBattle): void {
   const reg = entry.regiment;
+  const beforeUnits = [...(reg.units ?? [])];
   reg.units = [...fromBattleUnitsMen(entry.currentUnits, b.unitTypes), ...entry.excludedUnits];
   syncRegimentTotals(reg, b.unitTypes);
+  applyHeroTeamRegimentCasualties(reg, beforeUnits, reg.units ?? [], `${b.name}|${reg.i}`);
 
   // If wiped out, remove regiment
   if (reg.a <= 0) {

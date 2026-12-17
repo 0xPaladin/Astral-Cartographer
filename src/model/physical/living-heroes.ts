@@ -223,6 +223,15 @@ export function findFigure(figureId: number): HistoricalFigure | undefined {
   return Characters.get(figureId);
 }
 
+/** Current Living World tick, or 0 when no living world is running (manual battles in tests). */
+export function livingTickNow(): number {
+  try {
+    return getHost()?.getState()?.tick ?? 0;
+  } catch {
+    return 0;
+  }
+}
+
 /** xp needed to enter a level and the level from lifetime xp live in hero-vitals; re-exported here */
 export { figureLevel, xpForHeroLevel };
 

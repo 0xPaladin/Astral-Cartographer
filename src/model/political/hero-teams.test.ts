@@ -196,4 +196,50 @@ describe("hero teams", () => {
       [championUnitTypeId(1), championUnitTypeId(5)].sort()
     );
   });
+
+  it("carries per-type block health and experience across syncs", () => {
+    const fleet = setup();
+    const a = figure("Alpha", 1);
+    const b = figure("Beta", 1);
+    const c = figure("Gamma", 3);
+    const teamId = Military.addFormationTeam(1, fleet.i, "Battered", [a.i, b.i, c.i]);
+    const regiment = teamRegiment(teamId);
+    for (const block of regiment.units!) {
+      if (block.type === championUnitTypeId(3)) {
+        block.hp = 0.4;
+        block.exp = 4;
+      }
+      if (block.type === championUnitTypeId(1)) block.hp = 0.7;
+    }
+
+    Military.syncHeroTeamBlocks(1, teamId);
+    const t3 = regiment.units!.find(block => block.type === championUnitTypeId(3))!;
+    expect(t3.hp).toBeCloseTo(0.4, 10);
+    expect(t3.exp).toBe(4);
+    expect(regiment.units!.filter(block => block.type === championUnitTypeId(1)).map(block => block.hp)).toEqual([
+      0.7, 0.7
+    ]);
+
+    // A promotion gives the changed member a fresh block without touching the others.
+    Characters.update(c.i, { powerTier: 4 });
+    Military.syncHeroTeamBlocks(1, teamId);
+    expect(regiment.units!.find(block => block.type === championUnitTypeId(4))!.hp).toBe(1);
+    expect(regiment.units!.filter(block => block.type === championUnitTypeId(1)).map(block => block.hp)).toEqual([
+      0.7, 0.7
+    ]);
+  });
+
+  it("prunes a wiped team formation on the next formation refresh", () => {
+    const fleet = setup();
+    const a = figure("Alpha", 1);
+    const b = figure("Beta", 1);
+    const c = figure("Gamma", 1);
+    const teamId = Military.addFormationTeam(1, fleet.i, "Fallen", [a.i, b.i, c.i]);
+    const regimentId = teamRegiment(teamId).i;
+
+    Military.remove(1, regimentId);
+    Military.refreshFormations();
+    expect(pack.states[1].formations!.some(formation => formation.i === teamId)).toBe(false);
+    expect(fleet.childIds).not.toContain(teamId);
+  });
 });

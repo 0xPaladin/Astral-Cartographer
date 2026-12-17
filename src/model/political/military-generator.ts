@@ -1,6 +1,6 @@
 ﻿import { least, quadtree, sum } from "d3";
 import { SPACE_POPULATION_SCALE } from "@/data/battle-options";
-import { CHAMPION_BLOCK_QUANTITY, championUnitTypeId, championUnitTypes, powerTierMax } from "@/data/character-powers";
+import { championUnitTypeId, championUnitTypes, powerTierMax } from "@/data/character-powers";
 import { POST_SCARCITY_DEVELOPMENT } from "@/data/development";
 import { genericUnitTypes } from "@/data/generic-units";
 import type { ResolvedRoster, UnitType } from "@/data/roster-content";
@@ -2323,7 +2323,7 @@ class MilitaryModule {
       crew: members.map(member => member.i),
       tags: ["hero_team"]
     };
-    this.applyFormationComposition(regiment, this.teamComposition(members));
+    this.setTeamBlocks(regiment, members);
     const team: Formation = {
       i: teamFormationId,
       state: state.i,
@@ -2375,7 +2375,7 @@ class MilitaryModule {
     }
     team.characterIds = members.map(member => member.i);
     component.crew = members.map(member => member.i);
-    this.applyFormationComposition(component, this.teamComposition(members));
+    this.setTeamBlocks(component, members);
   }
 
   /** Disband a hero team; its members are unharmed. */
@@ -2412,7 +2412,7 @@ class MilitaryModule {
     }
     team.characterIds = members.map(member => member.i);
     component.crew = members.map(member => member.i);
-    this.applyFormationComposition(component, this.teamComposition(members));
+    this.setTeamBlocks(component, members);
   }
 
   /** Validate team membership: 3–7 living figures, each serving in one team of the state. */
@@ -2432,14 +2432,27 @@ class MilitaryModule {
     return members;
   }
 
-  /** One champion block per member, typed by the member's tier. */
-  private teamComposition(members: readonly HistoricalFigure[]): Record<string, number> {
-    const units: Record<string, number> = {};
+  /** One champion block per member (typed by current tier), carrying per-type health and experience forward. */
+  private setTeamBlocks(component: Regiment, members: readonly HistoricalFigure[]): void {
+    const types = this.getUnitTypes();
+    const pools = new Map<string, ArmyBlock[]>();
+    for (const block of component.units ?? []) {
+      if (block.hp <= 0) continue;
+      const list = pools.get(block.type) ?? [];
+      list.push(block);
+      pools.set(block.type, list);
+    }
+    const blocks: ArmyBlock[] = [];
     for (const member of members) {
       const type = championUnitTypeId(member.powerTier ?? 0);
-      units[type] = (units[type] ?? 0) + CHAMPION_BLOCK_QUANTITY;
+      const carried = pools.get(type)?.shift();
+      blocks.push({ type, hp: carried?.hp ?? 1, exp: carried?.exp ?? 0 });
     }
-    return units;
+    component.units = blocks;
+    delete component.unitOrigins;
+    delete component.composition;
+    component.u = {};
+    syncRegimentTotals(component, types);
   }
 
   /** Add a squadron (ships) or regiment (troops) of one branch to a formation; returns its id */

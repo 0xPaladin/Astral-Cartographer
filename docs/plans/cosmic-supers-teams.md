@@ -1,6 +1,6 @@
 # Plan — P6 & P7: Hero Strike Teams and Tier-Granting Relics
 
-Updated: 2026-12-17. **Status: P6-A shipped (the team). P6-B/P6-C, P7 pending.** Inputs:
+Updated: 2026-12-17. **Status: P6-A and P6-B shipped (the team + the fight). P6-C, P7 pending.** Inputs:
 [cosmic-supers-powers.md](cosmic-supers-powers.md) (P5 shipped),
 [villain-schemes.md](villain-schemes.md),
 [astral-military.md](astral-military.md),
@@ -154,8 +154,13 @@ from `Living.getState()` where available. A `note` line on the team regiment rec
 - **P6-A — the team.** ✅ Echelon, champion unit types, API trio, inspector UI, overview row,
   multiplier exclusion. Unit + UI tests. (Champion types ship `champion_t0..t6` — baseline members
   get a t0 block — and merge into `Military.getUnitTypes()` only under a powers pack.)
-- **P6-B — the fight.** Team battle flow, casualty write-back (both paths), wipe rules,
-  `syncHeroTeamBlocks` on engage. Battle tests.
+- **P6-B — the fight.** ✅ `syncHeroTeamBlocks` runs before the first blow (blocks carry per-type
+  health/experience forward, so damage sticks between battles and tier changes take effect); the
+  casualty helper `hero-team-casualties.ts` maps destroyed blocks to member injuries (wounded or
+  shaken, two seasons down) and a wiped team to the lasting `lost` injury for everyone, wired into
+  `battle-screen.ts` and all three Living World battle resolvers (`resolveArmyBattle`,
+  `resolveStateFactionBattle`, `resolveFactionBattle`). Battle tests incl. a jsdom battle-screen
+  run.
 - **P6-C — calibration & docs.** Champion stat calibration scenario (engine power vs typical
   formations), token polish if cheap, wiki section, plan status.
 
