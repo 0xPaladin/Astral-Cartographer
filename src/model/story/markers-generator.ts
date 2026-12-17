@@ -341,7 +341,7 @@ class MarkersModule {
     if (base) {
       const setting = this.activeSetting();
       const reading = setting.sciFi ? resolveMarkerReading(base.type, setting.id) : undefined;
-      const ovIcon = setting.markers?.types?.[base.type]?.icon;
+      const ovIcon = setting.sciFi ? setting.markers?.types?.[base.type]?.icon : undefined;
       const icon =
         setting.sciFi && reading ? Icons.reference(reading.icon) : ovIcon ? Icons.reference(ovIcon) : base.icon;
       const { type, dx, dy, px, size, pin, fill, stroke } = base;
@@ -2173,7 +2173,7 @@ class MarkersModule {
   }
 
   private addSciFiFallback(marker: Marker, cell: number) {
-    this.populateSettingMarker(marker, cell, "astralTrek");
+    this.populateSettingMarker(marker, cell, this.activeSetting().id);
   }
 }
 
