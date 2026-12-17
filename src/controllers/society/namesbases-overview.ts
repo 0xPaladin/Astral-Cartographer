@@ -54,8 +54,8 @@ const columns: EditorColumn<Row>[] = [
     sortBy: ({ cultures }) => cultures.length,
     sortType: "number"
   },
-  { key: "edit", width: "1.4em", permanent: true },
-  { key: "remove", width: "1.4em", permanent: true }
+  { key: "edit", width: "1.4em", permanent: true, sortBy: ({ i }) => i },
+  { key: "remove", width: "1.4em", permanent: true, sortBy: ({ i }) => i }
 ];
 const table = initEditorTable<Row>({ dialogId, getData: getRows, onUpdate: renderRows });
 
@@ -69,7 +69,13 @@ function open(): void {
 
   renderDialog();
   table.reset();
-  Dialog.open(dialogId, { title: t("Namesbases Overview"), position, onClose: () => Dialog.destroy(dialogId) });
+  Dialog.open(dialogId, {
+    title: t("Namesbases Overview"),
+    width: 1000,
+    resizable: false,
+    position,
+    onClose: () => Dialog.destroy(dialogId)
+  });
 }
 
 /** Show what an editor has changed */
@@ -80,9 +86,8 @@ function refresh(): void {
 function renderDialog(): void {
   Dialog.destroy(dialogId);
 
-  const html = /* html */ `<div id="${dialogId}" class="dialog stable editorDialog">
-      ${renderEditorHeader({ dialogId, columns })}
-      <div id="namesbasesBody" class="table"></div>
+  const html = /* html */ `<div id="${dialogId}" class="dialog stable editorDialog tableEditorDialog">
+      <div id="namesbasesBody" class="table">${renderEditorHeader({ dialogId, columns })}</div>
       <div class="editorFilters">
         <label>${t("Search")}:
           <input id="namesbasesSearch" type="search" value="${escapeHtml(filterState.search)}" /></label>
@@ -95,8 +100,9 @@ function renderDialog(): void {
         </div>
       </div>
       <div class="editorToolbar">
+        <button id="namesbasesRefresh" data-tip="${t("Refresh")}" class="icon-cw"></button>
         <button id="namesbasesAdd" data-tip="${t("Add")}" class="icon-plus"></button>
-        <button id="namesbasesDownload" data-tip="${t("Download all")}" class="icon-download"></button>
+        <button id="namesbasesDownload" data-tip="${t("Save data as a CSV file")}" class="icon-download"></button>
         <button id="namesbasesUpload" data-tip="${t("Upload")}" class="icon-upload"></button>
         <button id="namesbasesRestore" data-tip="${t("Restore default namesbase")}" class="icon-retweet"></button>
         <button id="namesbasesWiki" data-tip="${t("Open the wiki page")}" class="icon-info"></button>
@@ -109,6 +115,7 @@ function renderDialog(): void {
 
   ensureEl("namesbasesBody").addEventListener("click", onRowClick);
   ensureEl("namesbasesSearch").addEventListener("input", search);
+  ensureEl("namesbasesRefresh").addEventListener("click", refresh);
   ensureEl("namesbasesAdd").addEventListener("click", addBase);
   ensureEl("namesbasesDownload").addEventListener("click", downloadAll);
   ensureEl("namesbasesUpload").addEventListener("click", pickFile);
@@ -143,7 +150,11 @@ function renderRows(view: TableView<Row>): void {
       <div data-col="remove">${isCustom ? remove : ""}</div>
     </div>`;
   });
-  ensureEl("namesbasesBody").innerHTML = lines.join("");
+  const body = ensureEl("namesbasesBody");
+  body.querySelectorAll(":scope > .states").forEach(el => {
+    el.remove();
+  });
+  body.insertAdjacentHTML("beforeend", lines.join(""));
   ensureEl("namesbasesNumber").textContent = String(view.total);
   const unused = unusedBases();
   ensureEl("namesbasesUnused").style.display = unused.length ? "" : "none";

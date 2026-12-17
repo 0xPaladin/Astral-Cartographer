@@ -41,7 +41,7 @@ const position = { my: "right top", at: "right-10 top+10", of: "svg" };
 let filterState: { search: string; type: string; subtype: string };
 
 const columns: EditorColumn<Feature>[] = [
-  { key: "locate", width: "1.4em", permanent: true },
+  { key: "locate", width: "1.4em", permanent: true, sortBy: feature => feature.i },
   { key: "name", label: t("Feature"), width: "9em", permanent: true, sortBy: getName, sortType: "alpha" },
   { key: "type", label: t("Type"), width: "9em", sortBy: getTypeLabel, sortType: "alpha" },
   {
@@ -62,9 +62,9 @@ const columns: EditorColumn<Feature>[] = [
     sortBy: feature => Tags.format(feature.tags),
     sortType: "alpha"
   },
-  { key: "edit", width: "1.4em" },
-  { key: "coastline", width: "1.4em" },
-  { key: "note", width: "1.4em", permanent: true }
+  { key: "edit", width: "1.4em", sortBy: feature => feature.i },
+  { key: "coastline", width: "1.4em", sortBy: feature => (feature.border ? 1 : 0) },
+  { key: "note", width: "1.4em", permanent: true, sortBy: feature => feature.i }
 ];
 
 const TYPES: FeatureType[] = ["island", "lake", "ocean"];
@@ -128,7 +128,8 @@ function open(): void {
 
   Dialog.open(dialogId, {
     title: t("Geographical Features Overview"),
-    width: "fit-content",
+    width: 1000,
+    resizable: false,
     position,
     onClose: closeFeaturesOverview
   });
@@ -137,7 +138,7 @@ function open(): void {
 function renderDialog(): void {
   Dialog.destroy(dialogId);
 
-  const html = /* html */ `<div id="${dialogId}" class="dialog stable editorDialog">
+  const html = /* html */ `<div id="${dialogId}" class="dialog stable editorDialog tableEditorDialog">
     <div id="featuresBody" class="table">${renderEditorHeader({ dialogId, columns })}</div>
     <div id="featuresFilters" class="editorFilters">
       <label for="featuresSearch" data-tip="${t("Filter by name, type, subtype, or tag")}">${t("Search")}: <input id="featuresSearch" type="search" /></label>
@@ -170,7 +171,7 @@ function renderDialog(): void {
   initColumnVisibility({
     dialogId,
     columns,
-    onUpdate: () => Dialog.update(dialogId, { width: "fit-content", position })
+    onUpdate: () => Dialog.update(dialogId, { position })
   });
 
   ensureEl("featuresOverviewRefresh").addEventListener("click", refreshOverview);

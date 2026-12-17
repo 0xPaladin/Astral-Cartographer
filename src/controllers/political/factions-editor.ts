@@ -173,6 +173,8 @@ function open(focusId?: number): void {
 
   Dialog.open("factionsEditor", {
     title: isAstralView() ? t("Sector Organizations (100×)") : t("Organizations Overview (10×)"),
+    width: 1000,
+    resizable: false,
     onClose: closeFactionsEditor,
     position
   });
@@ -258,7 +260,7 @@ function renderDialog(): void {
     .map(burg => `<option value="${burg.i}">${escapeHtml(burg.name ?? `Burg ${burg.i}`)}</option>`)
     .join("");
   const editorHtml = /* html */ `
-    <div id="factionsEditor" class="dialog stable editorDialog">
+    <div id="factionsEditor" class="dialog stable editorDialog tableEditorDialog">
       <style>
         #factionsEditor .header,
         #factionsEditor .states {
@@ -266,7 +268,7 @@ function renderDialog(): void {
           padding: 0.15em 0.35em;
         }
       </style>
-      <div id="factionsAddRow" style="display:flex; flex-wrap:wrap; gap:6px; align-items:center; width:100%; max-width:none; margin-bottom:6px; padding-bottom:6px; border-bottom:1px solid var(--ac-border, #334155);">
+      <div id="factionsAddRow" class="editorTopBar">
         <input id="newFactionName" type="text" placeholder="${t("Organization name")}" style="flex:1 1 11em; min-width:0;" />
         <select id="newFactionType" style="flex:1.5 1 13em; min-width:0;" data-tip="${escapeHtml(t("Organization archetypes from the active setting"))}">
           <option value="">${t("Custom organization")}</option>

@@ -90,15 +90,15 @@ export function openEmpireSizeProfilesEditor(): void {
   Dialog.destroy(dialogId);
   ensureEl("dialogs").insertAdjacentHTML(
     "beforeend",
-    /* html */ `<div id="${dialogId}" class="dialog stable editorDialog" style="width: fit-content">
+    /* html */ `<div id="${dialogId}" class="dialog stable editorDialog tableEditorDialog">
       <div class="table" data-type="absolute">
         ${renderEditorHeader({ dialogId, columns })}
         <div id="${dialogId}Rows"></div>
       </div>
-      <div class="totalLine" style="display:flex; gap:1em; align-items:center; margin-top:4px;">
+      <div class="totalLine" style="gap:1em; margin-top:4px;">
         <span>${t("Non-market Astral governance profiles. Changes are saved with this map.")}</span>
       </div>
-      <div class="editorToolbar" style="display:flex; gap:0.3em; margin-top:4px;">
+      <div class="editorToolbar" style="margin-top:4px;">
         <button id="${dialogId}Refresh" type="button" class="icon-cw" data-tip="${t("Refresh")}"></button>
         <button id="${dialogId}Reset" type="button" class="icon-ccw" data-tip="${t("Reset to defaults")}"></button>
         <button id="${dialogId}Export" type="button" class="icon-download" data-tip="${t("Save data as a CSV file")}"></button>
@@ -119,7 +119,8 @@ export function openEmpireSizeProfilesEditor(): void {
   table.reset();
   Dialog.open(dialogId, {
     title: t("State Size Profiles"),
-    width: "fit-content",
+    width: 1000,
+    resizable: false,
     onClose: () => Dialog.destroy(dialogId)
   });
 }

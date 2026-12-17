@@ -1,24 +1,33 @@
 // Characters editor: the table and the sheet dialog. See docs/plans/characters.md.
 
 import { Controllers } from "@/controllers";
-import { ACTION_DEFS, ACTIONS, DICE, heroStartingPackage, rollHeroAttributes } from "@/data/character-actions";
-import { powerTierLabel, powerTierMax, powerTierReadsAs } from "@/data/character-powers";
+import { ACTION_DEFS, DICE, heroStartingPackage, rollHeroAttributes } from "@/data/character-actions";
+import { powerTierLabel, powerTierReadsAs } from "@/data/character-powers";
 import { ALIGNMENTS, type Alignment, rollAlignment, rollFigureTraits, traitsRng } from "@/data/culture-traits";
-import { HERO_ARCHETYPE_IDS, HERO_ARCHETYPES } from "@/data/hero-archetypes";
 import { defaultHeroCondition, figureLevel } from "@/data/hero-vitals";
-import { heroArchetypeLabel, roleName } from "@/data/settings/terms";
+import { roleName } from "@/data/settings/terms";
+import { Living } from "@/model/physical/living-generator";
 import { ensureHeroGuildState } from "@/model/physical/living-heroes";
+import { FateSheets } from "@/model/political/fate-sheets";
 import { Characters } from "@/model/society/characters";
 import { Schemes } from "@/model/story/schemes-generator";
 import { Layers } from "@/renderers/layers";
 import { isAstralView } from "@/renderers/view-mode";
 import { Csv } from "@/services/io/csv";
-import type { CharacterStatus, HeroCondition, HeroSheet } from "@/types/character";
-import type { ActionId, Die } from "@/types/character-actions";
+import type { CharacterStatus, HeroSheet } from "@/types/character";
 import type { FactionRelation } from "@/types/factions";
 import type { Character, HistoricalFigure, HistoricalRole, HistRefKind } from "@/types/history";
 import type { HeroArchetypeId } from "@/types/living";
 import type { Scheme } from "@/types/schemes";
+import {
+  bindCharacterSheetChrome,
+  type CharacterSheetIds,
+  type CharacterSheetTab,
+  readHeroFromSheet,
+  readTraitDataset,
+  renderCharacterSheetHtml,
+  renderTraitPillsHtml
+} from "@/ui/character-sheet-view";
 import { Dialog } from "@/ui/dialog/dialog";
 import { bindColumnSorting, sortDataByColumns } from "@/ui/dialog/sorting";
 import { dialogState } from "@/ui/dialog/state";
@@ -30,7 +39,10 @@ import {
   renderEditorPagination,
   type TableView
 } from "@/ui/dialog/table";
+import { bindFateSheetEvents, renderFateSheetBody } from "@/ui/fate-sheet-view";
 import { zoomTo } from "@/ui/map/zoom";
+import { bindRuleSystemPill } from "@/ui/rule-system-pill";
+import { renderSchemeCard } from "@/ui/schemes-card";
 import { t } from "@/utils/i18n";
 import { ensureEl, findEl } from "@/utils/node-utils";
 import { createRng } from "@/utils/rng";
@@ -74,7 +86,7 @@ type RelationKind = (typeof RELATION_KINDS)[number];
 let filterState: { search: string; status: string; kind: string };
 
 const columns: EditorColumn<HistoricalFigure>[] = [
-  { key: "locate", width: "1.2em", permanent: true },
+  { key: "locate", width: "1.2em", permanent: true, sortBy: c => c.i, sortType: "number" },
   { key: "name", label: t("Name"), width: "12em", permanent: true, sortBy: c => c.name, sortType: "alpha" },
   { key: "status", label: t("Status"), width: "6em", sortBy: statusOf, sortType: "alpha" },
   { key: "age", label: t("Age"), width: "4em", sortBy: ageOf, sortType: "number" },
@@ -92,8 +104,8 @@ const columns: EditorColumn<HistoricalFigure>[] = [
   { key: "tier", label: t("Tier"), width: "7em", sortBy: c => c.powerTier ?? 0, sortType: "number" },
   { key: "hero", label: t("Hero"), width: "4em", sortBy: c => (c.hero ? 1 : 0), sortType: "number" },
   { key: "villain", label: t("Villain"), width: "5em", sortBy: c => (villainScheme(c) ? 1 : 0), sortType: "number" },
-  { key: "details", width: "1.2em" },
-  { key: "remove", width: "1.2em", permanent: true }
+  { key: "details", width: "1.2em", sortBy: c => c.i, sortType: "number" },
+  { key: "remove", width: "1.2em", permanent: true, sortBy: c => c.i, sortType: "number" }
 ];
 
 const charactersTable = initEditorTable<HistoricalFigure>({
@@ -110,10 +122,16 @@ function cultureName(character: HistoricalFigure): string {
   return pack.cultures?.[character.culture]?.name ?? `Culture ${character.culture}`;
 }
 
+/** All schemes led by this character, active first. */
+function villainSchemesOf(characterId: number): Scheme[] {
+  return Schemes.ensureSchemes()
+    .filter(scheme => scheme.villainFigure === characterId)
+    .sort((a, b) => Number(b.status === "active") - Number(a.status === "active"));
+}
+
 /** The character's living scheme, preferring an active one. */
 function villainScheme(character: HistoricalFigure): Scheme | undefined {
-  const schemes = Schemes.ensureSchemes().filter(scheme => scheme.villainFigure === character.i);
-  return schemes.find(scheme => scheme.status === "active") ?? schemes[0];
+  return villainSchemesOf(character.i)[0];
 }
 
 function statusOf(character: HistoricalFigure): string {
@@ -225,7 +243,7 @@ function open(focusId?: number): void {
   updateFilters();
   charactersTable.reset();
 
-  Dialog.open(dialogId, { title: t("Characters"), onClose: close, position });
+  Dialog.open(dialogId, { title: t("Characters"), width: 1000, resizable: false, onClose: close, position });
   if (focusId !== undefined) focusRow(focusId);
 }
 
@@ -253,8 +271,8 @@ function renderDialog(): void {
   document.body.insertAdjacentHTML(
     "beforeend",
     /* html */ `
-    <div id="${dialogId}" class="dialog stable editorDialog">
-      <div id="charactersBodySection" class="table" data-type="absolute" style="max-height: 480px; overflow-y: auto;">
+    <div id="${dialogId}" class="dialog stable editorDialog tableEditorDialog">
+      <div id="charactersBodySection" class="table" data-type="absolute">
         ${renderEditorHeader({ dialogId, columns })}
         <div id="charactersRows"></div>
       </div>
@@ -278,6 +296,7 @@ function renderDialog(): void {
         <div style="margin-left: 5px">${t("Characters")}:&nbsp;<span id="charactersFooterCount">0</span> | ${t("Heroes")}:&nbsp;<span id="charactersFooterHeroes">0</span></div>
       </div>
       <div id="charactersBottom" class="editorToolbar">
+        <button id="charactersRefresh" data-tip="${t("Refresh")}" class="icon-cw"></button>
         <button id="addCharacterButton" data-tip="${t("Add a background character")}">${t("+ Character")}</button>
         <button id="importCharactersCsv" data-tip="${t("Import characters from CSV")}">${t("Import")}</button>
         <button id="exportCharactersCsv" class="icon-download" data-tip="${t("Download CSV data")}"></button>
@@ -287,6 +306,7 @@ function renderDialog(): void {
 
   initColumnVisibility({ dialogId, columns, onUpdate: () => charactersTable.refresh() });
   bindColumnSorting(dialogId, charactersTable.reset);
+  ensureEl("charactersRefresh").addEventListener("click", () => charactersTable.refresh());
 
   ensureEl<HTMLInputElement>("charactersSearch").addEventListener("input", function () {
     filterState.search = this.value;
@@ -433,27 +453,55 @@ function rerollTraits(character: HistoricalFigure): void {
   refreshCharacters();
 }
 
+const SECTOR_SHEET_IDS: CharacterSheetIds = {
+  name: "characterName",
+  culture: "characterCulture",
+  birth: "characterBirth",
+  death: "characterDeath",
+  gender: "characterGender",
+  powerTier: "characterPowerTier",
+  powerReadsAs: "characterPowerReadsAs",
+  alignment: "characterAlignment",
+  rerollTraits: "rerollCharacterTraitsButton",
+  traitsBox: "characterTraitsBox",
+  manual: "characterManual",
+  lock: "characterLock",
+  locate: "locateCharacterButton",
+  tags: "characterTags",
+  note: "characterNote",
+  rolesRows: "characterRolesRows",
+  addRole: "addRoleButton",
+  relationsRows: "characterRelationsRows",
+  addRelation: "addRelationButton",
+  archetype: "characterArchetype",
+  rerollHero: "rerollHeroButton",
+  xp: "heroXp",
+  resolve: "heroResolve",
+  stamina: "heroStamina",
+  maxResolve: "heroMaxResolve",
+  maxStamina: "heroMaxStamina",
+  abilities: "heroAbilities",
+  inventory: "heroInventory",
+  remove: "deleteCharacterButton",
+  cancel: "cancelCharacterButton",
+  promote: "promoteCharacterButton",
+  save: "saveCharacterButton"
+};
+
 /** Reset the hero's attributes, actions, ability and vitals to a fresh archetype roll */
-function rerollHero(characterId: number): void {
-  const character = Characters.get(characterId);
-  const hero = character?.hero;
-  if (!character || !hero) return;
-  const select = findEl<HTMLSelectElement>("characterArchetype");
+function buildRerolledHero(characterId: number, hero: HeroSheet): HeroSheet {
+  const select = findEl<HTMLSelectElement>(SECTOR_SHEET_IDS.archetype);
   const archetype = (select?.value ?? hero.archetype ?? "freeblade") as HeroArchetypeId;
   const start = heroStartingPackage(archetype);
   const level = figureLevel(hero.xp ?? 0);
-  Characters.update(characterId, {
-    hero: {
-      ...hero,
-      archetype,
-      attributes: rollHeroAttributes(createRng(`hero-reroll:${characterId}:${Date.now()}`)),
-      actions: { ...start.actions },
-      abilities: [start.ability],
-      condition: defaultHeroCondition(archetype, level, hero.progression?.picks)
-    }
-  });
-  refreshCharacters();
-  openCharacterDetails(characterId);
+  return {
+    ...hero,
+    archetype,
+    attributes: rollHeroAttributes(createRng(`hero-reroll:${characterId}:${Date.now()}`)),
+    actions: { ...start.actions },
+    abilities: [start.ability],
+    condition: defaultHeroCondition(archetype, level, hero.progression?.picks)
+  };
 }
 
 function locate(character: HistoricalFigure): void {
@@ -482,55 +530,191 @@ function addCharacter(): void {
   }
 }
 
+let cleanupCharacterRulePill: (() => void) | undefined;
+
 export function openCharacterDetails(characterId: number): void {
   const character = Characters.get(characterId);
   if (!character) return;
   if (character.hero) ensureHeroGuildState(character);
 
+  let activeTab: CharacterSheetTab = "profile";
+  let draft: HistoricalFigure = structuredClone(character);
+
+  cleanupCharacterRulePill?.();
+  cleanupCharacterRulePill = undefined;
   Dialog.destroy(detailsId);
-  document.body.insertAdjacentHTML("beforeend", renderDetails(character));
+  document.body.insertAdjacentHTML(
+    "beforeend",
+    `<div id="${detailsId}" class="dialog stable astral-char-sheet"></div>`
+  );
+  const root = ensureEl(detailsId);
+
+  const mountSheet = (nextDraft: HistoricalFigure, tab: CharacterSheetTab) => {
+    draft = nextDraft;
+    activeTab = tab;
+    root.innerHTML = renderDetails(draft, activeTab);
+    bindCharacterSheetChrome(root, SECTOR_SHEET_IDS, {
+      currentYear: currentYear(),
+      onTabChange: next => {
+        activeTab = next;
+      }
+    });
+
+    ensureEl(SECTOR_SHEET_IDS.save).addEventListener("click", () => {
+      const current = Characters.get(characterId);
+      if (!current) return;
+      const finalDraft = snapshotForm(draft);
+      if (finalDraft.fateHero) finalDraft.fateHero = { ...finalDraft.fateHero, name: finalDraft.name };
+      Characters.update(characterId, {
+        name: finalDraft.name,
+        culture: finalDraft.culture,
+        birth: finalDraft.birth,
+        death: finalDraft.death,
+        gender: finalDraft.gender,
+        cell: finalDraft.cell,
+        manual: finalDraft.manual,
+        lock: finalDraft.lock,
+        alignment: finalDraft.alignment,
+        virtues: finalDraft.virtues,
+        vices: finalDraft.vices,
+        tags: finalDraft.tags,
+        note: finalDraft.note,
+        roles: finalDraft.roles,
+        relations: finalDraft.relations,
+        powerTier: finalDraft.powerTier,
+        hero: finalDraft.hero,
+        fateHero: finalDraft.fateHero
+      });
+      refreshCharacters();
+      Dialog.close(detailsId);
+    });
+    ensureEl(SECTOR_SHEET_IDS.cancel).addEventListener("click", () => Dialog.close(detailsId));
+    ensureEl(SECTOR_SHEET_IDS.remove).addEventListener("click", () => deleteCharacter(characterId));
+    ensureEl(SECTOR_SHEET_IDS.addRole).addEventListener("click", () => appendRoleRow());
+    ensureEl(SECTOR_SHEET_IDS.addRelation).addEventListener("click", () => appendRelationRow());
+
+    ensureEl(SECTOR_SHEET_IDS.rolesRows).addEventListener("click", event => {
+      (event.target as HTMLElement)?.closest("[data-remove-role]")?.closest("tr")?.remove();
+    });
+    ensureEl(SECTOR_SHEET_IDS.rolesRows).addEventListener("input", syncRoleRowTargetHint);
+    ensureEl(SECTOR_SHEET_IDS.rolesRows).addEventListener("change", syncRoleRowTargetHint);
+
+    ensureEl(SECTOR_SHEET_IDS.relationsRows).addEventListener("click", event => {
+      (event.target as HTMLElement)?.closest("[data-remove-relation]")?.closest("tr")?.remove();
+    });
+
+    const relKind = findEl<HTMLSelectElement>("newRelationKind");
+    relKind?.addEventListener("change", () => updateRelationTargets(relKind.value as RelationKind));
+
+    findEl(SECTOR_SHEET_IDS.locate)?.addEventListener("click", () => {
+      const current = Characters.get(characterId);
+      if (current) locate(current);
+    });
+
+    findEl(SECTOR_SHEET_IDS.rerollTraits)?.addEventListener("click", () => {
+      const alignSelect = ensureEl<HTMLSelectElement>(SECTOR_SHEET_IDS.alignment);
+      const traitsBox = ensureEl(SECTOR_SHEET_IDS.traitsBox);
+      const rng = traitsRng(`${options.map?.seed ?? ""}:${Math.random()}`, "figure", characterId);
+      const cultureAlign = pack.cultures?.[readNumber(SECTOR_SHEET_IDS.culture, draft.culture)]?.alignment;
+      const alignment = (alignSelect.value as Alignment) || rollAlignment(rng, cultureAlign);
+      alignSelect.value = alignment;
+      const { virtues, vices } = rollFigureTraits(rng, alignment);
+      traitsBox.dataset.virtues = JSON.stringify(virtues);
+      traitsBox.dataset.vices = JSON.stringify(vices);
+      traitsBox.innerHTML = renderTraitPillsHtml(virtues, vices);
+    });
+
+    findEl(SECTOR_SHEET_IDS.rerollHero)?.addEventListener("click", () => {
+      const current = Characters.get(characterId);
+      if (!current?.hero) return;
+      const unsaved = snapshotForm(draft);
+      const nextHero = buildRerolledHero(characterId, unsaved.hero ?? current.hero);
+      Characters.update(characterId, { hero: nextHero });
+      refreshCharacters();
+      mountSheet({ ...unsaved, hero: nextHero }, "hero");
+    });
+
+    const locationKind = findEl<HTMLSelectElement>("characterLocationKind");
+    locationKind?.addEventListener("change", () => {
+      const target = ensureEl<HTMLSelectElement>("characterLocationTarget");
+      target.innerHTML = locationOptions(locationKind.value as CharacterLocationKind)
+        .map(option => `<option value="${option.cell}">${escapeHtml(option.name)}</option>`)
+        .join("");
+      target.disabled = locationKind.value === "none";
+    });
+
+    findEl(SECTOR_SHEET_IDS.promote)?.addEventListener("click", () => {
+      const current = Characters.get(characterId);
+      if (!current) return;
+      const unsaved = snapshotForm(draft);
+      Characters.promoteToHero(characterId);
+      const promoted = Characters.get(characterId);
+      const fateHero =
+        unsaved.fateHero ??
+        (FateSheets.getRuleSystem() === "fate" ? FateSheets.createDefaultSheet(unsaved.name) : undefined);
+      refreshCharacters();
+      mountSheet({ ...unsaved, hero: promoted?.hero, fateHero }, "hero");
+    });
+  };
+
+  cleanupCharacterRulePill = bindRuleSystemPill(root, next => {
+    const unsaved = snapshotForm(draft);
+    if (next === "fate" && !unsaved.fateHero) {
+      unsaved.fateHero = FateSheets.createDefaultSheet(unsaved.name);
+    }
+    mountSheet(unsaved, "hero");
+  });
+
+  bindFateSheetEvents(root, (_scope, apply) => {
+    const name = readText(SECTOR_SHEET_IDS.name) || draft.name;
+    draft.fateHero ??= FateSheets.createDefaultSheet(name);
+    apply(draft.fateHero);
+    const host = root.querySelector<HTMLElement>("[data-fate-host]");
+    if (host) host.innerHTML = renderFateSheetBody("hero", draft.fateHero);
+  });
+
+  root.addEventListener("click", event => {
+    const button = (event.target as HTMLElement)?.closest<HTMLElement>("[data-god]");
+    const schemeId = Number(button?.dataset.scheme ?? 0);
+    if (!button || !schemeId) return;
+
+    switch (button.dataset.god) {
+      case "scheme-force":
+        Living.forceSchemeStep(schemeId);
+        break;
+      case "scheme-expose":
+        Living.exposeScheme(schemeId);
+        break;
+      case "scheme-abort":
+        Living.abortScheme(schemeId);
+        break;
+      case "scheme-reroll":
+        Living.rerollScheme(schemeId);
+        break;
+      default:
+        return;
+    }
+
+    const host = root.querySelector<HTMLElement>("[data-villain-host]");
+    if (host) {
+      host.innerHTML = villainSchemesOf(characterId)
+        .map(scheme => renderSchemeCard(scheme, { showVillainLink: false }))
+        .join("");
+    }
+    refreshCharacters();
+  });
+
+  mountSheet(draft, activeTab);
   Dialog.open(detailsId, {
     title: `${character.name} — ${t("Character Sheet")}`,
-    width: 560,
+    width: 600,
     height: "auto",
     maxHeight: window.innerHeight - 50,
-    resizable: true
-  });
-
-  ensureEl("saveCharacterButton").addEventListener("click", () => saveCharacter(characterId));
-  ensureEl("cancelCharacterButton").addEventListener("click", () => Dialog.close(detailsId));
-  ensureEl("deleteCharacterButton").addEventListener("click", () => deleteCharacter(characterId));
-  ensureEl("addRoleButton").addEventListener("click", () => appendRoleRow());
-  ensureEl("addRelationButton").addEventListener("click", () => appendRelationRow());
-  findEl<HTMLSelectElement>("characterPowerTier")?.addEventListener("change", event => {
-    const level = Number((event.target as HTMLSelectElement).value) || 0;
-    const readsAs = findEl("characterPowerReadsAs");
-    if (readsAs) readsAs.textContent = powerTierReadsAs(level);
-  });
-  ensureEl("characterRolesRows").addEventListener("click", event => {
-    const btn = (event.target as HTMLElement)?.closest("[data-remove-role]");
-    btn?.closest("tr")?.remove();
-  });
-  ensureEl("characterRelationsRows").addEventListener("click", event => {
-    const btn = (event.target as HTMLElement)?.closest("[data-remove-relation]");
-    btn?.closest("tr")?.remove();
-  });
-  findEl("rerollHeroButton")?.addEventListener("click", () => rerollHero(characterId));
-
-  const locationKind = findEl<HTMLSelectElement>("characterLocationKind");
-  locationKind?.addEventListener("change", () => {
-    const target = ensureEl<HTMLSelectElement>("characterLocationTarget");
-    target.innerHTML = locationOptions(locationKind.value as CharacterLocationKind)
-      .map(option => `<option value="${option.cell}">${escapeHtml(option.name)}</option>`)
-      .join("");
-    target.disabled = locationKind.value === "none";
-  });
-
-  const promote = findEl("promoteCharacterButton");
-  promote?.addEventListener("click", () => {
-    Characters.promoteToHero(characterId);
-    refreshCharacters();
-    openCharacterDetails(characterId);
+    resizable: true,
+    onClose: () => {
+      cleanupCharacterRulePill?.();
+      cleanupCharacterRulePill = undefined;
+    }
   });
 }
 
@@ -567,7 +751,7 @@ function locationKindFor(cell?: number): CharacterLocationKind {
 
 function locationFields(cell?: number): string {
   const kind = locationKindFor(cell);
-  const options = locationOptions(kind)
+  const optionsHtml = locationOptions(kind)
     .map(
       option =>
         `<option value="${option.cell}" ${option.cell === cell ? "selected" : ""}>${escapeHtml(option.name)}</option>`
@@ -575,15 +759,57 @@ function locationFields(cell?: number): string {
     .join("");
 
   const astral = isAstralView();
-  return `<label style="flex:1; display:flex; flex-direction:column;">${t("Location")}<select id="characterLocationKind">
+  return `<label class="astral-char-sheet__field">${t("Location")}<select id="characterLocationKind" class="astral-control">
       <option value="none" ${kind === "none" ? "selected" : ""}>${t("None")}</option>
       <option value="burg" ${kind === "burg" ? "selected" : ""}>${astral ? t("System") : t("Burg")}</option>
       <option value="marker" ${kind === "marker" ? "selected" : ""}>${astral ? t("Anomaly") : t("Marker")}</option>
     </select></label>
-    <label style="flex:2; display:flex; flex-direction:column;">${t("Place")}<select id="characterLocationTarget" ${kind === "none" ? "disabled" : ""}>${options}</select></label>`;
+    <label class="astral-char-sheet__field">${t("Place")}<select id="characterLocationTarget" class="astral-control" ${kind === "none" ? "disabled" : ""}>${optionsHtml}</select></label>`;
 }
 
-function renderDetails(character: HistoricalFigure): string {
+function relationTargetOptions(kind: RelationKind): { id: number; name: string }[] {
+  if (kind === "factions") {
+    return (pack.factions ?? [])
+      .filter(faction => faction && !faction.removed)
+      .sort((a, b) => a.name.localeCompare(b.name))
+      .map(faction => ({ id: faction.i, name: faction.name }));
+  }
+  if (kind === "states") {
+    return (pack.states ?? [])
+      .filter(state => state?.i && !state.removed)
+      .sort((a, b) => (a.name ?? "").localeCompare(b.name ?? ""))
+      .map(state => ({ id: state.i, name: state.name ?? `${t("State")} ${state.i}` }));
+  }
+  return Characters.all()
+    .filter(entry => !entry.removed)
+    .sort((a, b) => a.name.localeCompare(b.name))
+    .map(entry => ({ id: entry.i, name: entry.name }));
+}
+
+function relationTargetOptionsHtml(kind: RelationKind): string {
+  const entries = relationTargetOptions(kind);
+  return entries.length
+    ? entries.map(entry => `<option value="${entry.id}">${escapeHtml(entry.name)}</option>`).join("")
+    : `<option value="">${t("None")}</option>`;
+}
+
+function updateRelationTargets(kind: RelationKind): void {
+  const target = findEl<HTMLSelectElement>("newRelationTarget");
+  if (!target) return;
+  target.innerHTML = relationTargetOptionsHtml(kind);
+  target.disabled = !relationTargetOptions(kind).length;
+}
+
+function syncRoleRowTargetHint(event: Event): void {
+  const row = (event.target as HTMLElement)?.closest<HTMLElement>("[data-role-row]");
+  if (!row) return;
+  const kind = row.querySelector<HTMLSelectElement>("[data-role='targetKind']")?.value as HistRefKind;
+  const id = Number(row.querySelector<HTMLInputElement>("[data-role='targetId']")?.value);
+  const hint = row.querySelector<HTMLElement>("[data-role-target-name]");
+  if (hint && kind && Number.isFinite(id)) hint.textContent = targetName({ kind, id });
+}
+
+function renderDetails(character: HistoricalFigure, activeTab: CharacterSheetTab): string {
   const cultures = (pack.cultures ?? [])
     .filter(culture => culture?.i)
     .map(
@@ -591,157 +817,81 @@ function renderDetails(character: HistoricalFigure): string {
         `<option value="${culture.i}" ${culture.i === character.culture ? "selected" : ""}>${escapeHtml(culture.name ?? `Culture ${culture.i}`)}</option>`
     )
     .join("");
-  const tierMax = powerTierMax();
-  const tierLevel = character.powerTier ?? 0;
-  const tierField =
-    tierMax > 0
-      ? `<label style="flex: 1; display: flex; flex-direction: column;">${t("Power Tier")}<select id="characterPowerTier" style="width: 100%;">${Array.from(
-          { length: tierMax + 1 },
-          (_, level) =>
-            `<option value="${level}" ${level === tierLevel ? "selected" : ""}>${level} — ${escapeHtml(powerTierLabel(level))}</option>`
-        ).join("")}</select></label>`
-      : "";
-  const tierReadsAs =
-    tierMax > 0
-      ? `<div id="characterPowerReadsAs" style="font-size: 0.9em; opacity: 0.75; margin-bottom: 4px;">${escapeHtml(powerTierReadsAs(tierLevel))}</div>`
-      : "";
+  const rolesRowsHtml = (character.roles ?? []).map(roleRow).join("");
+  const relationsRowsHtml = relationRows(character);
+  const relationsCount = RELATION_KINDS.reduce(
+    (total, kind) => total + Object.keys(character.relations?.[kind] ?? {}).length,
+    0
+  );
+  const initialTargets = relationTargetOptions("factions");
   const wielded = (pack.history?.relics ?? []).filter(
     relic => (relic.grantsTier ?? 0) > 0 && relic.holder?.kind === "figure" && relic.holder.id === character.i
   );
-  const wieldsLine = wielded.length
-    ? `<div id="characterWieldedRelics" style="font-size: 0.9em; opacity: 0.85; margin-bottom: 4px;">${escapeHtml(t("Wields"))}: ${wielded
+  const wieldsHtml = wielded.length
+    ? `<div id="characterWieldedRelics" class="astral-char-sheet__relics">${escapeHtml(t("Wields"))}: ${wielded
         .map(relic => `${escapeHtml(relic.name)} (${escapeHtml(powerTierLabel(relic.grantsTier!))})`)
         .join(", ")}</div>`
     : "";
 
-  return /* html */ `
-    <div id="${detailsId}" class="dialog stable" style="padding: 8px; font-size: 0.85em;">
-      <style>
-        #${detailsId} .characterTable { width: 100%; border-collapse: collapse; margin-bottom: 4px; }
-        #${detailsId} .characterTable th { text-align: left; border-bottom: 1px solid var(--ac-border, var(--dark-solid)); padding: 2px 4px; }
-        #${detailsId} .characterTable td { padding: 2px 4px; border-bottom: 1px solid var(--ac-border-soft, #e5e5e5); }
-        #${detailsId} .characterTable td input, #${detailsId} .characterTable td select { width: 100%; margin: 0; }
-        #${detailsId} .characterTable th:last-child, #${detailsId} .characterTable td:last-child { width: 1.6em; text-align: right; }
-      </style>
-      <section class="editorSection">
-        <h4>${t("Identity")}</h4>
-        <div style="display: flex; gap: 6px; margin-bottom: 4px;">
-          <label style="flex: 2; display: flex; flex-direction: column;">${t("Name")}<input id="characterName" value="${escapeHtml(character.name)}" style="width: 100%;" /></label>
-          <label style="flex: 2; display: flex; flex-direction: column;">${t("Culture")}<select id="characterCulture" style="width: 100%;">${cultures}</select></label>
-        </div>
-        <div style="display: flex; gap: 6px; margin-bottom: 4px;">
-          <label style="flex: 1; display: flex; flex-direction: column;">${t("Birth")}<input id="characterBirth" type="number" value="${character.birth}" style="width: 100%;" /></label>
-          <label style="flex: 1; display: flex; flex-direction: column;">${t("Death")}<input id="characterDeath" type="number" value="${character.death ?? ""}" style="width: 100%;" /></label>
-          <label style="flex: 1; display: flex; flex-direction: column;">${t("Gender")}<input id="characterGender" value="${escapeHtml(character.gender ?? "")}" style="width: 100%;" /></label>
-          ${tierField}
-        </div>
-        ${tierReadsAs}
-        ${wieldsLine}
-        <div style="display: flex; gap: 6px; margin-bottom: 4px;">
-          ${locationFields(character.cell)}
-        </div>
-        <div style="display: flex; gap: 6px; align-items: center; margin-bottom: 4px;">
-          <label><input id="characterManual" class="native" type="checkbox" ${character.manual ? "checked" : ""}/> ${t("Manual")}</label>
-          <label><input id="characterLock" class="native" type="checkbox" ${character.lock ? "checked" : ""}/> ${t("Locked")}</label>
-        </div>
-        <label style="display: flex; flex-direction: column;">${t("Tags")}<input id="characterTags" value="${escapeHtml((character.tags ?? []).join(", "))}" style="width: 100%;" /></label>
-        <label style="display: flex; flex-direction: column;">${t("Notes")}<textarea id="characterNote" style="width: 100%; height: 2.5em;">${escapeHtml(character.note ?? "")}</textarea></label>
-      </section>
-
-      <section class="editorSection">
-        <h4>${t("Roles")}</h4>
-        <table class="characterTable">
-          <thead><tr>
-            <th>${t("Type")}</th><th>${t("Target")}</th><th>${t("Id")}</th><th>${t("From")}</th><th>${t("To")}</th><th>${t("Specialty")}</th><th></th>
-          </tr></thead>
-          <tbody id="characterRolesRows">${(character.roles ?? []).map(roleRow).join("")}</tbody>
-        </table>
-        <button id="addRoleButton" class="btn">${t("+ Role")}</button>
-      </section>
-
-      <section class="editorSection">
-        <h4>${t("Relations")}</h4>
-        <table class="characterTable">
-          <thead><tr>
-            <th>${t("Kind")}</th><th>${t("Target")}</th><th>${t("Relation")}</th><th></th>
-          </tr></thead>
-          <tbody id="characterRelationsRows">${relationRows(character)}</tbody>
-        </table>
-        <div style="display: flex; gap: 4px; align-items: center;">
-          <select id="newRelationKind" style="flex: 1;" aria-label="${t("Kind")}">${RELATION_KINDS.map(kind => `<option value="${kind}">${capitalize(kind)}</option>`).join("")}</select>
-          <input id="newRelationTarget" type="number" min="0" style="flex: 0 0 5em;" aria-label="${t("Target")}" />
-          <select id="newRelationTier" style="flex: 1;" aria-label="${t("Relation")}">${RELATIONS.map(rel => `<option value="${rel}">${rel}</option>`).join("")}</select>
-          <button id="addRelationButton" class="btn">${t("+ Relation")}</button>
-        </div>
-      </section>
-
-      ${
-        character.hero
-          ? `<section class="editorSection">
-              <h4>${t("Hero")}</h4>
-              ${renderHeroSection(character.hero)}
-            </section>`
-          : ""
-      }
-
-      <div style="display: flex; gap: 6px; align-items: center; margin-top: 8px;">
-        <button id="deleteCharacterButton" class="btn icon-trash" data-tip="${t("Remove character")}"></button>
-        <span style="flex: 1;"></span>
-        <button id="cancelCharacterButton" class="btn">${t("Cancel")}</button>
-        ${character.hero ? "" : `<button id="promoteCharacterButton" class="btn">${t("Promote to hero")}</button>`}
-        <button id="saveCharacterButton" class="btn">${t("Save")}</button>
-      </div>
-    </div>`;
-}
-
-function renderHeroSection(hero: HeroSheet): string {
-  const archetypes = HERO_ARCHETYPE_IDS.map(
-    id =>
-      `<option value="${id}" ${hero.archetype === id ? "selected" : ""}>${escapeHtml(heroArchetypeLabel(id, HERO_ARCHETYPES[id].name))}</option>`
-  ).join("");
-  const attributes = (["might", "agility", "wits", "presence"] as const)
-    .map(
-      attribute =>
-        `<label style="flex: 1; display: flex; flex-direction: column;">${capitalize(attribute)}<input data-attr="${attribute}" type="number" min="-1" max="2" step="1" value="${hero.attributes[attribute]}" style="width: 100%;" /></label>`
-    )
-    .join("");
-  const actionField = (action: ActionId) =>
-    `<label style="display: flex; flex-direction: column;">${escapeHtml(ACTION_DEFS[action].label)}<select data-action="${action}" style="width: 100%;">
-      ${DICE.map(die => `<option value="${die}" ${hero.actions[action] === die ? "selected" : ""}>${die}</option>`).join("")}
-    </select></label>`;
-  const primaryActions = ACTIONS.slice(0, 6).map(actionField).join("");
-  const otherActions = ACTIONS.slice(6).map(actionField).join("");
-  const condition = hero.condition;
-
-  return /* html */ `
-    <div style="display: flex; gap: 4px; align-items: end; margin-bottom: 4px;">
-      <label style="flex: 1; display: flex; flex-direction: column;">${t("Archetype")}<select id="characterArchetype" style="width: 100%;">${archetypes}</select></label>
-      <button id="rerollHeroButton" type="button" class="btn icon-cw" data-tip="${t("Reroll the stats of this archetype")}"></button>
-    </div>
-    <div style="display: flex; gap: 4px; margin-bottom: 4px;">
-      <label style="flex: 1; display: flex; flex-direction: column;">${t("XP")}<input id="heroXp" type="number" min="0" value="${hero.xp ?? 0}" style="width: 100%;" /></label>
-      <label style="flex: 1; display: flex; flex-direction: column;">${t("Resolve")}<input id="heroResolve" type="number" value="${condition?.resolve ?? 0}" style="width: 100%;" /></label>
-      <label style="flex: 1; display: flex; flex-direction: column;">${t("Stamina")}<input id="heroStamina" type="number" value="${condition?.stamina ?? 0}" style="width: 100%;" /></label>
-      <label style="flex: 1; display: flex; flex-direction: column;">${t("Max Resolve")}<input id="heroMaxResolve" type="number" value="${condition?.maxResolve ?? 0}" style="width: 100%;" /></label>
-      <label style="flex: 1; display: flex; flex-direction: column;">${t("Max Stamina")}<input id="heroMaxStamina" type="number" value="${condition?.maxStamina ?? 0}" style="width: 100%;" /></label>
-    </div>
-    <div style="display: flex; gap: 4px; margin-bottom: 4px;">${attributes}</div>
-    <div style="display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; margin-bottom: 4px;">${primaryActions}</div>
-    <div style="display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; margin-bottom: 4px;">${otherActions}</div>
-    <label style="display: flex; flex-direction: column;">${t("Abilities")}<textarea id="heroAbilities" style="width: 100%; height: 2.5em;">${escapeHtml((hero.abilities ?? []).join("\n"))}</textarea></label>
-    <label style="display: flex; flex-direction: column;">${t("Inventory")}<textarea id="heroInventory" style="width: 100%; height: 2em;">${escapeHtml((hero.inventory ?? []).join("\n"))}</textarea></label>`;
+  return renderCharacterSheetHtml({
+    ids: SECTOR_SHEET_IDS,
+    activeTab,
+    name: character.name,
+    status: Characters.status(character),
+    age: ageOf(character),
+    birth: character.birth,
+    death: character.death,
+    gender: character.gender,
+    powerTier: character.powerTier,
+    wieldsHtml,
+    alignment: character.alignment,
+    virtues: character.virtues,
+    vices: character.vices,
+    manual: character.manual,
+    lock: character.lock,
+    canLocate: character.cell !== undefined,
+    cultureOptionsHtml: cultures,
+    locationHtml: locationFields(character.cell),
+    tags: character.tags,
+    note: character.note,
+    rolesHeaderHtml: `<th style="width: 7.5em;">${t("Type")}</th><th style="width: 6.5em;">${t("Kind")}</th><th>${t("Target")}</th><th style="width: 4.5em;">${t("From")}</th><th style="width: 4.5em;">${t("To")}</th><th style="width: 7em;">${t("Specialty")}</th><th></th>`,
+    rolesRowsHtml,
+    rolesCount: character.roles?.length ?? 0,
+    relationsHeaderHtml: `<th style="width: 7em;">${t("Kind")}</th><th>${t("Target")}</th><th style="width: 8.5em;">${t("Relation")}</th><th></th>`,
+    relationsRowsHtml,
+    relationsCount,
+    relationsTitle: t("Relations"),
+    relationAddHtml: /* html */ `
+      <div class="astral-char-sheet__add-row">
+        <select id="newRelationKind" class="astral-control" aria-label="${t("Kind")}">${RELATION_KINDS.map(kind => `<option value="${kind}">${capitalize(kind)}</option>`).join("")}</select>
+        <select id="newRelationTarget" class="astral-control" aria-label="${t("Target")}" ${initialTargets.length ? "" : "disabled"}>${relationTargetOptionsHtml("factions")}</select>
+        <select id="newRelationTier" class="astral-control" aria-label="${t("Relation")}">${RELATIONS.map(rel => `<option value="${rel}">${rel}</option>`).join("")}</select>
+        <button id="addRelationButton" type="button" class="astral-btn">${t("+ Relation")}</button>
+      </div>`,
+    hero: character.hero,
+    fateHero: character.fateHero,
+    villainSchemes: villainSchemesOf(character.i),
+    ruleSystem: FateSheets.getRuleSystem(),
+    fateScopeKey: "hero"
+  });
 }
 
 function roleRow(role: HistoricalRole): string {
+  const resolved = targetName(role.target);
   return /* html */ `
     <tr class="characterRoleRow" data-role-row>
-      <td><select data-role="type">${ROLE_TYPES.map(type => `<option value="${type}" ${role.type === type ? "selected" : ""}>${escapeHtml(roleName(type, capitalize(type)))}</option>`).join("")}</select></td>
-      <td><select data-role="targetKind">${REF_KINDS.map(kind => `<option value="${kind}" ${role.target.kind === kind ? "selected" : ""}>${capitalize(kind)}</option>`).join("")}</select></td>
-      <td><input data-role="targetId" type="number" min="0" value="${role.target.id}"/></td>
-      <td><input data-role="from" type="number" value="${role.from}"/></td>
-      <td><input data-role="to" type="number" value="${role.to ?? ""}"/></td>
-      <td><input data-role="specialty" value="${escapeHtml(role.specialty ?? "")}"/></td>
-      <td><button class="btn icon-trash" data-remove-role></button></td>
+      <td><select class="astral-control" data-role="type">${ROLE_TYPES.map(type => `<option value="${type}" ${role.type === type ? "selected" : ""}>${escapeHtml(roleName(type, capitalize(type)))}</option>`).join("")}</select></td>
+      <td><select class="astral-control" data-role="targetKind">${REF_KINDS.map(kind => `<option value="${kind}" ${role.target.kind === kind ? "selected" : ""}>${capitalize(kind)}</option>`).join("")}</select></td>
+      <td>
+        <div class="astral-char-sheet__target-cell">
+          <input class="astral-control astral-number" data-role="targetId" type="number" min="0" value="${role.target.id}"/>
+          <span class="astral-char-sheet__target-hint" data-role-target-name title="${escapeHtml(resolved)}">${escapeHtml(resolved)}</span>
+        </div>
+      </td>
+      <td><input class="astral-control astral-number" data-role="from" type="number" value="${role.from}"/></td>
+      <td><input class="astral-control astral-number" data-role="to" type="number" value="${role.to ?? ""}"/></td>
+      <td><input class="astral-control" data-role="specialty" value="${escapeHtml(role.specialty ?? "")}"/></td>
+      <td><button type="button" class="astral-btn astral-btn--ghost astral-btn--icon icon-trash" data-remove-role data-tip="${t("Remove role")}"></button></td>
     </tr>`;
 }
 
@@ -757,8 +907,8 @@ function relationRow(kind: RelationKind, targetId: number, tier: FactionRelation
     <tr class="characterRelationRow" data-relation-row data-kind="${kind}" data-target="${targetId}">
       <td>${capitalize(kind)}</td>
       <td>${escapeHtml(relationTargetName(kind, targetId))}</td>
-      <td><select data-relation-tier>${RELATIONS.map(rel => `<option value="${rel}" ${tier === rel ? "selected" : ""}>${rel}</option>`).join("")}</select></td>
-      <td><button class="btn icon-trash" data-remove-relation></button></td>
+      <td><select class="astral-control" data-relation-tier data-tier="${tier}">${RELATIONS.map(rel => `<option value="${rel}" ${tier === rel ? "selected" : ""}>${rel}</option>`).join("")}</select></td>
+      <td><button type="button" class="astral-btn astral-btn--ghost astral-btn--icon icon-trash" data-remove-relation data-tip="${t("Remove relation")}"></button></td>
     </tr>`;
 }
 
@@ -771,7 +921,7 @@ function relationTargetName(kind: RelationKind, targetId: number): string {
 }
 
 function appendRoleRow(): void {
-  findEl("characterRolesRows")?.insertAdjacentHTML(
+  findEl(SECTOR_SHEET_IDS.rolesRows)?.insertAdjacentHTML(
     "beforeend",
     roleRow({ type: "ruler", target: { kind: "state", id: 1 }, from: currentYear() })
   );
@@ -779,10 +929,23 @@ function appendRoleRow(): void {
 
 function appendRelationRow(): void {
   const kind = ensureEl<HTMLSelectElement>("newRelationKind").value as RelationKind;
-  const rawTarget = Number(ensureEl<HTMLInputElement>("newRelationTarget").value);
+  const rawTarget = Number(ensureEl<HTMLSelectElement>("newRelationTarget").value);
   const tier = ensureEl<HTMLSelectElement>("newRelationTier").value as FactionRelation;
   if (!Number.isInteger(rawTarget) || rawTarget < 0) return;
-  ensureEl("characterRelationsRows").insertAdjacentHTML("beforeend", relationRow(kind, rawTarget, tier));
+
+  const tbody = ensureEl(SECTOR_SHEET_IDS.relationsRows);
+  const existing = tbody.querySelector<HTMLElement>(
+    `[data-relation-row][data-kind="${kind}"][data-target="${rawTarget}"]`
+  );
+  if (existing) {
+    const select = existing.querySelector<HTMLSelectElement>("[data-relation-tier]");
+    if (select) {
+      select.value = tier;
+      select.dataset.tier = tier;
+    }
+    return;
+  }
+  tbody.insertAdjacentHTML("beforeend", relationRow(kind, rawTarget, tier));
 }
 
 function readNumber(id: string, fallback: number): number {
@@ -816,16 +979,6 @@ function readList(id: string): string[] {
     ? text
         .split(",")
         .map(entry => entry.trim())
-        .filter(Boolean)
-    : [];
-}
-
-function readLines(id: string): string[] {
-  const text = readText(id);
-  return text
-    ? text
-        .split(/\r?\n/)
-        .map(line => line.trim())
         .filter(Boolean)
     : [];
 }
@@ -865,72 +1018,34 @@ function readRelations(character: Character): Character["relations"] {
   return relations;
 }
 
-function readHero(character: HistoricalFigure): HeroSheet | undefined {
-  if (!character.hero) return undefined;
-  const previous = character.hero;
-  const archetype = (findEl<HTMLSelectElement>("characterArchetype")?.value ??
-    previous.archetype ??
-    "freeblade") as HeroArchetypeId;
-  const attributes = { ...previous.attributes };
-  for (const input of Array.from(document.querySelectorAll<HTMLInputElement>("[data-attr]"))) {
-    const key = input.dataset.attr as keyof typeof attributes;
-    const value = Number(input.value);
-    if (key in attributes && Number.isFinite(value)) attributes[key] = Math.max(-1, Math.min(2, value));
-  }
-
-  const actions = { ...previous.actions };
-  for (const select of Array.from(document.querySelectorAll<HTMLSelectElement>("[data-action]"))) {
-    const key = select.dataset.action as ActionId;
-    if (key in actions && DICE.includes(select.value as Die)) actions[key] = select.value as Die;
-  }
-
-  const condition: HeroCondition = {
-    ...(previous.condition ?? { resolve: 0, stamina: 0, maxResolve: 0, maxStamina: 0, injuries: [] }),
-    resolve: readNumber("heroResolve", previous.condition?.resolve ?? 0),
-    stamina: readNumber("heroStamina", previous.condition?.stamina ?? 0),
-    maxResolve: readNumber("heroMaxResolve", previous.condition?.maxResolve ?? 0),
-    maxStamina: readNumber("heroMaxStamina", previous.condition?.maxStamina ?? 0)
-  };
-
-  return {
-    ...previous,
-    archetype,
-    attributes,
-    actions,
-    abilities: readLines("heroAbilities"),
-    inventory: readLines("heroInventory"),
-    xp: readNumber("heroXp", previous.xp ?? 0),
-    condition,
-    progression: previous.progression
-  };
-}
-
-function saveCharacter(characterId: number): void {
-  const character = Characters.get(characterId);
-  if (!character) return;
-  const culture = readNumber("characterCulture", character.culture);
-  const tierSelect = findEl<HTMLSelectElement>("characterPowerTier");
+function snapshotForm(character: HistoricalFigure): HistoricalFigure {
+  const root = ensureEl(detailsId);
+  const culture = readNumber(SECTOR_SHEET_IDS.culture, character.culture);
+  const traitsBox = findEl(SECTOR_SHEET_IDS.traitsBox);
+  const alignment = (readText(SECTOR_SHEET_IDS.alignment) as Alignment) || undefined;
+  const tierSelect = findEl<HTMLSelectElement>(SECTOR_SHEET_IDS.powerTier);
   const powerTier = tierSelect ? Number(tierSelect.value) || undefined : character.powerTier;
-
-  Characters.update(characterId, {
-    name: readText("characterName") || character.name,
+  return {
+    ...character,
+    name: readText(SECTOR_SHEET_IDS.name) || character.name,
     culture,
-    birth: readNumber("characterBirth", character.birth),
-    death: readOptionalNumber("characterDeath"),
-    gender: readText("characterGender") || undefined,
+    birth: readNumber(SECTOR_SHEET_IDS.birth, character.birth),
+    death: readOptionalNumber(SECTOR_SHEET_IDS.death),
+    gender: readText(SECTOR_SHEET_IDS.gender) || undefined,
     cell: readLocationCell(),
-    manual: Boolean(findEl<HTMLInputElement>("characterManual")?.checked),
-    lock: Boolean(findEl<HTMLInputElement>("characterLock")?.checked),
-    tags: readList("characterTags"),
-    note: readText("characterNote") || undefined,
+    manual: Boolean(findEl<HTMLInputElement>(SECTOR_SHEET_IDS.manual)?.checked),
+    lock: Boolean(findEl<HTMLInputElement>(SECTOR_SHEET_IDS.lock)?.checked),
+    alignment,
+    virtues: readTraitDataset(traitsBox, "virtues"),
+    vices: readTraitDataset(traitsBox, "vices"),
+    tags: readList(SECTOR_SHEET_IDS.tags),
+    note: readText(SECTOR_SHEET_IDS.note) || undefined,
     roles: readRoles(),
     relations: readRelations(character),
     powerTier,
-    hero: readHero(character)
-  });
-
-  refreshCharacters();
-  Dialog.close(detailsId);
+    hero: readHeroFromSheet(root, character.hero, SECTOR_SHEET_IDS),
+    fateHero: character.fateHero
+  };
 }
 
 function deleteCharacter(characterId: number): void {

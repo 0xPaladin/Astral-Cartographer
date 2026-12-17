@@ -4,10 +4,12 @@ import { Options } from "@/model/options/options-model";
 import type { ReliefRule } from "@/model/options/options-schema";
 import { Relief } from "@/model/physical/relief-generator";
 import { getHeight } from "@/model/units";
+import { Csv } from "@/services/io/csv";
 import { Dialog } from "@/ui/dialog/dialog";
 
 import { limitationTip, pickLimitation } from "@/ui/dialog/limitation-picker";
-import { type EditorColumn, initColumnVisibility, renderEditorHeader } from "@/ui/dialog/table";
+import { bindColumnSorting, sortDataByColumns } from "@/ui/dialog/sorting";
+import { type EditorColumn, initColumnVisibility, renderEditorHeader, syncTableEditorColumns } from "@/ui/dialog/table";
 import { sortableList } from "@/ui/sortable-list";
 import { sentences, t } from "@/utils/i18n";
 import { ensureEl } from "@/utils/node-utils";
@@ -19,20 +21,56 @@ import { fitReliefArt, poolPreviewHtml } from "./relief-previews";
 const dialogId = "reliefRulesEditor" as const;
 const position = { my: "center", at: "center", of: "svg" };
 
-const columns: EditorColumn[] = [
-  { key: "reorder", width: "1.1em", permanent: true },
-  { key: "name", label: t("Name"), width: "10em", permanent: true },
-  { key: "height", label: t("Height"), width: "7em", tip: t("Height range, 20 (sea level) to 100"), permanent: true },
-  { key: "temperature", label: t("Temperature"), width: "7em", tip: t("Temperature range in °C") },
-  { key: "biomes", label: t("Biomes"), width: "7em", tip: t("Biomes the rule claims") },
+type IndexedReliefRule = { rule: ReliefRule; index: number };
+
+const columns: EditorColumn<IndexedReliefRule>[] = [
+  { key: "reorder", width: "1.1em", permanent: true, sortBy: ({ index }) => index },
+  {
+    key: "name",
+    label: t("Name"),
+    width: "10em",
+    permanent: true,
+    sortBy: ({ rule }) => rule.name || "",
+    sortType: "alpha"
+  },
+  {
+    key: "height",
+    label: t("Height"),
+    width: "7em",
+    tip: t("Height range, 20 (sea level) to 100"),
+    permanent: true,
+    sortBy: ({ rule }) => rule.height.min ?? -Infinity
+  },
+  {
+    key: "temperature",
+    label: t("Temperature"),
+    width: "7em",
+    tip: t("Temperature range in °C"),
+    sortBy: ({ rule }) => rule.temperature.min ?? -Infinity
+  },
+  {
+    key: "biomes",
+    label: t("Biomes"),
+    width: "7em",
+    tip: t("Biomes the rule claims"),
+    sortBy: ({ rule }) => biomesLabel(rule),
+    sortType: "alpha"
+  },
   {
     key: "size",
     label: t("Size"),
     width: "7em",
-    tip: t("Icon size at the lowest height, growing with height. Each pool entry scales it")
+    tip: t("Icon size at the lowest height, growing with height. Each pool entry scales it"),
+    sortBy: ({ rule }) => rule.size.min ?? 0
   },
-  { key: "relief", label: t("Relief"), width: "8em", permanent: true },
-  { key: "remove", width: "1.2em", permanent: true }
+  {
+    key: "relief",
+    label: t("Relief"),
+    width: "8em",
+    permanent: true,
+    sortBy: ({ rule }) => Object.keys(rule.icons).length
+  },
+  { key: "remove", width: "1.2em", permanent: true, sortBy: ({ index }) => index }
 ];
 
 const STYLE = /* css */ `
@@ -50,38 +88,61 @@ function open(): void {
   Dialog.destroy(dialogId);
   ensureEl("dialogs").insertAdjacentHTML(
     "beforeend",
-    /* html */ `<div id="${dialogId}" class="dialog editorDialog">
+    /* html */ `<div id="${dialogId}" class="dialog editorDialog tableEditorDialog">
       <style>${STYLE}</style>
-      ${renderEditorHeader({ dialogId, columns })}
-      <div id="${dialogId}Body" class="table"></div>
+      <div id="${dialogId}Body" class="table">${renderEditorHeader({ dialogId, columns })}</div>
       <div class="totalLine">
         <div style="margin-left: 4px">${t("First match wins. Land no rule claims takes its biome's relief pool")}</div>
       </div>
       <div class="editorToolbar">
+        <button id="${dialogId}Refresh" data-tip="${t("Refresh")}" class="icon-cw"></button>
         <button id="${dialogId}Add" data-tip="${t("Add a rule, checked last")}" class="icon-plus"></button>
         <button id="${dialogId}Restore" data-tip="${t("Restore the default hills and mountains")}" class="icon-ccw"></button>
         <button id="${dialogId}Replace" data-tip="${t("Re-place the relief the rules claim, to apply the edits")}" class="icon-arrows-cw"></button>
+        <button id="${dialogId}Export" data-tip="${t("Save data as a CSV file")}" class="icon-download"></button>
       </div>
     </div>`
   );
+  bindColumnSorting(dialogId, render);
   initColumnVisibility({
     dialogId,
     columns,
-    onUpdate: () => Dialog.update(dialogId, { width: "fit-content", position })
+    onUpdate: () => Dialog.update(dialogId, { position })
   });
 
   const body = ensureEl(`${dialogId}Body`);
   body.addEventListener("change", event => onChange(event.target as HTMLInputElement));
   body.addEventListener("click", event => onClick(event.target as Element));
   sortableList(body, { items: "div.states", handle: ".icon-resize-vertical", onReorder: reorder });
+  ensureEl(`${dialogId}Refresh`).addEventListener("click", render);
   ensureEl(`${dialogId}Add`).addEventListener("click", addRule);
   ensureEl(`${dialogId}Restore`).addEventListener("click", restoreDefaults);
   ensureEl(`${dialogId}Replace`).addEventListener("click", replaceClaimed);
+  ensureEl(`${dialogId}Export`).addEventListener("click", () => {
+    const rows = options.map.relief.rules.map((rule, i) => [
+      i + 1,
+      rule.name,
+      rule.height.min ?? "",
+      rule.height.max ?? "",
+      rule.temperature.min ?? "",
+      rule.temperature.max ?? "",
+      biomesLabel(rule),
+      rule.size.min ?? "",
+      rule.size.max ?? "",
+      Object.keys(rule.icons).join(", ")
+    ]);
+    Csv.download(
+      "Relief_Rules",
+      ["Order", "Name", "Min Height", "Max Height", "Min Temp", "Max Temp", "Biomes", "Min Size", "Max Size", "Relief"],
+      rows
+    );
+  });
   render();
 
   Dialog.open(dialogId, {
     title: t("Relief Rules"),
-    width: "fit-content",
+    width: 1000,
+    resizable: false,
     position
   });
 }
@@ -93,10 +154,16 @@ function render(): void {
   const range = (key: string, { min, max }: { min: number | null; max: number | null }, attributes: string) =>
     `${bound(`${key}.min`, min, attributes)}–${bound(`${key}.max`, max, attributes)}`;
 
-  body.innerHTML =
-    options.map.relief.rules
+  const indexed: IndexedReliefRule[] = options.map.relief.rules.map((rule, index) => ({ rule, index }));
+  const sorted = sortDataByColumns(dialogId, indexed, columns);
+  body.querySelectorAll(":scope > .states, :scope > .empty").forEach(el => {
+    el.remove();
+  });
+  body.insertAdjacentHTML(
+    "beforeend",
+    sorted
       .map(
-        (rule, index) => /* html */ `<div class="states" data-index="${index}">
+        ({ rule, index }) => /* html */ `<div class="states" data-index="${index}">
       <span data-col="reorder" data-tip="${t("Drag to check the rule earlier or later")}" class="icon-resize-vertical"></span>
       <div data-col="name"><input data-field="name" value="${escapeHtml(rule.name)}" data-tip="${t("Name")}" /></div>
       <div data-col="height" data-tip="${t("Height range: {{min}} to {{max}}", { min: getHeight(rule.height.min), max: getHeight(rule.height.max) })}">${range("height", rule.height, 'min="20" max="100" step="1"')}</div>
@@ -107,9 +174,11 @@ function render(): void {
       <span data-col="remove" data-tip="${t("Remove")}" class="icon-trash-empty"></span>
     </div>`
       )
-      .join("") || `<p class="empty">${t("No rules: all land takes its biome's relief pool")}</p>`;
+      .join("") || `<p class="empty">${t("No rules: all land takes its biome's relief pool")}</p>`
+  );
 
   void fitReliefArt(body, styles.relief.options.set);
+  syncTableEditorColumns(dialogId);
 }
 
 const biomesLabel = ({ biomes }: ReliefRule) =>

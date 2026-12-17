@@ -36,7 +36,7 @@ const dialogId = "marketOverview" as const;
 const position = { my: "right top", at: "right-10 top+10", of: "svg" };
 type MarketGoodRow = { goodId: number; good: string; stock: number; price: number };
 const columns: EditorColumn<MarketGoodRow>[] = [
-  { key: "icon", width: "1.8em", permanent: true },
+  { key: "icon", width: "1.8em", permanent: true, sortBy: item => item.good, sortType: "alpha" },
   {
     key: "good",
     label: t("Good"),
@@ -58,7 +58,7 @@ const columns: EditorColumn<MarketGoodRow>[] = [
     width: "6em",
     sortBy: item => item.price
   },
-  { key: "actions", width: "1.4em", permanent: true, hidden: true }
+  { key: "actions", width: "1.4em", permanent: true, hidden: true, sortBy: item => item.goodId }
 ];
 
 const marketOverviewTable = initEditorTable<MarketGoodRow>({
@@ -87,6 +87,8 @@ function open(marketId: number): void {
 
   Dialog.open(dialogId, {
     title: t("Market Stock: {{- market}}", { market: Markets.getName(market) }),
+    width: 1000,
+    resizable: false,
     onClose: closeMarketOverview,
     position
   });
@@ -94,28 +96,26 @@ function open(marketId: number): void {
 
 function renderDialog(): void {
   Dialog.destroy(dialogId);
-  const html = /* html */ `<div id="${dialogId}" class="dialog stable editorDialog">
-        <div id="marketOverviewNameLine" style="display: flex; align-items: center; margin-bottom: 0.4em">
-        <div class="label">${t("Name")}:</div>
-        <input
-          id="marketOverviewName"
-          data-tip="${t("Market name. Clear to reset")}"
-          autocorrect="off"
-          spellcheck="false"
-          style="width: 11em; margin-left: 0.3em;"
-        />
-        <span
-          id="marketOverviewNameReset"
-          data-tip="${t("Reset to the default name (center burg name)")}"
-          class="icon-ccw pointer"
-          style="margin-left: 0.3em"
-        ></span>
+  const html = /* html */ `<div id="${dialogId}" class="dialog stable editorDialog tableEditorDialog">
+      <div id="marketOverviewGoodsBody" class="table">${renderEditorHeader({ dialogId, columns })}</div>
+      <div id="marketOverviewFilters" class="editorFilters">
+        <label for="marketOverviewName">${t("Name")}:
+          <input
+            id="marketOverviewName"
+            data-tip="${t("Market name. Clear to reset")}"
+            autocorrect="off"
+            spellcheck="false"
+          />
+          <span
+            id="marketOverviewNameReset"
+            data-tip="${t("Reset to the default name (center burg name)")}"
+            class="icon-ccw pointer"
+          ></span>
+        </label>
+        <div id="marketOverviewInfo"></div>
       </div>
-      <div id="marketOverviewInfo" style="margin-bottom: 0.3em"></div>
-      ${renderEditorHeader({ dialogId, columns })}
-      <div id="marketOverviewGoodsBody" class="table" style="max-height:40em"></div>
       <div id="marketOverviewSummary" class="totalLine"></div>
-      <div id="marketOverviewBottom">
+      <div id="marketOverviewBottom" class="editorToolbar">
         <button id="marketOverviewRefresh" data-tip="${t("Refresh")}" class="icon-cw"></button>
         <button id="marketOverviewOpenDeals" data-tip="${t("View market deals")}" class="icon-list-bullet"></button>
         ${noteButton("marketOverviewLegend", t("Edit free text notes (legend)"))}
@@ -224,7 +224,11 @@ function renderMarketOverviewPage(view: TableView<MarketGoodRow>): void {
       <div data-col="price" data-tip="${priceTip(row.price, good.value)}" class="marketGoodPrice pointer" data-good-id="${good.i}">${formatPrice(row.price)}</div>
     </div>`;
   });
-  ensureEl("marketOverviewGoodsBody").innerHTML = lines.join("") || t("No goods available");
+  const goodsBody = ensureEl("marketOverviewGoodsBody");
+  goodsBody.querySelectorAll(":scope > .states, :scope > .empty").forEach(el => {
+    el.remove();
+  });
+  goodsBody.insertAdjacentHTML("beforeend", lines.join("") || `<div class="empty">${t("No goods available")}</div>`);
 
   const center = pack.burgs[market.centerBurgId];
   const state = pack.states[center?.state || 0];
@@ -243,7 +247,7 @@ function renderMarketOverviewPage(view: TableView<MarketGoodRow>): void {
     <div data-tip="${t("It buys this much below its prices and sells this much above; a dear market license raises it")}" style="margin-left:12px">${t("Market margin")}: ${rn(Markets.getMarginRate(market) * 100, 1)}%</div>`;
 
   renderEditorPagination(ensureEl("marketOverviewSummary"), view, marketOverviewTable.goto);
-  Dialog.update(dialogId, { width: "fit-content", position });
+  Dialog.update(dialogId, { position });
 }
 
 function toggleRelocateMarket(): void {

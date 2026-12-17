@@ -14,6 +14,7 @@ import type { LegendItem } from "@/types/legend";
 import { Dialog } from "@/ui/dialog/dialog";
 import { noteIcon } from "@/ui/dialog/dialog-helpers";
 import { applyLineHighlighting } from "@/ui/dialog/highlighting";
+import { bindColumnSorting, sortDataByColumns } from "@/ui/dialog/sorting";
 import { dialogState } from "@/ui/dialog/state";
 import {
   type EditorColumn,
@@ -40,22 +41,31 @@ let filterState: { search: string };
 
 type ZoneRow = { zone: Zone; area: number; rural: number; urban: number; population: number };
 const columns: EditorColumn<ZoneRow>[] = [
-  { key: "description", label: t("Description"), width: "13em", permanent: true },
-  { key: "type", label: t("Type"), width: "7em" },
-  { key: "cells", label: t("Cells"), width: "5em" },
-  { key: "area", label: t("Area"), width: "7em" },
-  { key: "population", label: t("Population"), width: "6em" },
+  {
+    key: "description",
+    label: t("Description"),
+    width: "13em",
+    permanent: true,
+    sortBy: row => row.zone.name || "",
+    sortType: "alpha"
+  },
+  { key: "type", label: t("Type"), width: "7em", sortBy: row => row.zone.type || "", sortType: "alpha" },
+  { key: "cells", label: t("Cells"), width: "5em", sortBy: row => row.zone.cells.length },
+  { key: "area", label: t("Area"), width: "7em", sortBy: row => row.area },
+  { key: "population", label: t("Population"), width: "6em", sortBy: row => row.population },
   {
     key: "tags",
     label: t("Tags"),
     width: "10em",
-    hidden: true
+    hidden: true,
+    sortBy: row => Tags.format(row.zone.tags),
+    sortType: "alpha"
   },
-  { key: "note", width: "1.1em" },
-  { key: "reorder", width: "1.1em" },
-  { key: "focus", width: "1.1em" },
-  { key: "visibility", width: "1.1em" },
-  { key: "remove", width: "1.4em", permanent: true }
+  { key: "note", width: "1.1em", sortBy: row => row.zone.i },
+  { key: "reorder", width: "1.1em", sortBy: row => pack.zones.indexOf(row.zone) },
+  { key: "focus", width: "1.1em", sortBy: row => row.zone.i },
+  { key: "visibility", width: "1.1em", sortBy: row => (row.zone.hidden ? 1 : 0) },
+  { key: "remove", width: "1.4em", permanent: true, sortBy: row => row.zone.i }
 ];
 const zonesTable = initEditorTable<ZoneRow>({ dialogId, getData: getZonesData, onUpdate: renderZonesPage });
 
@@ -73,6 +83,8 @@ function open(): void {
 
   Dialog.open("zonesEditor", {
     title: t("Zones Editor"),
+    width: 1000,
+    resizable: false,
     onClose: closeZonesEditor,
     position
   });
@@ -80,9 +92,8 @@ function open(): void {
 
 function renderDialog(): void {
   Dialog.destroy("zonesEditor");
-  const editorHtml = /* html */ `<div id="zonesEditor" class="dialog stable editorDialog">
-      ${renderEditorHeader({ dialogId, columns })}
-      <div id="zonesBodySection" class="table" data-type="absolute"></div>
+  const editorHtml = /* html */ `<div id="zonesEditor" class="dialog stable editorDialog tableEditorDialog">
+      <div id="zonesBodySection" class="table" data-type="absolute">${renderEditorHeader({ dialogId, columns })}</div>
       <div id="zonesFilters" class="editorFilters">
         <label for="zonesSearch" data-tip="${t("Filter by description, type, or tag")}">
           ${t("Search")}: <input id="zonesSearch" type="search" />
@@ -103,7 +114,7 @@ function renderDialog(): void {
           ${t("Population")}:&nbsp;<span id="zonesFooterPopulation">0</span>
         </div>
       </div>
-      <div id="zonesBottom">
+      <div id="zonesBottom" class="editorToolbar">
         <button id="zonesEditorRefresh" data-tip="${t("Refresh")}" class="icon-cw"></button>
         <button id="zonesEditStyle" data-tip="${t("Edit style in Style Editor")}" class="icon-adjust"></button>
         <button
@@ -124,10 +135,11 @@ function renderDialog(): void {
     </div>`;
   ensureEl("dialogs").insertAdjacentHTML("beforeend", editorHtml);
   ensureEl<HTMLInputElement>("zonesSearch").value = filterState.search;
+  bindColumnSorting(dialogId, zonesTable.reset);
   initColumnVisibility({
     dialogId,
     columns,
-    onUpdate: () => Dialog.update(dialogId, { width: "fit-content", position })
+    onUpdate: () => Dialog.update(dialogId, { position })
   });
   applyLineHighlighting("zonesEditor", ({ target }) => {
     const zone = target.closest<SVGElement>("#zones [id^='zone']");
@@ -223,11 +235,12 @@ function getZonesData(): ZoneRow[] {
   if (search) {
     zones = zones.filter(zone => Tags.matches(search, zone.name, zone.tags, [zone.type]));
   }
-  return zones.map(zone => {
+  const rows = zones.map(zone => {
     const area = getArea(sum(zone.cells.map(cell => pack.cells.area[cell])));
     const [rural, urban] = getZonePopulation(zone);
     return { zone, area, rural, urban, population: rn(rural + urban) };
   });
+  return sortDataByColumns(dialogId, rows, columns);
 }
 
 /** Rural and urban people of a zone */
@@ -283,7 +296,10 @@ function renderZonesPage(view: TableView<ZoneRow>): void {
     }
   );
 
-  body.innerHTML = lines.join("");
+  body.querySelectorAll(":scope > .states").forEach(el => {
+    el.remove();
+  });
+  body.insertAdjacentHTML("beforeend", lines.join(""));
 
   // update footer
   const footerArea = ensureEl("zonesFooterArea");
@@ -305,7 +321,7 @@ function renderZonesPage(view: TableView<ZoneRow>): void {
     el.addEventListener("mouseleave", zoneHighlightOff);
   });
 
-  Dialog.update(dialogId, { width: "fit-content", position });
+  Dialog.update(dialogId, { position });
 }
 
 function zoneHighlightOn(this: HTMLElement): void {

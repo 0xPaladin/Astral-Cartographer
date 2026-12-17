@@ -9,6 +9,7 @@ import { Factions } from "@/model/political/factions-generator";
 import { getCellPoint } from "@/model/story/journeys/journey-places";
 import { clearLivingToasts, drawLivingOverlay, removeLivingOverlay } from "@/renderers/draw-living-overlay";
 import { Layers } from "@/renderers/layers";
+import { Csv } from "@/services/io/csv";
 import type {
   LivingNewsItem,
   PlanActor,
@@ -50,7 +51,7 @@ interface PlanFilters {
 const DEFAULT_FILTERS: PlanFilters = { search: "", type: "all", standby: false, armies: true, lastSeason: false };
 
 const columns: EditorColumn<PlannedRow>[] = [
-  { key: "locate", width: "1.2em", permanent: true },
+  { key: "locate", width: "1.2em", permanent: true, sortBy: row => actorName(row), sortType: "alpha" },
   { key: "actor", label: t("Actor"), width: "13em", permanent: true, sortBy: actorName, sortType: "alpha" },
   { key: "type", label: t("Type"), width: "10em", sortBy: actorType, sortType: "alpha" },
   { key: "action", label: t("Action"), width: "13em", sortBy: row => row.action, sortType: "alpha" },
@@ -74,8 +75,8 @@ const columns: EditorColumn<PlannedRow>[] = [
   },
   { key: "origin", label: t("Origin"), width: "5em", sortBy: row => row.origin, sortType: "alpha" },
   { key: "status", label: t("Status"), width: "3.5em", sortBy: row => row.status ?? "", sortType: "alpha" },
-  { key: "edit", width: "3em" },
-  { key: "actions", width: "1.4em", permanent: true }
+  { key: "edit", width: "3em", sortBy: row => row.action, sortType: "alpha" },
+  { key: "actions", width: "1.4em", permanent: true, sortBy: row => row.score }
 ];
 
 const table = initEditorTable<PlannedRow>({ dialogId, getData: getRows, onUpdate: renderPage });
@@ -98,7 +99,13 @@ function open(): void {
 
   renderDialog();
   table.reset();
-  Dialog.open(dialogId, { title: t("Living World — Action Plan"), onClose: close, position });
+  Dialog.open(dialogId, {
+    title: t("Living World — Action Plan"),
+    width: 1000,
+    resizable: false,
+    onClose: close,
+    position
+  });
   drawLivingOverlay();
 }
 
@@ -134,12 +141,11 @@ function renderDialog(): void {
     "beforeend",
     /* html */ `
     <style>
-      #${dialogId} { width: min(960px, calc(100vw - 24px)); }
       #${dialogId} #livingPlanBand {
         display: flex;
         flex-direction: column;
         gap: 0.4em;
-        max-height: 42vh;
+        max-height: 22vh;
         overflow-y: auto;
         border-top: 1px solid rgba(0, 0, 0, 0.15);
         padding: 0.45em;
@@ -180,9 +186,14 @@ function renderDialog(): void {
       #${dialogId} .livingNewsEmpty { color: #666; font-style: italic; padding: 0.7em 1em; background: #ffffff; }
       #${dialogId} .livingStatus { color: #5e4fa2; font-size: 0.85em; }
     </style>
-    <div id="${dialogId}" class="dialog stable editorDialog">
-      ${renderEditorHeader({ dialogId, columns })}
-      <div id="livingPlanBody" class="table" data-type="absolute" style="max-height: 38vh; overflow-y: auto;"></div>
+    <div id="${dialogId}" class="dialog stable editorDialog tableEditorDialog">
+      <div id="livingPlanTopBar" class="editorTopBar">
+        <select id="livingPlanAddActor" data-tip="${t("Who acts")}" style="max-width: 14em;"></select>
+        <select id="livingPlanAddKind" data-tip="${t("What they do")}"></select>
+        <select id="livingPlanAddTarget" data-tip="${t("Aim of the action")}"></select>
+        <button id="livingPlanAdd" type="button" class="btn" data-tip="${t("Queue the action for the coming season")}">${t("+ Order")}</button>
+      </div>
+      <div id="livingPlanBody" class="table" data-type="absolute">${renderEditorHeader({ dialogId, columns })}</div>
       <div id="livingPlanFilters" class="editorFilters" data-tip="${t("Apply a filter")}">
         <label for="livingPlanSearch">${t("Search")}: <input id="livingPlanSearch" type="search" /></label>
         <label for="livingPlanTypeFilter">${t("Type")}:
@@ -195,22 +206,23 @@ function renderDialog(): void {
             <option value="world">${t("World")}</option>
           </select>
         </label>
-        <input id="livingPlanArmies" class="checkbox" type="checkbox" />
-        <label for="livingPlanArmies" class="checkbox-label" data-tip="${t("Show the army rows marching, sieging and holding")}">${t("Show army rows")}</label>
-        <input id="livingPlanStandby" class="checkbox" type="checkbox" />
-        <label for="livingPlanStandby" class="checkbox-label" data-tip="${t("Rows waiting on the bench: promote one to act this season")}">${t("Show standby rows")}</label>
-        <input id="livingPlanLastSeason" class="checkbox" type="checkbox" />
-        <label for="livingPlanLastSeason" class="checkbox-label" data-tip="${t("Include the season that just resolved, with its outcomes")}">${t("Show last season")}</label>
+        <label for="livingPlanArmies" class="checkbox-label" data-tip="${t("Show the army rows marching, sieging and holding")}"><input id="livingPlanArmies" class="native" type="checkbox" /> ${t("Show army rows")}</label>
+        <label for="livingPlanStandby" class="checkbox-label" data-tip="${t("Rows waiting on the bench: promote one to act this season")}"><input id="livingPlanStandby" class="native" type="checkbox" /> ${t("Show standby rows")}</label>
+        <label for="livingPlanLastSeason" class="checkbox-label" data-tip="${t("Include the season that just resolved, with its outcomes")}"><input id="livingPlanLastSeason" class="native" type="checkbox" /> ${t("Show last season")}</label>
       </div>
-      <div id="livingPlanFooter" class="totalLine" style="display: flex; justify-content: space-between; align-items: center; padding: 6px; gap: 6px; flex-wrap: wrap;">
+      <div id="livingPlanFooter" class="totalLine" style="justify-content: space-between; gap: 6px;">
+        <button id="livingPlanDate" type="button" data-tip="${t("Open the Legends browser")}"></button>
+        <span id="livingPlanEschaton" style="font-weight: bold; color: #6a4c93; cursor: default;"></span>
+      </div>
+      <div id="livingPlanBottom" class="editorToolbar" style="justify-content: space-between;">
         <div style="display: flex; gap: 4px; align-items: center;">
+          <button id="livingPlanRefresh" type="button" class="icon-cw" data-tip="${t("Refresh")}"></button>
+          <button id="livingPlanExport" type="button" class="icon-download" data-tip="${t("Save data as a CSV file")}"></button>
           <button id="livingPlanPause" type="button" class="pressed" data-tip="${t("Pause the seasons")}">❚❚</button>
           <button id="livingPlanStep" type="button" data-tip="${t("Step one season")}">⏵</button>
           <button id="livingPlanStepYear" type="button" data-tip="${t("Step one year")}">⏩</button>
           <button id="livingPlanPlay" type="button" data-tip="${t("Play one season per second")}">▶</button>
           <button id="livingPlanPlay4" type="button" data-tip="${t("Play four seasons per second")}">▶▶</button>
-          <button id="livingPlanDate" type="button" data-tip="${t("Open the Legends browser")}"></button>
-          <span id="livingPlanEschaton" style="font-weight: bold; color: #6a4c93; cursor: default;"></span>
         </div>
         <div style="display: flex; gap: 4px; align-items: center;">
           <label for="livingPlanBeats" data-tip="${t("Notable actions the director may plan per season")}">${t("Beats per season")}:
@@ -218,12 +230,6 @@ function renderDialog(): void {
           </label>
           <button id="livingPlanReplan" type="button" class="btn" data-tip="${t("Ask the director to plan the season again")}">${t("Re-plan")}</button>
           <button id="livingPlanScripts" type="button" class="btn" data-tip="${t("Open the Living World phase scripts")}">${t("Scripts")}</button>
-        </div>
-        <div style="display: flex; gap: 4px; align-items: center;">
-          <select id="livingPlanAddActor" data-tip="${t("Who acts")}" style="max-width: 12em;"></select>
-          <select id="livingPlanAddKind" data-tip="${t("What they do")}"></select>
-          <select id="livingPlanAddTarget" data-tip="${t("Aim of the action")}"></select>
-          <button id="livingPlanAdd" type="button" class="btn" data-tip="${t("Queue the action for the coming season")}">${t("+ Order")}</button>
         </div>
       </div>
       <div id="livingPlanBand">
@@ -235,6 +241,24 @@ function renderDialog(): void {
 
   initColumnVisibility({ dialogId, columns, onUpdate: () => table.refresh() });
   bindColumnSorting(dialogId, () => table.reset());
+  ensureEl("livingPlanRefresh").addEventListener("click", refresh);
+  ensureEl("livingPlanExport").addEventListener("click", () => {
+    const rows = getRows().map(row => [
+      actorName(row),
+      actorType(row),
+      row.action,
+      row.label,
+      Math.round(progressShare(row) * 100),
+      row.score,
+      row.origin,
+      row.status ?? ""
+    ]);
+    Csv.download(
+      "Living_Action_Plan",
+      ["Actor", "Type", "Action", "Target", "Progress %", "Priority", "Origin", "Status"],
+      rows
+    );
+  });
 
   ensureEl<HTMLInputElement>("livingPlanSearch").addEventListener("input", function () {
     filterState.search = this.value;
@@ -302,7 +326,10 @@ function renderPage(view: TableView<PlannedRow>): void {
   renderNews(Living.getState().recentNews ?? []);
   renderEschaton();
 
-  container.innerHTML = view.rows.map(renderRow).join("");
+  container.querySelectorAll(":scope > .states").forEach(el => {
+    el.remove();
+  });
+  container.insertAdjacentHTML("beforeend", view.rows.map(renderRow).join(""));
 }
 
 // ---------------------------------------------------------------- bottom band

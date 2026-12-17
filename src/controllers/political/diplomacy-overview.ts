@@ -33,7 +33,6 @@ const columns: EditorColumn<State>[] = [
   {
     key: "name",
     label: t("State"),
-    width: "15em",
     permanent: true,
     sortBy: state => state.fullName || state.name,
     sortType: "alpha"
@@ -41,7 +40,6 @@ const columns: EditorColumn<State>[] = [
   {
     key: "relations",
     label: t("Relations"),
-    width: "7.5em",
     permanent: true,
     sortBy: state => state.diplomacy?.[selectedDiplomacyId] ?? "",
     sortType: "alpha"
@@ -82,7 +80,8 @@ function open(): void {
 
   Dialog.open(dialogId, {
     title: t("Diplomacy Overview"),
-    width: "fit-content",
+    width: 1000,
+    resizable: false,
     onClose: closeDiplomacyOverview,
     position
   });
@@ -90,9 +89,8 @@ function open(): void {
 
 function renderDialog(): void {
   Dialog.destroy(dialogId);
-  const editorHtml = /* html */ `<div id="${dialogId}" class="dialog stable editorDialog">
-      ${renderEditorHeader({ dialogId, columns })}
-      <div id="diplomacyBodySection" class="table"></div>
+  const editorHtml = /* html */ `<div id="${dialogId}" class="dialog stable editorDialog tableEditorDialog">
+      <div id="diplomacyBodySection" class="table">${renderEditorHeader({ dialogId, columns })}</div>
       <div id="diplomacyFooter" class="totalLine"><div>${t("States")}: <span id="diplomacyFooterStates">0</span></div></div>
       <div id="diplomacyBottom" class="editorToolbar">
         <button id="diplomacyOverviewRefresh" data-tip="${t("Refresh")}" class="icon-cw"></button>
@@ -117,7 +115,7 @@ function renderDialog(): void {
   initColumnVisibility({
     dialogId,
     columns,
-    onUpdate: () => Dialog.update(dialogId, { width: "fit-content", position })
+    onUpdate: () => Dialog.update(dialogId, { position })
   });
 
   ensureEl("diplomacyOverviewRefresh").addEventListener("click", refreshDiplomacyOverview);
@@ -194,7 +192,10 @@ function renderDiplomacyPage(view: TableView<State>): void {
       </div>
     </div>`;
   }
-  body.innerHTML = lines;
+  body.querySelectorAll(":scope > .states").forEach(el => {
+    el.remove();
+  });
+  body.insertAdjacentHTML("beforeend", lines);
 
   // add listeners
   body.querySelectorAll("div.states").forEach(el => {
@@ -206,7 +207,7 @@ function renderDiplomacyPage(view: TableView<State>): void {
 
   ensureEl("diplomacyFooterStates").textContent = String(view.all.length + 1);
   renderEditorPagination(ensureEl("diplomacyFooter"), view, diplomacyTable.goto);
-  Dialog.update(dialogId, { width: "fit-content", position });
+  Dialog.update(dialogId, { position });
 }
 
 function stateHighlightOn(event: Event): void {

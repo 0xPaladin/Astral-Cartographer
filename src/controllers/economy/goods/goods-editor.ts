@@ -50,7 +50,7 @@ const position = { my: "right top", at: "right-10 top+10", of: "svg" };
 let filterState: { search: string };
 
 const columns: EditorColumn<Good>[] = [
-  { key: "display", width: "1.6em" },
+  { key: "display", width: "1.6em", sortBy: good => (good.visible ? 1 : 0) },
   { key: "name", label: t("Name"), width: "10em", permanent: true, sortBy: good => good.name, sortType: "alpha" },
   {
     key: "type",
@@ -131,9 +131,9 @@ const columns: EditorColumn<Good>[] = [
     sortBy: good => Tags.format(good.tags),
     sortType: "alpha"
   },
-  { key: "note", width: "1.1em" },
-  { key: "edit", width: "1.1em" },
-  { key: "remove", width: "1.4em", permanent: true }
+  { key: "note", width: "1.1em", sortBy: good => good.i },
+  { key: "edit", width: "1.1em", sortBy: good => good.i },
+  { key: "remove", width: "1.4em", permanent: true, sortBy: good => good.i }
 ];
 const goodsTable = initEditorTable<Good>({ dialogId, getData: getGoodsData, onUpdate: renderGoodsPage });
 
@@ -177,6 +177,8 @@ function open(goodId?: number): void {
 
   Dialog.open("goodsEditor", {
     title: t("Goods Editor"),
+    width: 1000,
+    resizable: false,
     onClose: closeGoodsEditor,
     position
   });
@@ -211,9 +213,8 @@ function refreshEditor() {
 
 function renderDialog(): void {
   Dialog.destroy("goodsEditor");
-  const editorHtml = /* html */ `<div id="goodsEditor" class="dialog stable editorDialog">
-      ${renderEditorHeader({ dialogId, columns })}
-      <div id="goodsBody" class="table" style="max-height: 50vh;" data-type="absolute"></div>
+  const editorHtml = /* html */ `<div id="goodsEditor" class="dialog stable editorDialog tableEditorDialog">
+      <div id="goodsBody" class="table" data-type="absolute">${renderEditorHeader({ dialogId, columns })}</div>
       <div id="goodsFilters" class="editorFilters">
         <label for="goodsSearch" data-tip="${t("Filter by name or tag")}">${t("Search")}: <input id="goodsSearch" type="search" autocomplete="off" /></label>
       </div>
@@ -222,7 +223,7 @@ function renderDialog(): void {
         <div data-tip="${t("Total units produced daily by all cells and burgs")}" style="margin-left: 12px">${t("Produced")}:&nbsp;<span id="goodsProduced">0</span></div>
         <div data-tip="${t("Units left in stock across all markets")}" style="margin-left: 12px">${t("Stock")}:&nbsp;<span id="goodsStock">0</span></div>
       </div>
-      <div id="goodsBottom">
+      <div id="goodsBottom" class="editorToolbar">
         <button id="goodsEditorRefresh" data-tip="${t("Refresh")}" class="icon-cw"></button>
         <button
           id="goodsPercentage"
@@ -249,11 +250,12 @@ function renderDialog(): void {
   ensureEl(`${dialogId}Header`).querySelector<HTMLElement>('[data-col="display"]')!.innerHTML = /* html */ `<input
     type="checkbox" data-tip="${t("Select or clear all filtered goods")}" class="native" id="goodsDisplayAll"
     style="margin: 0; width: 1.2em;" />`;
+  ensureEl("goodsDisplayAll").addEventListener("click", event => event.stopPropagation());
   bindColumnSorting(dialogId, goodsTable.reset);
   initColumnVisibility({
     dialogId,
     columns,
-    onUpdate: () => Dialog.update(dialogId, { width: "fit-content", position })
+    onUpdate: () => Dialog.update(dialogId, { position })
   });
 
   ensureEl("goodsSearch").addEventListener("input", onSearchInput);
@@ -354,7 +356,10 @@ function renderGoodsPage(view: TableView<Good>) {
       </div>`;
     })
     .join("");
-  body.innerHTML = lines || t("No goods available");
+  body.querySelectorAll(":scope > .states, :scope > .empty").forEach(el => {
+    el.remove();
+  });
+  body.insertAdjacentHTML("beforeend", lines || `<div class="empty">${t("No goods available")}</div>`);
 
   ensureEl("goodsNumber").innerHTML = String(options.map.goods.length);
   ensureEl("goodsProduced").innerHTML = String(rn(totalProduced));
@@ -386,7 +391,7 @@ function renderGoodsPage(view: TableView<Good>) {
   });
 
   updateDisplayAllCheckbox();
-  Dialog.update(dialogId, { width: "fit-content", position });
+  Dialog.update(dialogId, { position });
 }
 
 type Producer = { type: string; name: string; units: number; x: number; y: number };

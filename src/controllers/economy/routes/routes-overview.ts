@@ -29,7 +29,7 @@ const position = { my: "right top", at: "right-10 top+10", of: "svg" };
 let filterState: { search: string };
 
 const columns: EditorColumn<Route>[] = [
-  { key: "locate", width: "1.4em", permanent: true },
+  { key: "locate", width: "1.4em", permanent: true, sortBy: route => route.i },
   {
     key: "name",
     label: t("Route"),
@@ -60,9 +60,9 @@ const columns: EditorColumn<Route>[] = [
     sortBy: route => Tags.format(route.tags),
     sortType: "alpha"
   },
-  { key: "edit", width: "1.1em" },
-  { key: "lock", width: "1.1em" },
-  { key: "remove", width: "1.4em", permanent: true }
+  { key: "edit", width: "1.1em", sortBy: route => route.i },
+  { key: "lock", width: "1.1em", sortBy: route => (route.lock ? 1 : 0) },
+  { key: "remove", width: "1.4em", permanent: true, sortBy: route => route.i }
 ];
 
 function getFilteredRoutes(): Route[] {
@@ -96,7 +96,8 @@ function open(): void {
 
   Dialog.open(dialogId, {
     title: t("Routes Overview"),
-    width: "fit-content",
+    width: 1000,
+    resizable: false,
     position,
     onClose: closeRoutesOverview
   });
@@ -105,7 +106,7 @@ function open(): void {
 function renderDialog(): void {
   Dialog.destroy("routesOverview");
 
-  const html = /* html */ `<div id="routesOverview" class="dialog stable editorDialog">
+  const html = /* html */ `<div id="routesOverview" class="dialog stable editorDialog tableEditorDialog">
     <div id="routesBody" class="table">${renderEditorHeader({ dialogId, columns })}</div>
     <div id="routesFilters" class="editorFilters">
       <label for="routesSearch" data-tip="${t("Filter by name, group, or tag")}">${t("Search")}: <input id="routesSearch" type="search" /></label>
@@ -133,7 +134,7 @@ function renderDialog(): void {
   initColumnVisibility({
     dialogId,
     columns,
-    onUpdate: () => Dialog.update(dialogId, { width: "fit-content", position })
+    onUpdate: () => Dialog.update(dialogId, { position })
   });
   ensureEl("routesCreateNew").addEventListener("click", createNewRoute);
   ensureEl("routesGroupsEdit").addEventListener("click", () => void Controllers.RouteGroupsEditor.open());

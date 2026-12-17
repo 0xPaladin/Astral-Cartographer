@@ -84,14 +84,14 @@ function openSheet(
   Dialog.destroy(id);
   ensureEl("dialogs").insertAdjacentHTML(
     "beforeend",
-    `<div id="${id}" class="dialog stable editorDialog"><div class="editorMount"></div></div>`
+    `<div id="${id}" class="dialog stable editorDialog tableEditorDialog"><div class="editorMount"></div></div>`
   );
   const mountEl = ensureEl(id).querySelector<HTMLElement>(".editorMount")!;
   const panel = mount(mountEl);
   Dialog.open(id, {
     title,
-    width: "fit-content",
-    resizable: true,
+    width: 1000,
+    resizable: false,
     position: POSITION,
     onClose: () => panel.destroy()
   });
@@ -115,7 +115,7 @@ interface GoodsRow {
 }
 
 const goodsColumns: EditorColumn<GoodsRow>[] = [
-  { key: "icon", width: "2.2em", permanent: true },
+  { key: "icon", width: "2.2em", permanent: true, sortBy: row => row.good.name, sortType: "alpha" },
   {
     key: "name",
     label: t("Good"),
@@ -144,7 +144,7 @@ const goodsColumns: EditorColumn<GoodsRow>[] = [
 ];
 
 const wildlandGoodsColumns: EditorColumn<GoodsRow>[] = [
-  { key: "icon", width: "2.2em", permanent: true },
+  { key: "icon", width: "2.2em", permanent: true, sortBy: row => row.good.name, sortType: "alpha" },
   {
     key: "name",
     label: t("Good"),
@@ -303,6 +303,7 @@ export function mountRegionGoodsPanel(
     renderEditorPagination(ensureEl("regionGoodsFooter"), view, table.goto);
   };
 
+  container.classList.add("tableEditorDialog");
   container.innerHTML = /* html */ `
     <div id="regionGoodsBody" class="table">${renderEditorHeader({ dialogId: GOODS_ID, columns })}</div>
     <div class="editorFilters">
@@ -600,6 +601,7 @@ export function mountRegionMarketsPanel(
     )
   ].join("");
 
+  container.classList.add("tableEditorDialog");
   container.innerHTML = /* html */ `
     <div id="regionMarketsBody" class="table">${renderEditorHeader({ dialogId: MARKETS_ID, columns })}</div>
     <div class="editorFilters">
@@ -884,6 +886,7 @@ export function mountRegionEconomyPanel(
     )
   ].join("");
 
+  container.classList.add("tableEditorDialog");
   container.innerHTML = /* html */ `
     <div id="regionEconomyBody" class="table">${renderEditorHeader({ dialogId: ECONOMY_ID, columns })}</div>
     <div class="editorFilters">

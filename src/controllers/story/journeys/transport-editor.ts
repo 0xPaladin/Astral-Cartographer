@@ -8,7 +8,9 @@ import {
   Transports
 } from "@/model/story/journeys/transports-generator";
 import { convertSpeed, getDistanceUnit, parseSpeed } from "@/model/units";
+import { Csv } from "@/services/io/csv";
 import { Dialog } from "@/ui/dialog/dialog";
+import { bindColumnSorting, sortDataByColumns } from "@/ui/dialog/sorting";
 
 import {
   type EditorColumn,
@@ -28,16 +30,22 @@ const dialogId = "transportEditor" as const;
 const position = { my: "center", at: "center", of: "svg" };
 
 const columns: EditorColumn<Transport>[] = [
-  { key: "name", label: t("Name"), width: "14em", permanent: true },
-  { key: "speed", label: t("Speed", { context: "column" }), width: "5em" },
-  { key: "hoursPerDay", label: t("h/day"), width: "4em", tip: t("Hours of travel a day sustains with this transport") },
-  { key: "domain", label: t("Domain"), width: "5em" },
-  { key: "remove", width: "1.4em", permanent: true }
+  { key: "name", label: t("Name"), width: "14em", permanent: true, sortBy: t => t.name || "", sortType: "alpha" },
+  { key: "speed", label: t("Speed", { context: "column" }), width: "5em", sortBy: t => t.speed || 0 },
+  {
+    key: "hoursPerDay",
+    label: t("h/day"),
+    width: "4em",
+    tip: t("Hours of travel a day sustains with this transport"),
+    sortBy: t => Transports.resolveHoursPerDay(t)
+  },
+  { key: "domain", label: t("Domain"), width: "5em", sortBy: t => t.domain || "", sortType: "alpha" },
+  { key: "remove", width: "1.4em", permanent: true, sortBy: t => t.i }
 ];
 
 const typesTable = initEditorTable<Transport>({
   dialogId,
-  getData: () => Transports.all,
+  getData: () => sortDataByColumns(dialogId, Transports.all, columns),
   onUpdate: renderTypesPage
 });
 
@@ -57,13 +65,13 @@ function open(): void {
   renderDialog();
   typesTable.reset();
 
-  Dialog.open(dialogId, { title: t("Transport Types"), position, onClose: onClose });
+  Dialog.open(dialogId, { title: t("Transport Types"), width: 1000, resizable: false, position, onClose: onClose });
 }
 
 function renderDialog(): void {
   Dialog.destroy(dialogId);
 
-  const html = /* html */ `<div id="${dialogId}" class="dialog stable editorDialog">
+  const html = /* html */ `<div id="${dialogId}" class="dialog stable editorDialog tableEditorDialog">
     <div id="transportBody" class="table">${renderEditorHeader({ dialogId, columns })}</div>
 
     <div id="transportFooter" class="totalLine">
@@ -75,18 +83,33 @@ function renderDialog(): void {
       <button id="transportRefresh" data-tip="${t("Refresh")}" class="icon-cw"></button>
       <button id="transportAdd" data-tip="${t("Add")}" class="icon-plus"></button>
       <button id="transportRestore" data-tip="${t("Restore the default transport types, removing custom ones")}" class="icon-ccw"></button>
+      <button id="transportExport" data-tip="${t("Save data as a CSV file")}" class="icon-download"></button>
     </div>
   </div>`;
   ensureEl("dialogs").insertAdjacentHTML("beforeend", html);
 
+  bindColumnSorting(dialogId, typesTable.reset);
   ensureEl("transportRefresh").addEventListener("click", typesTable.refresh);
   initColumnVisibility({
     dialogId,
     columns,
-    onUpdate: () => Dialog.update(dialogId, { width: "fit-content", position })
+    onUpdate: () => Dialog.update(dialogId, { position })
   });
   ensureEl("transportAdd").addEventListener("click", addType);
   ensureEl("transportRestore").addEventListener("click", triggerDefaultsRestore);
+  ensureEl("transportExport").addEventListener("click", () => {
+    const unit = getDistanceUnit();
+    Csv.download(
+      "Transport_Types",
+      ["Name", `Speed(${unit}/h)`, "HoursPerDay", "Domain"],
+      Transports.all.map(item => [
+        item.name,
+        item.domain === "stay" ? 0 : convertSpeed(item.speed),
+        Transports.resolveHoursPerDay(item),
+        item.domain
+      ])
+    );
+  });
 }
 
 function renderTypesPage(view: TableView<Transport>): void {

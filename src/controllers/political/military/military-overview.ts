@@ -74,7 +74,8 @@ function open(): void {
 
   Dialog.open("militaryOverview", {
     title: t("Military Overview"),
-    width: "fit-content",
+    width: 1000,
+    resizable: false,
     onClose: closeMilitaryOverview,
     position
   });
@@ -83,7 +84,7 @@ function open(): void {
 function renderDialog(): void {
   columns = getMilitaryColumns();
   Dialog.destroy("militaryOverview");
-  const editorHtml = /* html */ `<div id="${dialogId}" class="dialog stable editorDialog">
+  const editorHtml = /* html */ `<div id="${dialogId}" class="dialog stable editorDialog tableEditorDialog">
       <div id="militaryBody" class="table" data-type="absolute">
         ${renderEditorHeader({ dialogId, columns })}
       </div>
@@ -180,7 +181,7 @@ function getMilitaryColumns(): EditorColumn<MilitaryRow>[] {
   }));
 
   return [
-    { key: "color", width: "1.2em", permanent: true },
+    { key: "color", width: "1.2em", permanent: true, sortBy: row => row.state.color || "", sortType: "alpha" },
     {
       key: "state",
       label: t("State"),
@@ -249,7 +250,7 @@ function getMilitaryColumns(): EditorColumn<MilitaryRow>[] {
         t("Click to sort")
       )
     },
-    { key: "regiments", width: "1.4em", permanent: true }
+    { key: "regiments", width: "1.4em", permanent: true, sortBy: row => row.state.military?.length ?? 0 }
   ];
 }
 
@@ -258,7 +259,7 @@ function bindMilitaryColumns(): void {
   initColumnVisibility({
     dialogId,
     columns,
-    onUpdate: () => Dialog.update(dialogId, { width: "fit-content", position })
+    onUpdate: () => Dialog.update(dialogId, { position })
   });
 }
 

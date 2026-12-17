@@ -103,7 +103,7 @@ let searchTimer: ReturnType<typeof setTimeout> | undefined;
 const getSystems = (): StarSystem[] => (cachedSystems ??= systemsOf());
 
 const columns: EditorColumn<StarSystem>[] = [
-  { key: "locate", width: "0.8em", permanent: true },
+  { key: "locate", width: "0.8em", permanent: true, sortBy: system => system.id },
   {
     key: "name",
     label: t("System"),
@@ -320,9 +320,9 @@ const columns: EditorColumn<StarSystem>[] = [
     sortBy: system => system.tags.join(", "),
     sortType: "alpha"
   },
-  { key: "edit", width: "1.1em" },
-  { key: "lock", width: "1.1em" },
-  { key: "remove", width: "1.4em", permanent: true }
+  { key: "edit", width: "1.1em", sortBy: system => system.id },
+  { key: "lock", width: "1.1em", sortBy: system => (pack.burgs[system.id]?.lock ? 1 : 0) },
+  { key: "remove", width: "1.4em", permanent: true, sortBy: system => system.id }
 ];
 
 const systemsTable = initEditorTable<StarSystem>({
@@ -345,6 +345,8 @@ function open(): void {
 
   Dialog.open(dialogId, {
     title: t("Star Systems"),
+    width: 1000,
+    resizable: false,
     onClose: closeStarSystems,
     position
   });
@@ -353,7 +355,7 @@ function open(): void {
 function renderDialog(): void {
   Dialog.destroy(dialogId);
 
-  const html = /* html */ `<div id="${dialogId}" class="dialog stable editorDialog">
+  const html = /* html */ `<div id="${dialogId}" class="dialog stable editorDialog tableEditorDialog">
     <div id="astralBody" class="table">${renderEditorHeader({ dialogId, columns })}</div>
     <div id="astralFilters" data-tip="${t("Apply a filter")}" class="editorFilters">
       <label for="astralSearch" data-tip="${t("Filter by name, class, world type, trait, reason, tag, state or culture")}"

@@ -179,18 +179,14 @@ export function openSystemOrganizationsEditor(controller: AstralShellController,
   Dialog.destroy(dialogId);
   (findEl("dialogs") ?? document.body).insertAdjacentHTML(
     "beforeend",
-    `<div id="${dialogId}" class="dialog editorDialog"></div>`
+    `<div id="${dialogId}" class="dialog editorDialog tableEditorDialog"></div>`
   );
   const mountEl = ensureEl(dialogId);
   const panel = mountSystemOrganizationsEditorPanel(controller, mountEl);
   Dialog.open(dialogId, {
     title: t("System Organizations (10×)"),
-    width: "90vw",
-    minWidth: 640,
-    maxWidth: Math.round((window.innerWidth || 1200) * 0.95),
-    height: "auto",
-    maxHeight: Math.round((window.innerHeight || 800) * 0.9),
-    resizable: true,
+    width: 1000,
+    resizable: false,
     position: DIALOG_POSITION,
     onClose: () => {
       panel.destroy();
@@ -262,6 +258,7 @@ export function mountSystemOrganizationsEditorPanel(
   };
   const defaultCatalogNote = catalogNote();
 
+  container.classList.add("tableEditorDialog");
   container.innerHTML = /* html */ `
     <style>
       #systemFactionsEditor .header,
@@ -270,7 +267,7 @@ export function mountSystemOrganizationsEditorPanel(
         padding: 0.15em 0.35em;
       }
     </style>
-    <div id="systemFactionsAddRow" style="display:flex; flex-wrap:wrap; gap:6px; align-items:center; width:100%; max-width:none; margin-bottom:6px; padding-bottom:6px; border-bottom:1px solid var(--ac-border, #334155);">
+    <div id="systemFactionsAddRow" class="editorTopBar">
       <input type="text" data-sys-org-new-name placeholder="${t("Organization name")}" style="flex: 1 1 11em; min-width:0;" />
       <select data-sys-org-new-archetype style="flex: 1.5 1 13em; min-width:0;">
         <option value="">${t("Custom organization")}</option>
@@ -283,19 +280,22 @@ export function mountSystemOrganizationsEditorPanel(
       <select data-sys-org-new-anchor style="flex: 1.5 1 14em; min-width:0;"></select>
       <button type="button" class="astral-btn astral-btn--primary" data-sys-org-add>${t("+ Create")}</button>
       <span class="boMuted" data-sys-org-catalog-note style="font-size:0.8em;">${escapeHtml(defaultCatalogNote)}</span>
-      <div style="margin-left: auto; display: flex; gap: 4px; align-items: center;">
-        <button type="button" class="boTogglePill active" data-sys-org-filter="all">${t("All")}</button>
-        <button type="button" class="boTogglePill" data-sys-org-filter="region">${t("Regions")}</button>
-        <button type="button" class="boTogglePill" data-sys-org-filter="node">${t("Non-Planetoids / Nodes")}</button>
-        <button type="button" data-sys-org-reset title="${t("Regenerate unlocked organizations")}">${t("Reset")}</button>
-        <button type="button" data-sys-org-export class="icon-download" title="${t("Export CSV")}"></button>
-      </div>
     </div>
-    <div class="table" data-sys-org-table style="max-width:none; width:100%; overflow-x:auto;">
+    <div class="table" data-sys-org-table>
       <div data-sys-org-header></div>
       <div data-sys-org-rows></div>
     </div>
+    <div class="editorFilters">
+      <button type="button" class="boTogglePill active" data-sys-org-filter="all">${t("All")}</button>
+      <button type="button" class="boTogglePill" data-sys-org-filter="region">${t("Regions")}</button>
+      <button type="button" class="boTogglePill" data-sys-org-filter="node">${t("Non-Planetoids / Nodes")}</button>
+    </div>
     <div class="totalLine" data-sys-org-pagination></div>
+    <div class="editorToolbar">
+      <button type="button" data-sys-org-refresh class="icon-cw" data-tip="${t("Refresh")}"></button>
+      <button type="button" data-sys-org-reset title="${t("Regenerate unlocked organizations")}">${t("Reset")}</button>
+      <button type="button" data-sys-org-export class="icon-download" data-tip="${t("Save data as a CSV file")}"></button>
+    </div>
   `;
 
   const anchorSelect = container.querySelector<HTMLSelectElement>("[data-sys-org-new-anchor]")!;
@@ -374,6 +374,10 @@ export function mountSystemOrganizationsEditorPanel(
 
   const onClick = (event: Event) => {
     const target = event.target as HTMLElement;
+    if (target.closest("[data-sys-org-refresh]")) {
+      table.refresh();
+      return;
+    }
     const filterBtn = target.closest<HTMLElement>("[data-sys-org-filter]");
     if (filterBtn?.dataset.sysOrgFilter) {
       anchorFilter = filterBtn.dataset.sysOrgFilter as AnchorFilter;

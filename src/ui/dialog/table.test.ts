@@ -244,6 +244,40 @@ describe("buildTracks", () => {
   it("falls back to a flexible min-content track for a column with no declared width", () => {
     expect(buildTracks([{ key: "x" }], new Set())).toBe("minmax(min-content, 1fr)");
   });
+
+  it("ignores declared width minimums when ignoreMinWidth is enabled", () => {
+    expect(buildTracks(COLUMNS, new Set(), true)).toBe(
+      "min-content minmax(min-content, 1fr) minmax(min-content, 1fr) minmax(min-content, 1fr) min-content"
+    );
+  });
+
+  it("uses measured max min-content pixels for every visible column when provided", () => {
+    const px = new Map([
+      ["locate", 22],
+      ["name", 145],
+      ["group", 90],
+      ["length", 72],
+      ["actions", 36]
+    ]);
+    expect(buildTracks(COLUMNS, new Set(), px, true)).toBe(
+      "22px minmax(145px, 145fr) minmax(90px, 90fr) minmax(72px, 72fr) 36px"
+    );
+    expect(buildTracks(COLUMNS, new Set(), px, false)).toBe("22px 145px 90px 72px 36px");
+  });
+
+  it("keeps labeled icon columns compact instead of stretching with fr", () => {
+    const cols: EditorColumn[] = [
+      { key: "name", label: "Marker" },
+      { key: "pin", label: "Pin", icon: "icon-pin" },
+      { key: "lock", label: "Lock", icon: "icon-lock" }
+    ];
+    const px = new Map([
+      ["name", 120],
+      ["pin", 24],
+      ["lock", 24]
+    ]);
+    expect(buildTracks(cols, new Set(), px, true)).toBe("minmax(120px, 120fr) 24px 24px");
+  });
 });
 
 describe("getLastVisibleIndex", () => {

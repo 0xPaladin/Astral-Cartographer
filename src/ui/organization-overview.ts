@@ -14,8 +14,8 @@ export const ORGANIZATION_OVERVIEW_COL_WIDTH = "6.5em";
 
 export function organizationOverviewColumns(includeParent = false): EditorColumn<Faction>[] {
   const cols: EditorColumn<Faction>[] = [
-    { key: "locate", width: "1.4em", permanent: true },
-    { key: "color", width: "1.4em", permanent: true },
+    { key: "locate", width: "1.4em", permanent: true, sortBy: f => f.i, sortType: "number" },
+    { key: "color", width: "1.4em", permanent: true, sortBy: f => f.color || "", sortType: "alpha" },
     {
       key: "name",
       label: t("Organization"),
@@ -24,7 +24,7 @@ export function organizationOverviewColumns(includeParent = false): EditorColumn
       sortBy: f => f.name || "",
       sortType: "alpha"
     },
-    { key: "icon", width: "1.8em" },
+    { key: "icon", width: "1.8em", sortBy: f => f.type || "", sortType: "alpha" },
     {
       key: "category",
       label: t("Category"),
@@ -130,7 +130,10 @@ export function organizationOverviewColumns(includeParent = false): EditorColumn
       sortType: "number"
     });
   }
-  cols.push({ key: "details", width: "1.4em" }, { key: "remove", width: "1.4em", permanent: true });
+  cols.push(
+    { key: "details", width: "1.4em", sortBy: f => f.i, sortType: "number" },
+    { key: "remove", width: "1.4em", permanent: true, sortBy: f => f.i, sortType: "number" }
+  );
   return cols;
 }
 

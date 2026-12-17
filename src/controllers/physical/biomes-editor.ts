@@ -93,9 +93,9 @@ const columns: EditorColumn<Biome>[] = [
       return statistics ? statistics.rural + statistics.urban : 0;
     }
   },
-  { key: "note", width: "1.1em" },
-  { key: "wiki", width: "1.1em" },
-  { key: "remove", width: "1.4em", permanent: true }
+  { key: "note", width: "1.1em", sortBy: biome => biome.i },
+  { key: "wiki", width: "1.1em", sortBy: biome => biome.name, sortType: "alpha" },
+  { key: "remove", width: "1.4em", permanent: true, sortBy: biome => biome.i }
 ];
 
 const biomesTable = initEditorTable<Biome>({
@@ -120,14 +120,19 @@ function open(): void {
   currentBiomeStatistics = biomesCollectStatistics();
   biomesTable.reset();
 
-  Dialog.open(dialogId, { title: t("Biomes Editor"), onClose: closeBiomesEditor, position });
+  Dialog.open(dialogId, {
+    title: t("Biomes Editor"),
+    width: 1000,
+    resizable: false,
+    onClose: closeBiomesEditor,
+    position
+  });
 }
 
 function renderDialog(): void {
   Dialog.destroy(dialogId);
-  const html = /* html */ `<div id="${dialogId}" class="dialog stable editorDialog">
-      ${renderEditorHeader({ dialogId, columns })}
-      <div id="biomesBody" class="table" data-type="absolute"></div>
+  const html = /* html */ `<div id="${dialogId}" class="dialog stable editorDialog tableEditorDialog">
+      <div id="biomesBody" class="table" data-type="absolute">${renderEditorHeader({ dialogId, columns })}</div>
       <div id="biomesFooter" class="totalLine">
         <div data-tip="${t("Number of land biomes")}" style="margin-left: 12px">
           ${t("Biomes")}:&nbsp;<span id="biomesFooterBiomes">0</span>
@@ -142,7 +147,7 @@ function renderDialog(): void {
           ${t("Population")}:&nbsp;<span id="biomesFooterPopulation">0</span>
         </div>
       </div>
-      <div id="biomesBottom">
+      <div id="biomesBottom" class="editorToolbar">
         <button id="biomesEditorRefresh" data-tip="${t("Refresh")}" class="icon-cw"></button>
         <button id="biomesEditStyle" data-tip="${t("Edit style in Style Editor")}" class="icon-adjust"></button>
         <button id="biomesLegend" data-tip="${t("Toggle Legend box")}" class="icon-list-bullet"></button>
@@ -175,7 +180,7 @@ function renderDialog(): void {
   initColumnVisibility({
     dialogId,
     columns,
-    onUpdate: () => Dialog.update(dialogId, { width: "fit-content", position })
+    onUpdate: () => Dialog.update(dialogId, { position })
   });
 
   ensureEl("biomesEditorRefresh").addEventListener("click", refreshBiomesEditor);
@@ -296,7 +301,10 @@ function biomesEditorAddLines(view: TableView<Biome>, statistics: BiomeStatistic
     `;
   }
   const body = ensureEl("biomesBody");
-  body.innerHTML = lines;
+  body.querySelectorAll(":scope > .states").forEach(el => {
+    el.remove();
+  });
+  body.insertAdjacentHTML("beforeend", lines);
   void fitReliefArt(body, styles.relief.options.set);
 
   // update footer
@@ -331,7 +339,7 @@ function biomesEditorAddLines(view: TableView<Biome>, statistics: BiomeStatistic
     body.dataset.type = "absolute";
     togglePercentageMode();
   }
-  Dialog.update(dialogId, { width: "fit-content", position });
+  Dialog.update(dialogId, { position });
 }
 
 function reliefPoolHtml({ icons, iconsDensity }: Biome): string {

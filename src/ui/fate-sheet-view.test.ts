@@ -49,6 +49,17 @@ describe("RuleSystemPill", () => {
 
     cleanup();
   });
+
+  it("supports Astral primary label and variant for hero sheets", () => {
+    const root = document.createElement("div");
+    document.body.appendChild(root);
+    root.innerHTML = renderRuleSystemPill("pathfinder", { primaryLabel: "Astral", primaryVariant: "astral" });
+
+    const pill = root.querySelector<HTMLButtonElement>(".ruleSystemPill")!;
+    expect(pill.classList.contains("ruleSystem--astral")).toBe(true);
+    expect(pill.textContent).toContain("Astral");
+    expect(root.querySelector('[data-rule-system="pathfinder"]')?.textContent).toContain("Astral");
+  });
 });
 
 describe("FateSheetView", () => {
@@ -106,8 +117,13 @@ describe("FateSheetView", () => {
     root.querySelector<HTMLButtonElement>('[data-fate-action="add-skill"]')!.click();
     expect(sheet.skills).toEqual([{ bonus: 6, skills: ["Resources"] }]);
 
+    const skillInput2 = root.querySelector<HTMLInputElement>(".fateSkillNew")!;
+    skillInput2.value = "Lore";
+    skillInput2.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    expect(sheet.skills).toEqual([{ bonus: 6, skills: ["Resources", "Lore"] }]);
+
     root.querySelector<HTMLButtonElement>('[data-fate-action="remove-skill"]')!.click();
-    expect(sheet.skills).toEqual([{ bonus: 6, skills: [] }]);
+    expect(sheet.skills).toEqual([{ bonus: 6, skills: ["Lore"] }]);
 
     root.querySelector<HTMLButtonElement>('[data-fate-action="add-feat"]')!.click();
     const featName = root.querySelector<HTMLInputElement>(".fateFeatName")!;

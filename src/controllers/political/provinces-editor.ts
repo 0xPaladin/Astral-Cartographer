@@ -118,7 +118,7 @@ function renderEconomyCells(province: Province): string {
 const getProvincePopulation = (province: Province) => provincePopulationSummary(province).total;
 
 const columns: EditorColumn<Province>[] = [
-  { key: "color", width: "1.2em", permanent: true },
+  { key: "color", width: "1.2em", permanent: true, sortBy: province => province.color || "", sortType: "alpha" },
   {
     key: "name",
     label: t("Province"),
@@ -127,7 +127,7 @@ const columns: EditorColumn<Province>[] = [
     sortBy: province => province.name || "",
     sortType: "alpha"
   },
-  { key: "emblem", width: "1.4em" },
+  { key: "emblem", width: "1.4em", sortBy: province => province.coa?.shield || province.name || "", sortType: "alpha" },
   {
     key: "form",
     label: t("Form"),
@@ -216,12 +216,16 @@ const columns: EditorColumn<Province>[] = [
     sortBy: province => Tags.format(province.tags),
     sortType: "alpha"
   },
-  { key: "note", width: "1.1em" },
-  { key: "independence", width: "1.1em" },
-  { key: "locate", width: "1.1em" },
-  { key: "focus", width: "1.1em" },
-  { key: "lock", width: "1.1em" },
-  { key: "remove", width: "1.4em", permanent: true }
+  { key: "note", width: "1.1em", sortBy: province => province.i },
+  {
+    key: "independence",
+    width: "1.1em",
+    sortBy: province => (province.burg && pack.states[province.state]?.capital !== province.burg ? 1 : 0)
+  },
+  { key: "locate", width: "1.1em", sortBy: province => province.i },
+  { key: "focus", width: "1.1em", sortBy: province => province.i },
+  { key: "lock", width: "1.1em", sortBy: province => (province.lock ? 1 : 0) },
+  { key: "remove", width: "1.4em", permanent: true, sortBy: province => province.i }
 ];
 const provincesTable = initEditorTable<Province>({
   dialogId,
@@ -241,6 +245,8 @@ function open(): void {
 
   Dialog.open("provincesEditor", {
     title: t("Provinces Editor"),
+    width: 1000,
+    resizable: false,
     onClose: closeProvincesEditor,
     position
   });
@@ -254,13 +260,16 @@ function onSearchInput(): void {
 
 function renderDialog(): void {
   Dialog.destroy("provincesEditor");
-  const editorHtml = /* html */ `<div id="provincesEditor" class="dialog stable editorDialog">
+  const editorHtml = /* html */ `<div id="provincesEditor" class="dialog stable editorDialog tableEditorDialog">
       <div id="provincesBodySection" class="table" data-type="absolute">
         ${renderEditorHeader({ dialogId, columns })}
       </div>
       <div id="provincesFilters" data-tip="${t("Apply a filter")}" class="editorFilters">
         <label for="provincesSearch" data-tip="${t("Filter by name, form, capital, state, or tag")}">
           ${t("Search")}: <input id="provincesSearch" type="search" />
+        </label>
+        <label for="provincesFilterState">
+          ${t("State")}: <select id="provincesFilterState"></select>
         </label>
       </div>
       <div id="provincesFooter" class="totalLine">
@@ -297,6 +306,11 @@ function renderDialog(): void {
           class="icon-retweet"
         ></button>
         <button
+          id="provincesAdd"
+          data-tip="${sentences(t("Add"), t("Hold Shift to add multiple"))}"
+          class="icon-plus"
+        ></button>
+        <button
           id="provincesExport"
           data-tip="${t("Save data as a CSV file")}"
           class="icon-download"
@@ -307,11 +321,6 @@ function renderDialog(): void {
           id="provincesRelease"
           data-tip="${t("Release all provinces. It will make all provinces with burgs independent")}"
           class="icon-flag"
-        ></button>
-        <button
-          id="provincesAdd"
-          data-tip="${sentences(t("Add"), t("Hold Shift to add multiple"))}"
-          class="icon-plus"
         ></button>
         <button id="provincesMerge" data-tip="${t("Merge several provinces into one")}" class="icon-layer-group"></button>
         <button
@@ -324,8 +333,6 @@ function renderDialog(): void {
           data-tip="${sentences(t("Remove all provinces"), t("States will remain as they are"))}"
           class="icon-trash"
         ></button>
-        <span>${t("State")}: </span>
-        <select id="provincesFilterState"></select>
       </div>
     </div>`;
   ensureEl("dialogs").insertAdjacentHTML("beforeend", editorHtml);
@@ -592,7 +599,7 @@ function renderProvincesPage(view: TableView<Province>): void {
     el.addEventListener("change", provinceChangeTags);
   });
 
-  Dialog.update(dialogId, { width: "fit-content", position });
+  Dialog.update(dialogId, { position });
 }
 
 function provinceChangeTags(this: HTMLInputElement): void {

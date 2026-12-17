@@ -59,7 +59,7 @@ const position = { my: "right top", at: "right-10 top+10", of: "svg" };
 let filterState: { showExtinct: boolean; search?: string };
 
 const columns: EditorColumn<Religion>[] = [
-  { key: "color", width: "1.2em", permanent: true },
+  { key: "color", width: "1.2em", permanent: true, sortBy: religion => religion.color || "", sortType: "alpha" },
   {
     key: "name",
     label: t("Religion"),
@@ -132,10 +132,10 @@ const columns: EditorColumn<Religion>[] = [
     sortBy: religion => Tags.format(religion.tags),
     sortType: "alpha"
   },
-  { key: "note", width: "1.1em" },
-  { key: "locate", width: "1.1em" },
-  { key: "lock", width: "1.1em" },
-  { key: "remove", width: "1.4em", permanent: true }
+  { key: "note", width: "1.1em", sortBy: religion => religion.i },
+  { key: "locate", width: "1.1em", sortBy: religion => religion.i },
+  { key: "lock", width: "1.1em", sortBy: religion => (religion.lock ? 1 : 0) },
+  { key: "remove", width: "1.4em", permanent: true, sortBy: religion => religion.i }
 ];
 
 function getFilteredReligions(): Religion[] {
@@ -166,7 +166,8 @@ function open(): void {
 
   Dialog.open(dialogId, {
     title: t("Religions Editor"),
-    width: "fit-content",
+    width: 1000,
+    resizable: false,
     onClose: closeReligionsEditor,
     position
   });
@@ -180,7 +181,7 @@ function onSearchInput(): void {
 
 function renderDialog(): void {
   Dialog.destroy("religionsEditor");
-  const editorHtml = /* html */ `<div id="religionsEditor" class="dialog stable editorDialog">
+  const editorHtml = /* html */ `<div id="religionsEditor" class="dialog stable editorDialog tableEditorDialog">
     <div id="religionsBody" class="table" data-type="absolute">${renderEditorHeader({ dialogId, columns })}</div>
     <div id="religionsFilters" data-tip="${t("Apply a filter")}" class="editorFilters">
       <label for="religionsSearch" data-tip="${t("Filter by name, deity, form, type, or tag")}">
@@ -244,7 +245,7 @@ function renderDialog(): void {
   initColumnVisibility({
     dialogId,
     columns,
-    onUpdate: () => Dialog.update(dialogId, { width: "fit-content", position })
+    onUpdate: () => Dialog.update(dialogId, { position })
   });
   ensureEl("religionsEditStyle").addEventListener("click", () => void Controllers.StyleEditor.open("religions"));
   ensureEl("religionsLegend").addEventListener("click", toggleLegend);
@@ -486,7 +487,7 @@ function religionsEditorAddLines(view: TableView<Religion>): void {
     togglePercentageMode();
   }
 
-  Dialog.update(dialogId, { width: "fit-content", position });
+  Dialog.update(dialogId, { position });
 }
 
 function getTypeOptions(type: string): string {

@@ -14,6 +14,7 @@ import {
   mountSystemEditorPanel,
   openCultureClaimsEditor,
   openSystemBeltsEditor,
+  openSystemCharacterDetails,
   openSystemCharactersEditor,
   openSystemFactionsEditor,
   openSystemGoodsEditor,
@@ -343,10 +344,12 @@ describe("system-editors (Belts & Structures)", () => {
     const controller = await createSystemController("DevelopmentsLegacySys");
     const adopt = vi.spyOn(controller, "adoptLegacySystemDevelopments").mockImplementation(() => {});
     openSystemDevelopmentsEditor(controller, { burgId: 7 });
+    const dialog = document.getElementById("systemDevelopmentsEditor")!;
+    const win = dialog.closest<HTMLElement>(".dialog-window")!;
+    expect(win.style.width).toBe("1000px");
+    expect(win.querySelectorAll(".dialog-resize")).toHaveLength(0);
     const addBar = document.getElementById("sysDevAddBar")!;
-    expect(addBar.style.display).toBe("flex");
-    expect(addBar.style.flexDirection).toBe("row");
-    expect(addBar.style.minWidth).toBe("100%");
+    expect(addBar.classList.contains("editorTopBar")).toBe(true);
     document.getElementById("sysDevAdoptLegacy")!.click();
     expect(adopt).toHaveBeenCalledWith(7);
   });
@@ -948,5 +951,63 @@ describe("system-editors (Belts & Structures)", () => {
     expect(afterDelete[0]!.sectorShare).toBe(100);
     expect(afterDelete[0]!.buildingIds).toHaveLength(2);
     Dialog.close("systemFactionsEditor");
+  });
+
+  it("renders tabbed System character sheet, rerolls traits, and promotes in-place", async () => {
+    if (!document.getElementById("dialogs")) document.body.insertAdjacentHTML("beforeend", '<div id="dialogs"></div>');
+    const controller = await createSystemController("SysCharTabs");
+    openSystemCharactersEditor(controller);
+
+    document.getElementById("sysCharactersAdd")!.click();
+    const dlg = document.querySelector("#systemCharacterDetailsDialog")!;
+    expect(dlg).toBeTruthy();
+
+    const tabs = [...dlg.querySelectorAll<HTMLButtonElement>("[data-char-tab]")].map(b => b.dataset.charTab);
+    expect(tabs).toEqual(["profile", "relations"]);
+
+    dlg.querySelector<HTMLInputElement>("#sysCharName")!.value = "Commander Vance";
+    dlg.querySelector<HTMLSelectElement>("#sysCharAlignment")!.value = "lawful";
+    dlg.querySelector<HTMLButtonElement>("#sysRerollTraitsBtn")!.click();
+    expect(dlg.querySelector("#sysCharTraitsBox")?.textContent?.trim().length).toBeGreaterThan(0);
+
+    dlg.querySelector<HTMLButtonElement>("#sysPromoteCharBtn")!.click();
+    expect(dlg.querySelector<HTMLInputElement>("#sysCharName")?.value).toBe("Commander Vance");
+    expect(dlg.querySelector('[data-char-tab="hero"]')?.classList.contains("astral-tabs__tab--active")).toBe(true);
+
+    dlg.querySelector<HTMLSelectElement>('[data-action="command"]')!.value = "d10";
+    dlg.querySelector<HTMLButtonElement>("#sysSaveCharBtn")!.click();
+
+    const saved = controller.getState().system!.characters!.find(c => c.name === "Commander Vance")!;
+    expect(saved).toBeDefined();
+    expect(saved.alignment).toBe("lawful");
+    expect(saved.hero?.actions.command).toBe("d10");
+
+    // Re-open and switch hero to FATE mode, edit FATE sheet, and save both non-destructively
+    openSystemCharacterDetails(controller, saved.id);
+    const reopen = document.querySelector("#systemCharacterDetailsDialog")!;
+    reopen.querySelector<HTMLButtonElement>('[data-action="toggle-rule-menu"]')!.click();
+    reopen.querySelector<HTMLButtonElement>('[data-rule-system="fate"]')!.click();
+    reopen.querySelector<HTMLButtonElement>('[data-fate-action="add-aspect"]')!.click();
+    const aspect = reopen.querySelector<HTMLInputElement>(".fateAspectInput")!;
+    aspect.value = "Fleet Tactician of Helios";
+    aspect.dispatchEvent(new Event("change", { bubbles: true }));
+    reopen.querySelector<HTMLButtonElement>("#sysSaveCharBtn")!.click();
+
+    const updated = controller.getState().system!.characters!.find(c => c.id === saved.id)!;
+    expect(updated.hero?.actions.command).toBe("d10");
+    expect(updated.fateHero?.aspects).toEqual(["Fleet Tactician of Helios"]);
+
+    // Power tier selector renders and persists under a powers-enabled setting
+    controller.getState().system!.society!.settingId = "cosmicSupers";
+    openSystemCharacterDetails(controller, saved.id);
+    const tieredDlg = document.querySelector("#systemCharacterDetailsDialog")!;
+    const tierSel = tieredDlg.querySelector<HTMLSelectElement>("#sysCharPowerTier")!;
+    expect(tierSel).not.toBeNull();
+    tierSel.value = "4";
+    tierSel.dispatchEvent(new Event("change", { bubbles: true }));
+    expect(tieredDlg.querySelector("#sysCharPowerReadsAs")?.textContent).toContain("a fleet");
+    tieredDlg.querySelector<HTMLButtonElement>("#sysSaveCharBtn")!.click();
+    expect(controller.getState().system!.characters!.find(c => c.id === saved.id)?.powerTier).toBe(4);
+    Dialog.close("systemCharactersEditor");
   });
 });

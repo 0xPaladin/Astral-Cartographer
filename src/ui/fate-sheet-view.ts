@@ -1,4 +1,4 @@
-// Shared FATE character sheet view & delegated event binding for Organizations and States/Kingdoms.
+// Shared FATE character sheet view & delegated event binding for Organizations, Kingdoms, and Heroes.
 
 import { FateSheets } from "@/model/political/fate-sheets";
 import type { FateFeatType, FateSheet } from "@/types/fate";
@@ -22,37 +22,434 @@ const FEAT_TYPES: readonly { id: FateFeatType; label: string }[] = [
   { id: "exception", label: "Exception" }
 ];
 
+const ASPECT_SLOTS = ["High Concept", "Trouble"] as const;
+const CONSEQUENCE_SLOTS = ["Mild -2", "Mod -4", "Sev -6"] as const;
+
+function aspectSlotTag(index: number): { code: string; tip: string } {
+  if (index === 0) return { code: "HC", tip: t(ASPECT_SLOTS[0]) };
+  if (index === 1) return { code: "TR", tip: t(ASPECT_SLOTS[1]) };
+  return { code: `#${index + 1}`, tip: `${t("Aspect")} ${index + 1}` };
+}
+
+function rankBand(bonus: number): "high" | "mid" | "low" {
+  if (bonus >= 5) return "high";
+  if (bonus >= 3) return "mid";
+  return "low";
+}
+
 export function fateSheetStyle(scopeSelector: string): string {
   return /* css */ `
-    ${scopeSelector} .fateBody { display: flex; flex-direction: column; gap: 8px; margin-top: 6px; }
-    ${scopeSelector} .fateSection { border: 1px solid var(--ac-border, #e2e2e2); border-radius: var(--ac-radius-md, 4px); padding: 5px 7px; background: var(--ac-well-soft, #fafafa); color: var(--ac-text, inherit); }
-    ${scopeSelector} .fateSectionHead { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; font-weight: 600; font-size: 0.9em; }
-    ${scopeSelector} .fateList { display: flex; flex-direction: column; gap: 4px; }
-    ${scopeSelector} .fateRow { display: flex; align-items: center; gap: 4px; min-width: 0; }
-    ${scopeSelector} .fateRow input, ${scopeSelector} .fateRow select { min-width: 0; }
-    ${scopeSelector} .fateGrow { flex: 1 1 auto; }
-    ${scopeSelector} .fateSkillRow { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; padding: 3px 0; border-bottom: 1px solid var(--ac-border-soft, #eee); }
-    ${scopeSelector} .fateSkillRow:last-child { border-bottom: 0; }
-    ${scopeSelector} .fateSkillChips { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; flex: 1 1 14em; }
+    ${scopeSelector} .fateBody {
+      --fs-surface: var(--ac-well-soft, #f8fafc);
+      --fs-well: var(--ac-well, #ffffff);
+      --fs-raised: var(--ac-raised, #f1f5f9);
+      --fs-border: var(--ac-border, #cbd5e1);
+      --fs-border-soft: var(--ac-border-soft, #e2e8f0);
+      --fs-text: var(--ac-text, #1e293b);
+      --fs-bright: var(--ac-text-bright, #0f172a);
+      --fs-muted: var(--ac-muted, #64748b);
+      --fs-accent: var(--ac-accent, #0284c7);
+      --fs-accent-2: var(--ac-accent-2, #4f46e5);
+      --fs-accent-tint: var(--ac-accent-tint, rgba(2, 132, 199, 0.1));
+      --fs-warning: var(--ac-warning, #d97706);
+      --fs-danger: var(--ac-danger-text, #dc2626);
+      --fs-danger-bg: var(--ac-danger-bg, rgba(220, 38, 38, 0.12));
+      --fs-radius-sm: var(--ac-radius-sm, 6px);
+      --fs-radius-md: var(--ac-radius-md, 8px);
+      --fs-font: var(--ac-font, Inter, system-ui, -apple-system, "Segoe UI", sans-serif);
+
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin-top: 6px;
+      font-family: var(--fs-font);
+      font-size: var(--ac-text-sm, 12px);
+      color: var(--fs-text);
+    }
+
+    ${scopeSelector} .fateBody :is(input, select, textarea) {
+      height: auto;
+      min-height: 26px;
+      box-sizing: border-box;
+      padding: 3px 7px;
+      border: 1px solid var(--fs-border);
+      border-radius: var(--fs-radius-sm);
+      background: var(--fs-well);
+      color: var(--fs-text);
+      font-family: inherit;
+      font-size: inherit;
+      line-height: 1.35;
+      text-indent: 0;
+    }
+
+    ${scopeSelector} .fateBody :is(input, select, textarea)::placeholder {
+      color: var(--fs-muted);
+    }
+
+    ${scopeSelector} .fateBody :is(input, select, textarea):focus-visible {
+      outline: 2px solid var(--fs-accent);
+      outline-offset: 1px;
+    }
+
+    ${scopeSelector} .fateSection {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      border: 1px solid var(--fs-border-soft);
+      border-radius: var(--fs-radius-md);
+      padding: 8px 10px;
+      background: var(--fs-surface);
+      color: var(--fs-text);
+    }
+
+    ${scopeSelector} .fateSectionHead {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+
+    ${scopeSelector} .fateSectionTitle {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      color: var(--fs-muted);
+      font-size: var(--ac-text-xs, 10px);
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+
+    ${scopeSelector} .fateCount {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 1.4em;
+      padding: 0 5px;
+      border: 1px solid var(--fs-border-soft);
+      border-radius: 999px;
+      background: var(--fs-well);
+      color: var(--fs-muted);
+      font-size: 10px;
+      font-weight: 600;
+      letter-spacing: 0;
+      font-variant-numeric: tabular-nums;
+    }
+
+    ${scopeSelector} .fateAddBtn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 3px;
+      padding: 2px 8px;
+      border: 1px solid var(--fs-border);
+      border-radius: var(--fs-radius-sm);
+      background: var(--fs-well);
+      color: var(--fs-text);
+      font-family: inherit;
+      font-size: 11px;
+      font-weight: 600;
+      line-height: 1.4;
+      cursor: pointer;
+      transition: border-color 0.15s, background-color 0.15s, color 0.15s;
+    }
+
+    ${scopeSelector} .fateAddBtn:hover {
+      border-color: var(--fs-accent);
+      background: var(--fs-accent-tint);
+      color: var(--fs-bright);
+    }
+
+    ${scopeSelector} .fateList {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    ${scopeSelector} .fateRow {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      min-width: 0;
+    }
+
+    ${scopeSelector} .fateRow input,
+    ${scopeSelector} .fateRow select {
+      min-width: 0;
+    }
+
+    ${scopeSelector} .fateGrow {
+      flex: 1 1 auto;
+    }
+
+    ${scopeSelector} .fateSlotBadge {
+      flex: none;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 2.3em;
+      padding: 2px 5px;
+      border: 1px solid var(--fs-border-soft);
+      border-radius: var(--fs-radius-sm);
+      background: var(--fs-raised);
+      color: var(--fs-muted);
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.03em;
+      white-space: nowrap;
+    }
+
+    ${scopeSelector} .fateSlotBadge--primary {
+      border-color: rgba(129, 140, 248, 0.42);
+      background: rgba(129, 140, 248, 0.14);
+      color: var(--fs-accent-2);
+    }
+
+    /* Skills ladder */
+
+    ${scopeSelector} .fateSkillRow {
+      display: grid;
+      grid-template-columns: 9.5em minmax(0, 1fr) auto;
+      align-items: start;
+      gap: 6px;
+      padding: 5px 0;
+      border-bottom: 1px solid var(--fs-border-soft);
+    }
+
+    ${scopeSelector} .fateSkillRow:last-child {
+      border-bottom: 0;
+      padding-bottom: 0;
+    }
+
+    ${scopeSelector} .fateSkillBonus {
+      width: 100%;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+    }
+
+    ${scopeSelector} .fateSkillBonus[data-band="high"] {
+      border-color: rgba(245, 158, 11, 0.5);
+      color: var(--fs-warning);
+    }
+
+    ${scopeSelector} .fateSkillBonus[data-band="mid"] {
+      border-color: rgba(var(--ac-accent-rgb, 2, 132, 199), 0.45);
+      color: var(--fs-accent);
+    }
+
+    ${scopeSelector} .fateSkillChips {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 4px;
+      min-width: 0;
+    }
+
     ${scopeSelector} .fateSkillChip {
-      display: inline-flex; align-items: center; gap: 3px; background: var(--ac-accent-tint, #e3f2fd);
-      border: 1px solid var(--ac-accent, #90caf9); color: var(--ac-text-bright, #0d47a1); border-radius: 1em; padding: 0 0.45em; font-size: 0.88em;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      background: var(--fs-accent-tint);
+      border: 1px solid rgba(var(--ac-accent-rgb, 2, 132, 199), 0.4);
+      color: var(--fs-bright);
+      border-radius: 999px;
+      padding: 1px 4px 1px 8px;
+      font-size: 11px;
+      font-weight: 600;
+      line-height: 1.45;
     }
-    ${scopeSelector} .fateSkillNew { width: 8.5em; }
-    ${scopeSelector} .fateFeatName { flex: 0 1 11em; }
-    ${scopeSelector} .fateFeatType { flex: 0 0 7.5em; }
-    ${scopeSelector} .fateFeatText { flex: 1 1 14em; }
-    ${scopeSelector} .fateStressTrack { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-    ${scopeSelector} .fateStressItem { display: inline-flex; align-items: center; gap: 2px; }
+
+    ${scopeSelector} .fateSkillComposer {
+      display: inline-flex;
+      align-items: center;
+      border: 1px solid var(--fs-border);
+      border-radius: 999px;
+      background: var(--fs-well);
+      overflow: hidden;
+    }
+
+    ${scopeSelector} .fateSkillComposer:focus-within {
+      border-color: var(--fs-accent);
+    }
+
+    ${scopeSelector} .fateBody .fateSkillNew {
+      width: 7.5em;
+      min-height: 22px;
+      padding: 1px 7px;
+      border: 0;
+      border-radius: 0;
+      background: transparent;
+      font-size: 11px;
+    }
+
+    ${scopeSelector} .fateBody .fateSkillNew:focus-visible {
+      outline: none;
+    }
+
+    ${scopeSelector} .fateSkillAddBtn {
+      border: 0;
+      border-left: 1px solid var(--fs-border-soft);
+      background: var(--fs-raised);
+      color: var(--fs-accent);
+      font-weight: 700;
+      font-size: 12px;
+      padding: 1px 7px;
+      cursor: pointer;
+      line-height: 1.5;
+    }
+
+    ${scopeSelector} .fateSkillAddBtn:hover {
+      background: var(--fs-accent-tint);
+      color: var(--fs-bright);
+    }
+
+    /* Feats */
+
+    ${scopeSelector} .fateFeatRow {
+      display: grid;
+      grid-template-columns: minmax(7em, 10.5em) 7.2em minmax(0, 1fr) auto;
+      align-items: center;
+      gap: 5px;
+      min-width: 0;
+    }
+
+    ${scopeSelector} .fateFeatName {
+      font-weight: 600;
+    }
+
+    ${scopeSelector} .fateFeatType {
+      font-weight: 600;
+    }
+
+    ${scopeSelector} .fateFeatType[data-feat-type="bonus"] {
+      color: var(--fs-accent);
+    }
+
+    ${scopeSelector} .fateFeatType[data-feat-type="swap"] {
+      color: var(--fs-accent-2);
+    }
+
+    ${scopeSelector} .fateFeatType[data-feat-type="exception"] {
+      color: var(--fs-warning);
+    }
+
+    /* Condition grid: Stress + Consequences */
+
+    ${scopeSelector} .fateConditionGrid {
+      display: grid;
+      grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+      gap: 8px;
+    }
+
+    @media (max-width: 520px) {
+      ${scopeSelector} .fateConditionGrid {
+        grid-template-columns: 1fr;
+      }
+      ${scopeSelector} .fateFeatRow {
+        grid-template-columns: minmax(0, 1fr) 7em auto;
+      }
+      ${scopeSelector} .fateFeatRow .fateFeatText {
+        grid-column: 1 / -1;
+      }
+    }
+
+    ${scopeSelector} .fateStressTrack {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+    }
+
+    ${scopeSelector} .fateStressItem {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      padding: 2px 4px 2px 2px;
+      border: 1px solid var(--fs-border-soft);
+      border-radius: var(--fs-radius-sm);
+      background: var(--fs-well);
+    }
+
     ${scopeSelector} .fateStressBox {
-      min-width: 2em; height: 2em; border: 2px solid var(--ac-accent, #5c6bc0); border-radius: 4px;
-      background: var(--ac-well, #fff); color: var(--ac-text-bright, #1a237e); font-weight: 700; cursor: pointer; padding: 0 4px;
+      min-width: 2.1em;
+      height: 2.1em;
+      border: 1.5px solid var(--fs-accent-2);
+      border-radius: 5px;
+      background: var(--fs-raised);
+      color: var(--fs-bright);
+      font-family: inherit;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      cursor: pointer;
+      padding: 0 5px;
+      transition: background-color 0.15s, border-color 0.15s, color 0.15s;
     }
-    ${scopeSelector} .fateStressBox.filled { background: var(--ac-accent-strong, #1e88e5); border-color: var(--ac-accent, #0d47a1); color: var(--ac-text-bright, #fff); }
-    ${scopeSelector} .fateStressVal { width: 3em; text-align: center; font-size: 0.85em; }
-    ${scopeSelector} .fateDescription { width: 100%; min-height: 4em; resize: vertical; box-sizing: border-box; }
-    ${scopeSelector} .fateRemoveBtn { border: 0; background: none; color: var(--ac-danger-text, #b71c1c); cursor: pointer; font-weight: 700; padding: 0 4px; }
-    ${scopeSelector} .fateMuted { opacity: 0.65; font-size: 0.88em; font-style: italic; }
+
+    ${scopeSelector} .fateStressBox:hover {
+      border-color: var(--fs-accent);
+      background: var(--fs-accent-tint);
+    }
+
+    ${scopeSelector} .fateStressBox.filled {
+      background: var(--fs-accent-2);
+      border-color: var(--fs-accent-2);
+      color: #ffffff;
+    }
+
+    ${scopeSelector} .fateBody .fateStressVal {
+      width: 2.8em;
+      min-height: 22px;
+      padding: 1px 3px;
+      text-align: center;
+      font-size: 11px;
+      font-variant-numeric: tabular-nums;
+      border-color: transparent;
+      background: transparent;
+      color: var(--fs-muted);
+    }
+
+    ${scopeSelector} .fateBody .fateStressVal:focus {
+      border-color: var(--fs-border);
+      background: var(--fs-well);
+      color: var(--fs-text);
+    }
+
+    ${scopeSelector} .fateDescription {
+      width: 100%;
+      min-height: 4.5em;
+      resize: vertical;
+    }
+
+    ${scopeSelector} .fateRemoveBtn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 20px;
+      height: 20px;
+      border: 0;
+      border-radius: 4px;
+      background: transparent;
+      color: var(--fs-muted);
+      cursor: pointer;
+      font-size: 13px;
+      font-weight: 700;
+      line-height: 1;
+      padding: 0;
+      flex: none;
+      transition: background-color 0.15s, color 0.15s;
+    }
+
+    ${scopeSelector} .fateRemoveBtn:hover {
+      background: var(--fs-danger-bg);
+      color: var(--fs-danger);
+    }
+
+    ${scopeSelector} .fateMuted {
+      color: var(--fs-muted);
+      font-size: 11px;
+      font-style: italic;
+      padding: 2px 0;
+    }
   `;
 }
 
@@ -61,12 +458,14 @@ export function renderFateSheetBody(scopeKey: string, sheet: FateSheet): string 
 
   const aspectsHtml = sheet.aspects.length
     ? sheet.aspects
-        .map(
-          (aspect, index) => `<div class="fateRow">
+        .map((aspect, index) => {
+          const slot = aspectSlotTag(index);
+          return `<div class="fateRow">
+            <span class="fateSlotBadge${index < 2 ? " fateSlotBadge--primary" : ""}" data-tip="${escapeHtml(slot.tip)}">${escapeHtml(slot.code)}</span>
             <input class="fateAspectInput fateGrow" data-fate-scope="${scope}" data-index="${index}" value="${escapeHtml(aspect)}" placeholder="${t("Aspect (e.g. High Concept, Trouble…)")}" />
             <button type="button" class="fateRemoveBtn" data-fate-action="remove-aspect" data-fate-scope="${scope}" data-index="${index}" data-tip="${t("Remove")}">×</button>
-          </div>`
-        )
+          </div>`;
+        })
         .join("")
     : `<div class="fateMuted">${t("No aspects")}</div>`;
 
@@ -88,11 +487,13 @@ export function renderFateSheetBody(scopeKey: string, sheet: FateSheet): string 
             )
             .join("");
           return `<div class="fateSkillRow" data-tier="${tierIndex}">
-            <select class="fateSkillBonus" data-fate-scope="${scope}" data-tier="${tierIndex}">${bonusOptions}</select>
+            <select class="fateSkillBonus" data-band="${rankBand(tier.bonus)}" data-fate-scope="${scope}" data-tier="${tierIndex}">${bonusOptions}</select>
             <div class="fateSkillChips">
               ${chips}
-              <input class="fateSkillNew" data-fate-scope="${scope}" data-tier="${tierIndex}" placeholder="${t("+ skill")}" />
-              <button type="button" data-fate-action="add-skill" data-fate-scope="${scope}" data-tier="${tierIndex}">+</button>
+              <span class="fateSkillComposer">
+                <input class="fateSkillNew" data-fate-scope="${scope}" data-tier="${tierIndex}" placeholder="${t("+ skill")}" />
+                <button type="button" class="fateSkillAddBtn" data-fate-action="add-skill" data-fate-scope="${scope}" data-tier="${tierIndex}">+</button>
+              </span>
             </div>
             <button type="button" class="fateRemoveBtn" data-fate-action="remove-skill-tier" data-fate-scope="${scope}" data-tier="${tierIndex}" data-tip="${t("Remove tier")}">×</button>
           </div>`;
@@ -106,9 +507,9 @@ export function renderFateSheetBody(scopeKey: string, sheet: FateSheet): string 
           const typeOptions = FEAT_TYPES.map(
             opt => `<option value="${opt.id}" ${feat.type === opt.id ? "selected" : ""}>${t(opt.label)}</option>`
           ).join("");
-          return `<div class="fateRow">
+          return `<div class="fateFeatRow">
             <input class="fateFeatName" data-fate-scope="${scope}" data-index="${index}" value="${escapeHtml(feat.name)}" placeholder="${t("Feat / Stunt name")}" />
-            <select class="fateFeatType" data-fate-scope="${scope}" data-index="${index}">${typeOptions}</select>
+            <select class="fateFeatType" data-feat-type="${feat.type}" data-fate-scope="${scope}" data-index="${index}">${typeOptions}</select>
             <input class="fateFeatText" data-fate-scope="${scope}" data-index="${index}" value="${escapeHtml(feat.text)}" placeholder="${t("Effect")}" />
             <button type="button" class="fateRemoveBtn" data-fate-action="remove-feat" data-fate-scope="${scope}" data-index="${index}" data-tip="${t("Remove")}">×</button>
           </div>`;
@@ -148,53 +549,59 @@ export function renderFateSheetBody(scopeKey: string, sheet: FateSheet): string 
 
   const consequencesHtml = sheet.consequences.length
     ? sheet.consequences
-        .map(
-          (consequence, index) => `<div class="fateRow">
+        .map((consequence, index) => {
+          const slotLabel = CONSEQUENCE_SLOTS[index] ?? `#${index + 1}`;
+          return `<div class="fateRow">
+            <span class="fateSlotBadge">${escapeHtml(t(slotLabel))}</span>
             <input class="fateConsequenceInput fateGrow" data-fate-scope="${scope}" data-index="${index}" value="${escapeHtml(consequence)}" placeholder="${t("Consequence (e.g. Mild -2: …)")}" />
             <button type="button" class="fateRemoveBtn" data-fate-action="remove-consequence" data-fate-scope="${scope}" data-index="${index}" data-tip="${t("Remove")}">×</button>
-          </div>`
-        )
+          </div>`;
+        })
         .join("")
     : `<div class="fateMuted">${t("No consequences")}</div>`;
+
+  const totalSkills = sheet.skills.reduce((sum, tier) => sum + tier.skills.length, 0);
 
   return `<div class="fateBody" data-fate-scope="${scope}">
     <div class="fateSection">
       <div class="fateSectionHead">
-        <span>${t("Aspects")}</span>
-        <button type="button" data-fate-action="add-aspect" data-fate-scope="${scope}">${t("+ Aspect")}</button>
+        <span class="fateSectionTitle">${t("Aspects")}<span class="fateCount">${sheet.aspects.length}</span></span>
+        <button type="button" class="fateAddBtn" data-fate-action="add-aspect" data-fate-scope="${scope}">${t("+ Aspect")}</button>
       </div>
       <div class="fateList">${aspectsHtml}</div>
     </div>
     <div class="fateSection">
       <div class="fateSectionHead">
-        <span>${t("Skills")}</span>
-        <button type="button" data-fate-action="add-skill-tier" data-fate-scope="${scope}">${t("+ Skill Tier")}</button>
+        <span class="fateSectionTitle">${t("Skills")}<span class="fateCount">${totalSkills}</span></span>
+        <button type="button" class="fateAddBtn" data-fate-action="add-skill-tier" data-fate-scope="${scope}">${t("+ Skill Tier")}</button>
       </div>
       <div class="fateList">${skillsHtml}</div>
     </div>
     <div class="fateSection">
       <div class="fateSectionHead">
-        <span>${t("Feats")}</span>
-        <button type="button" data-fate-action="add-feat" data-fate-scope="${scope}">${t("+ Feat")}</button>
+        <span class="fateSectionTitle">${t("Feats")}<span class="fateCount">${sheet.feats.length}</span></span>
+        <button type="button" class="fateAddBtn" data-fate-action="add-feat" data-fate-scope="${scope}">${t("+ Feat")}</button>
       </div>
       <div class="fateList">${featsHtml}</div>
     </div>
-    <div class="fateSection">
-      <div class="fateSectionHead">
-        <span>${t("Stress")}</span>
-        <button type="button" data-fate-action="add-stress" data-fate-scope="${scope}">${t("+ Box")}</button>
+    <div class="fateConditionGrid">
+      <div class="fateSection">
+        <div class="fateSectionHead">
+          <span class="fateSectionTitle">${t("Stress")}<span class="fateCount">${sheet.stress.boxes.length}</span></span>
+          <button type="button" class="fateAddBtn" data-fate-action="add-stress" data-fate-scope="${scope}">${t("+ Box")}</button>
+        </div>
+        <div class="fateStressTrack">${stressBoxesHtml}</div>
       </div>
-      <div class="fateStressTrack">${stressBoxesHtml}</div>
+      <div class="fateSection">
+        <div class="fateSectionHead">
+          <span class="fateSectionTitle">${t("Consequences")}<span class="fateCount">${sheet.consequences.length}</span></span>
+          <button type="button" class="fateAddBtn" data-fate-action="add-consequence" data-fate-scope="${scope}">${t("+ Consequence")}</button>
+        </div>
+        <div class="fateList">${consequencesHtml}</div>
+      </div>
     </div>
     <div class="fateSection">
-      <div class="fateSectionHead">
-        <span>${t("Consequences")}</span>
-        <button type="button" data-fate-action="add-consequence" data-fate-scope="${scope}">${t("+ Consequence")}</button>
-      </div>
-      <div class="fateList">${consequencesHtml}</div>
-    </div>
-    <div class="fateSection">
-      <div class="fateSectionHead"><span>${t("Description")}</span></div>
+      <div class="fateSectionHead"><span class="fateSectionTitle">${t("Description")}</span></div>
       <textarea class="fateDescription" data-fate-scope="${scope}" placeholder="${t("Description")}">${escapeHtml(sheet.description)}</textarea>
     </div>
   </div>`;
@@ -248,6 +655,18 @@ export function bindFateSheetEvents(
     } else if (action === "remove-consequence") {
       mutateSheet(scope, sheet => FateSheets.removeConsequence(sheet, Number(button.dataset.index)));
     }
+  });
+
+  root.addEventListener("keydown", event => {
+    if (event.key !== "Enter") return;
+    const target = event.target as HTMLElement;
+    if (!target.classList.contains("fateSkillNew")) return;
+    const input = target as HTMLInputElement;
+    const scope = input.dataset.fateScope;
+    const value = input.value.trim();
+    if (!scope || !value) return;
+    event.preventDefault();
+    mutateSheet(scope, sheet => FateSheets.addSkill(sheet, Number(input.dataset.tier), value));
   });
 
   root.addEventListener("change", event => {

@@ -98,7 +98,7 @@ const nonMarketProsperity = (stateId: number, accounts: StateAccounts | null): n
 };
 
 const columns: EditorColumn<State>[] = [
-  { key: "color", width: "1.2em", permanent: true },
+  { key: "color", width: "1.2em", permanent: true, sortBy: s => s.color || "", sortType: "alpha" },
   {
     key: "name",
     label: t("State"),
@@ -107,7 +107,7 @@ const columns: EditorColumn<State>[] = [
     sortBy: s => s.name || "",
     sortType: "alpha"
   },
-  { key: "emblem", width: "1.4em" },
+  { key: "emblem", width: "1.4em", sortBy: s => s.coa?.shield || s.name || "", sortType: "alpha" },
   {
     key: "form",
     label: t("Form"),
@@ -309,12 +309,17 @@ const columns: EditorColumn<State>[] = [
     sortBy: s => Tags.format(s.tags),
     sortType: "alpha"
   },
-  { key: "kingdom", width: "1.1em", tip: t("Kingdom sheet (Pathfinder 2e Kingmaker)") },
-  { key: "note", width: "1.1em" },
-  { key: "locate", width: "1.1em" },
-  { key: "focus", width: "1.1em" },
-  { key: "lock", width: "1.1em" },
-  { key: "remove", width: "1.4em", permanent: true }
+  {
+    key: "kingdom",
+    width: "1.1em",
+    tip: t("Kingdom sheet (Pathfinder 2e Kingmaker)"),
+    sortBy: s => (s.kingdom ? 1 : s.fateKingdom ? 2 : 0)
+  },
+  { key: "note", width: "1.1em", sortBy: s => s.i },
+  { key: "locate", width: "1.1em", sortBy: s => s.i },
+  { key: "focus", width: "1.1em", sortBy: s => s.i },
+  { key: "lock", width: "1.1em", sortBy: s => (s.lock ? 1 : 0) },
+  { key: "remove", width: "1.4em", permanent: true, sortBy: s => (s.removed ? 1 : s.i) }
 ];
 
 const CSV_COLUMNS = [
@@ -384,6 +389,7 @@ function open(): void {
 
   Dialog.open(dialogId, {
     title: t("States Editor"),
+    width: 1000,
     resizable: false,
     position,
     onClose: closeStatesEditor
@@ -392,7 +398,7 @@ function open(): void {
 
 function renderDialog(): void {
   Dialog.destroy(dialogId);
-  const editorHtml = /* html */ `<div id="${dialogId}" class="dialog stable editorDialog">
+  const editorHtml = /* html */ `<div id="${dialogId}" class="dialog stable editorDialog tableEditorDialog">
     <div id="statesBodySection" class="table" data-type="absolute">
       ${renderEditorHeader({ dialogId, columns })}
     </div>
@@ -433,7 +439,6 @@ function renderDialog(): void {
       </div>
 
       <button id="statesManually" data-tip="${t("Manually re-assign states")}" class="icon-brush"></button>
-
       <button id="statesAdd" data-tip="${sentences(t("Add"), t("Hold Shift to add multiple"))}" class="icon-plus"></button>
       <button id="statesMerge" data-tip="${t("Merge several states into one")}" class="icon-layer-group"></button>
       <button id="statesAnnex" data-tip="${sentences(t("Annex states: click the annexing state, then the states it absorbs"), t("Hold Shift to keep annexing"))}" class="icon-crown"></button>
@@ -866,7 +871,7 @@ function renderStatesPage(view: TableView<State>): void {
     ensureEl("statesBodySection").dataset.type = "absolute";
     togglePercentageMode();
   }
-  Dialog.update(dialogId, { width: "fit-content", position });
+  Dialog.update(dialogId, { position });
 }
 
 function getCultureOptions(culture: number): string {

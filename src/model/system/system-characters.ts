@@ -6,6 +6,7 @@ import { resolveAnchorNodeId } from "@/model/system/system-organizations";
 import type { SystemSociety } from "@/model/system/system-society";
 import type { CharacterStatus, HeroSheet } from "@/types/character";
 import type { FactionRelation } from "@/types/factions";
+import type { FateSheet } from "@/types/fate";
 import type { HistoricalRoleType } from "@/types/history";
 import type { HeroArchetypeId } from "@/types/living";
 import type { SystemOrganization } from "@/types/pathfinder-downtime";
@@ -36,7 +37,9 @@ export interface SystemCharacterRecord {
   roles: SystemCharacterRole[];
   factionIds: string[];
   relations?: Record<string, FactionRelation>;
+  powerTier?: number;
   hero?: HeroSheet;
+  fateHero?: FateSheet;
   tags?: string[];
   note?: string;
   manual?: boolean;

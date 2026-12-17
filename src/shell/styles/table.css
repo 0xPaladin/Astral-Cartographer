@@ -156,3 +156,56 @@ body.astral-shell-active .dialog-window .editorDialog .burgsFilterButton.active 
 body.astral-shell-active .dialog-window .editorDialog .burgsFilterButton.active:hover {
   background: var(--ac-accent-tint-strong);
 }
+
+/* Standardized table-editor dialogs */
+body.astral-shell-active .dialog-window .tableEditorDialog .editorTopBar {
+  border: 1px solid var(--ac-border);
+  border-radius: var(--ac-radius-sm);
+  background: var(--ac-raised);
+  padding: 0.25em 0.45em;
+}
+
+body.astral-shell-active .dialog-window .tableEditorDialog .editorTopBar :is(input, select) {
+  border: 1px solid var(--ac-border);
+  border-radius: var(--ac-radius-sm);
+  background: var(--ac-well);
+  color: var(--ac-text);
+  padding: 2px 6px;
+}
+
+body.astral-shell-active .dialog-window .tableEditorDialog .editorTopBar button {
+  border: 1px solid var(--ac-border);
+  border-radius: var(--ac-radius-sm);
+  background: var(--ac-well);
+  color: var(--ac-text);
+  min-height: 22px;
+  cursor: pointer;
+}
+
+body.astral-shell-active .dialog-window .tableEditorDialog .editorTopBar button:hover {
+  border-color: var(--ac-accent);
+  background: var(--ac-accent-tint);
+  color: var(--ac-text-bright);
+}
+
+body.astral-shell-active .dialog-window.dialog-table-editor > .dialog-content.tableEditorDialog,
+body.astral-shell-active .tableEditorDialog .table {
+  scrollbar-color: var(--ac-border) rgba(2, 6, 23, 0.25);
+}
+
+body.astral-shell-active .dialog-window.dialog-table-editor > .dialog-content.tableEditorDialog::-webkit-scrollbar-track,
+body.astral-shell-active .tableEditorDialog .table::-webkit-scrollbar-track {
+  background: rgba(2, 6, 23, 0.25);
+  border-radius: 6px;
+}
+
+body.astral-shell-active .dialog-window.dialog-table-editor > .dialog-content.tableEditorDialog::-webkit-scrollbar-thumb,
+body.astral-shell-active .tableEditorDialog .table::-webkit-scrollbar-thumb {
+  background-color: var(--ac-border);
+  border-radius: 6px;
+}
+
+body.astral-shell-active .dialog-window.dialog-table-editor > .dialog-content.tableEditorDialog::-webkit-scrollbar-thumb:hover,
+body.astral-shell-active .tableEditorDialog .table::-webkit-scrollbar-thumb:hover {
+  background-color: var(--ac-accent);
+}

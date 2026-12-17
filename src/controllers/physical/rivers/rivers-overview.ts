@@ -33,7 +33,7 @@ const position = { my: "right top", at: "right-10 top+10", of: "svg" };
 let filterState: { search: string };
 
 const columns: EditorColumn<River>[] = [
-  { key: "locate", width: "1.4em", permanent: true },
+  { key: "locate", width: "1.4em", permanent: true, sortBy: river => river.i },
   {
     key: "name",
     label: t("River"),
@@ -95,9 +95,9 @@ const columns: EditorColumn<River>[] = [
     sortBy: river => Tags.format(river.tags),
     sortType: "alpha"
   },
-  { key: "edit", width: "1.1em" },
-  { key: "lock", width: "1.1em" },
-  { key: "remove", width: "1.4em", permanent: true }
+  { key: "edit", width: "1.1em", sortBy: river => river.i },
+  { key: "lock", width: "1.1em", sortBy: river => (river.lock ? 1 : 0) },
+  { key: "remove", width: "1.4em", permanent: true, sortBy: river => river.i }
 ];
 
 function getRiversById(): Map<number, River> {
@@ -136,7 +136,8 @@ function open(): void {
 
   Dialog.open(dialogId, {
     title: t("Rivers Overview"),
-    width: "fit-content",
+    width: 1000,
+    resizable: false,
     position,
     onClose: closeRiversOverview
   });
@@ -145,7 +146,7 @@ function open(): void {
 function renderDialog(): void {
   Dialog.destroy("riversOverview");
 
-  const html = /* html */ `<div id="riversOverview" class="dialog stable editorDialog">
+  const html = /* html */ `<div id="riversOverview" class="dialog stable editorDialog tableEditorDialog">
     <div id="riversBody" class="table">${renderEditorHeader({ dialogId, columns })}</div>
     <div id="riversFilters" class="editorFilters">
       <label for="riversSearch" data-tip="${t("Filter by name, type, basin, or tag")}">${t("Search")}: <input id="riversSearch" type="search" /></label>
@@ -181,7 +182,7 @@ function renderDialog(): void {
   initColumnVisibility({
     dialogId,
     columns,
-    onUpdate: () => Dialog.update(dialogId, { width: "fit-content", position })
+    onUpdate: () => Dialog.update(dialogId, { position })
   });
   ensureEl("addNewRiver").addEventListener("click", () => void Controllers.RiverAutoCreator.toggle());
   ensureEl("riverCreateNew").addEventListener("click", createNewRiver);

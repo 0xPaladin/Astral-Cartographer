@@ -27,6 +27,7 @@ import { Characters } from "@/model/society/characters";
 import { parseHistory, serializeHistory } from "@/services/io/epochs-format";
 import type { Faction } from "@/types/factions";
 import type { PackedGraph } from "@/types/packed-graph";
+import type { Scheme } from "@/types/schemes";
 import { dialogState } from "@/ui/dialog/state";
 
 function addFaction(id: number, overrides: Partial<Faction> = {}): Faction {
@@ -104,7 +105,7 @@ describe("CharactersEditor", () => {
         status: "active",
         startedYear: 990
       }
-    ] as never;
+    ] satisfies Scheme[];
 
     CharactersEditor.open();
     showAllStatuses();
@@ -174,7 +175,8 @@ describe("CharactersEditor", () => {
     expect(Characters.get(character.i)?.hero).toBeDefined();
 
     const dialog = document.querySelector("#characterDetailsDialog")!;
-    expect([...dialog.querySelectorAll("h4")].map(heading => heading.textContent)).toContain("Hero");
+    expect(dialog.querySelector('[data-char-tab="hero"]')?.classList.contains("astral-tabs__tab--active")).toBe(true);
+    expect(dialog.querySelector('[data-char-panel="hero"]')?.hasAttribute("hidden")).toBe(false);
     expect(dialog.querySelector("#promoteCharacterButton")).toBeNull();
 
     const might = document.querySelector<HTMLInputElement>('[data-attr="might"]')!;
@@ -183,7 +185,7 @@ describe("CharactersEditor", () => {
     strike.value = "d12";
 
     document.querySelector<HTMLSelectElement>("#newRelationKind")!.value = "factions";
-    document.querySelector<HTMLInputElement>("#newRelationTarget")!.value = "1";
+    document.querySelector<HTMLSelectElement>("#newRelationTarget")!.value = "1";
     document.querySelector<HTMLSelectElement>("#newRelationTier")!.value = "Ally";
     document.querySelector<HTMLElement>("#addRelationButton")?.click();
     document.querySelector<HTMLElement>("#saveCharacterButton")?.click();
@@ -357,7 +359,7 @@ describe("CharactersEditor", () => {
     openCharacterDetails(plain.i);
     expect(document.querySelector("#characterPowerTier")).toBeNull();
 
-    (globalThis.options as any).generation = { setting: "cosmicSupers" };
+    (globalThis.options as { generation?: { setting?: string } }).generation = { setting: "cosmicSupers" };
     const tiered = Characters.add({ name: "Vex", culture: 1, birth: 980, manual: true, powerTier: 4 });
 
     CharactersEditor.open();
@@ -370,16 +372,20 @@ describe("CharactersEditor", () => {
     const select = document.querySelector<HTMLSelectElement>("#characterPowerTier")!;
     expect(select.value).toBe("4");
     expect(document.querySelector("#characterPowerReadsAs")?.textContent).toContain("a fleet");
+    expect(document.querySelector("[data-sheet-tier]")?.textContent).toContain("Galactic");
 
     select.value = "5";
     select.dispatchEvent(new Event("change", { bubbles: true }));
     expect(document.querySelector("#characterPowerReadsAs")?.textContent).toContain("outweighs a fleet");
+    expect(document.querySelector("[data-sheet-tier]")?.textContent).toContain("Cosmic");
     document.querySelector<HTMLButtonElement>("#saveCharacterButton")!.click();
     expect(Characters.get(tiered.i)?.powerTier).toBe(5);
 
     openCharacterDetails(tiered.i);
     const cleared = document.querySelector<HTMLSelectElement>("#characterPowerTier")!;
     cleared.value = "0";
+    cleared.dispatchEvent(new Event("change", { bubbles: true }));
+    expect(document.querySelector("[data-sheet-tier]")?.hasAttribute("hidden")).toBe(true);
     document.querySelector<HTMLButtonElement>("#saveCharacterButton")!.click();
     expect(Characters.get(tiered.i)?.powerTier).toBeUndefined();
   });
@@ -406,7 +412,7 @@ describe("CharactersEditor", () => {
     expect(wields).not.toContain("Plain Ledger");
   });
 
-  it("drops traits from the sheet, tables roles and relations, and shows no Hero section for background characters", () => {
+  it("renders tabbed Profile and Roles & Ties, shows alignment traits, and omits Hero/Villain tabs for background characters", () => {
     const character = Characters.add({
       name: "Bran",
       culture: 1,
@@ -421,9 +427,18 @@ describe("CharactersEditor", () => {
     openCharacterDetails(character.i);
 
     const dialog = document.querySelector("#characterDetailsDialog")!;
-    expect(dialog.querySelector("#characterAlignment")).toBeNull();
-    expect(dialog.querySelector("#characterVirtues")).toBeNull();
-    expect(dialog.querySelector("#characterVices")).toBeNull();
+    const tabs = [...dialog.querySelectorAll<HTMLButtonElement>("[data-char-tab]")].map(btn => btn.dataset.charTab);
+    expect(tabs).toEqual(["profile", "relations"]);
+    expect(dialog.querySelector('[data-char-panel="profile"]')?.hasAttribute("hidden")).toBe(false);
+    expect(dialog.querySelector('[data-char-panel="relations"]')?.hasAttribute("hidden")).toBe(true);
+
+    expect(dialog.querySelector<HTMLSelectElement>("#characterAlignment")?.value).toBe("lawful");
+    expect(dialog.querySelector("#characterTraitsBox")?.textContent).toContain("just");
+    expect(dialog.querySelector("#characterTraitsBox")?.textContent).toContain("proud");
+
+    dialog.querySelector<HTMLButtonElement>('[data-char-tab="relations"]')?.click();
+    expect(dialog.querySelector('[data-char-panel="profile"]')?.hasAttribute("hidden")).toBe(true);
+    expect(dialog.querySelector('[data-char-panel="relations"]')?.hasAttribute("hidden")).toBe(false);
 
     expect(dialog.querySelector("#characterRolesRows")?.tagName).toBe("TBODY");
     expect(dialog.querySelector("#characterRelationsRows")?.tagName).toBe("TBODY");
@@ -434,14 +449,130 @@ describe("CharactersEditor", () => {
     expect(promote.nextElementSibling?.id).toBe("saveCharacterButton");
     expect(dialog.querySelector('label[for="newRelationKind"]')).toBeNull();
 
-    const headings = [...dialog.querySelectorAll("h4")].map(heading => heading.textContent);
-    expect(headings).not.toContain("Hero");
-    expect(headings.indexOf("Roles")).toBeLessThan(headings.indexOf("Relations"));
+    const captions = [...dialog.querySelectorAll('[data-char-panel="relations"] .astral-caption')].map(
+      el => el.textContent
+    );
+    expect(captions.indexOf("Roles")).toBeLessThan(captions.indexOf("Relations"));
+
+    // Editing name before promoting preserves the unsaved name across in-place re-render
+    const nameInput = dialog.querySelector<HTMLInputElement>("#characterName")!;
+    nameInput.value = "Bran Updated";
+    dialog.querySelector<HTMLButtonElement>("#rerollCharacterTraitsButton")?.click();
+    const rolledAlignment = dialog.querySelector<HTMLSelectElement>("#characterAlignment")!.value as
+      | "good"
+      | "lawful"
+      | "neutral"
+      | "chaotic"
+      | "evil";
+    expect(rolledAlignment).toBe("lawful");
 
     document.querySelector<HTMLElement>("#saveCharacterButton")?.click();
     const saved = Characters.get(character.i)!;
+    expect(saved.name).toBe("Bran Updated");
     expect(saved.alignment).toBe("lawful");
-    expect(saved.virtues).toEqual(["just"]);
-    expect(saved.vices).toEqual(["proud"]);
+    expect(saved.virtues).toHaveLength(TRAIT_COUNTS.lawful.virtues);
+    expect(saved.vices).toHaveLength(TRAIT_COUNTS.lawful.vices);
+  });
+
+  it("preserves unsaved profile edits when promoting to hero in-place", () => {
+    const character = Characters.add({ name: "Bran", culture: 1, birth: 950, manual: true });
+    openCharacterDetails(character.i);
+
+    const dialog = document.querySelector("#characterDetailsDialog")!;
+    dialog.querySelector<HTMLInputElement>("#characterName")!.value = "Ser Bran";
+    dialog.querySelector<HTMLElement>("#promoteCharacterButton")?.click();
+
+    expect(dialog.querySelector<HTMLInputElement>("#characterName")?.value).toBe("Ser Bran");
+    expect(dialog.querySelector('[data-char-tab="hero"]')?.classList.contains("astral-tabs__tab--active")).toBe(true);
+    dialog.querySelector<HTMLElement>("#saveCharacterButton")?.click();
+    expect(Characters.get(character.i)?.name).toBe("Ser Bran");
+    expect(Characters.get(character.i)?.hero).toBeDefined();
+  });
+
+  it("switches a hero sheet between Astral and FATE without losing either sheet", () => {
+    const character = Characters.add({
+      name: "Kaelen",
+      culture: 1,
+      birth: 940,
+      hero: true,
+      archetype: "warden",
+      manual: true
+    });
+    openCharacterDetails(character.i);
+
+    const dialog = document.querySelector("#characterDetailsDialog")!;
+    dialog.querySelector<HTMLInputElement>('[data-attr="might"]')!.value = "2";
+    const pill = dialog.querySelector<HTMLButtonElement>(".ruleSystemPill")!;
+    expect(pill.textContent).toContain("Astral");
+    expect(pill.classList.contains("ruleSystem--astral")).toBe(true);
+
+    dialog.querySelector<HTMLButtonElement>('[data-action="toggle-rule-menu"]')!.click();
+    dialog.querySelector<HTMLButtonElement>('[data-rule-system="fate"]')!.click();
+
+    expect(options.map.ruleSystem).toBe("fate");
+    expect(dialog.querySelector(".ruleSystemPill")?.textContent).toContain("FATE");
+    expect(dialog.querySelector("[data-sheet-level]")?.textContent).toContain("FATE");
+    expect(dialog.querySelector(".fateBody")).not.toBeNull();
+
+    dialog.querySelector<HTMLButtonElement>('[data-fate-action="add-aspect"]')!.click();
+    const aspectInput = dialog.querySelector<HTMLInputElement>(".fateAspectInput")!;
+    aspectInput.value = "Oathbound Void Knight";
+    aspectInput.dispatchEvent(new Event("change", { bubbles: true }));
+
+    dialog.querySelector<HTMLButtonElement>('[data-fate-action="toggle-stress"][data-index="0"]')!.click();
+
+    // Switch back to Astral and confirm both edits remain intact
+    dialog.querySelector<HTMLButtonElement>('[data-action="toggle-rule-menu"]')!.click();
+    dialog.querySelector<HTMLButtonElement>('[data-rule-system="pathfinder"]')!.click();
+    expect(dialog.querySelector<HTMLInputElement>('[data-attr="might"]')?.value).toBe("2");
+
+    dialog.querySelector<HTMLElement>("#saveCharacterButton")?.click();
+    const saved = Characters.get(character.i)!;
+    expect(saved.hero?.attributes.might).toBe(2);
+    expect(saved.fateHero?.aspects).toEqual(["Oathbound Void Knight"]);
+    expect(saved.fateHero?.stress.filled[0]).toBe(true);
+
+    const { json, snapshotRecords } = serializeHistory(pack.history, 0);
+    const loaded = parseHistory(json, snapshotRecords, 0);
+    expect(loaded.figures?.[0]?.fateHero?.aspects).toEqual(["Oathbound Void Knight"]);
+  });
+
+  it("renders a Villain tab with scheme card and actions when the character leads a scheme", () => {
+    const villain = Characters.add({ name: "Nerath", culture: 1, birth: 900, manual: true });
+    pack.history!.schemes = [
+      {
+        i: 7,
+        goal: "divine_ascension",
+        mastermind: { kind: "faction", id: 1 },
+        villainFigure: villain.i,
+        template: "holy_crusade",
+        secrecy: 45,
+        steps: [
+          { verb: "research_lore", targets: [{ kind: "burg", id: 1 }], status: "active", progress: 2, attempts: 1 }
+        ],
+        status: "active",
+        startedYear: 990
+      }
+    ] satisfies Scheme[];
+
+    openCharacterDetails(villain.i);
+    const dialog = document.querySelector("#characterDetailsDialog")!;
+    expect(dialog.querySelector("[data-sheet-villain]")?.textContent).toContain("Villain");
+    const villainTab = dialog.querySelector<HTMLButtonElement>('[data-char-tab="villain"]')!;
+    expect(villainTab).not.toBeNull();
+
+    villainTab.click();
+    const panel = dialog.querySelector<HTMLElement>('[data-char-panel="villain"]')!;
+    expect(panel.hidden).toBe(false);
+    expect(panel.textContent).toContain("Divine Ascension");
+    expect(panel.textContent).toContain("Holy Crusade");
+    expect(panel.textContent).toContain("Research lore");
+
+    panel.querySelector<HTMLButtonElement>('[data-god="scheme-expose"]')!.click();
+    expect(pack.history!.schemes![0]!.exposed).toBe(true);
+    expect(panel.textContent).toContain("Exposed");
+
+    panel.querySelector<HTMLButtonElement>('[data-god="scheme-abort"]')!.click();
+    expect(pack.history!.schemes![0]!.status).toBe("collapsed");
   });
 });

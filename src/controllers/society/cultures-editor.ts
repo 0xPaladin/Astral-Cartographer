@@ -107,7 +107,7 @@ const CSV_COLUMNS = [
 ];
 
 const columns: EditorColumn<Culture>[] = [
-  { key: "color", width: "1.2em", permanent: true },
+  { key: "color", width: "1.2em", permanent: true, sortBy: culture => culture.color || "", sortType: "alpha" },
   {
     key: "name",
     label: t("Culture"),
@@ -212,10 +212,10 @@ const columns: EditorColumn<Culture>[] = [
     sortBy: culture => Tags.format(culture.tags),
     sortType: "alpha"
   },
-  { key: "note", width: "1.1em" },
-  { key: "locate", width: "1.1em" },
-  { key: "lock", width: "1.1em" },
-  { key: "remove", width: "1.4em", permanent: true }
+  { key: "note", width: "1.1em", sortBy: culture => culture.i },
+  { key: "locate", width: "1.1em", sortBy: culture => culture.i },
+  { key: "lock", width: "1.1em", sortBy: culture => (culture.lock ? 1 : 0) },
+  { key: "remove", width: "1.4em", permanent: true, sortBy: culture => culture.i }
 ];
 
 function getFilteredCultures(): Culture[] {
@@ -249,7 +249,8 @@ function open(): void {
 
   Dialog.open(dialogId, {
     title: t("Cultures Editor"),
-    width: "fit-content",
+    width: 1000,
+    resizable: false,
     onClose: closeCulturesEditor,
     position
   });
@@ -267,7 +268,7 @@ function renderDialog(): void {
   if (ancestryCol) ancestryCol.hidden = !hasAncestry;
 
   Dialog.destroy("culturesEditor");
-  const editorHtml = /* html */ `<div id="culturesEditor" class="dialog stable editorDialog">
+  const editorHtml = /* html */ `<div id="culturesEditor" class="dialog stable editorDialog tableEditorDialog">
     <div id="culturesBody" class="table" data-type="absolute">${renderEditorHeader({ dialogId, columns })}</div>
     <div id="culturesFilters" data-tip="${t("Apply a filter")}" class="editorFilters">
       <label for="culturesSearch" data-tip="${t("Filter by name, ancestry, type, or tag")}">
@@ -321,7 +322,7 @@ function renderDialog(): void {
   initColumnVisibility({
     dialogId,
     columns,
-    onUpdate: () => Dialog.update(dialogId, { width: "fit-content", position })
+    onUpdate: () => Dialog.update(dialogId, { position })
   });
   ensureEl("culturesEditStyle").addEventListener("click", () => void Controllers.StyleEditor.open("cultures"));
   ensureEl("culturesLegend").addEventListener("click", toggleLegend);
@@ -598,7 +599,7 @@ function culturesEditorAddLines(view: TableView<Culture>): void {
     ensureEl("culturesBody").dataset.type = "absolute";
     togglePercentageMode();
   }
-  Dialog.update(dialogId, { width: "fit-content", position });
+  Dialog.update(dialogId, { position });
 }
 
 /** the ethos selector, or an em dash for the wildlands */

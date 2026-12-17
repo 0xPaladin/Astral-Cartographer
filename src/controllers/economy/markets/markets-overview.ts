@@ -47,7 +47,7 @@ type MarketRow = {
 };
 
 const columns: EditorColumn<MarketRow>[] = [
-  { key: "color", width: "1.6em", permanent: true },
+  { key: "color", width: "1.6em", permanent: true, sortBy: row => row.market.color || "", sortType: "alpha" },
   { key: "market", label: t("Market"), width: "7em", permanent: true, sortBy: row => row.name, sortType: "alpha" },
   { key: "owner", label: t("Owner"), width: "7em", sortBy: row => row.owner, sortType: "alpha" },
   { key: "cells", label: t("Cells"), width: "4em", sortBy: row => row.cells },
@@ -75,8 +75,8 @@ const columns: EditorColumn<MarketRow>[] = [
     defaultSort: "desc",
     tip: sentences(t("Market value: sales less buys, plus stock"), t("Click to sort"))
   },
-  { key: "note", width: "1.1em" },
-  { key: "remove", width: "1.4em", permanent: true }
+  { key: "note", width: "1.1em", sortBy: row => row.market.i },
+  { key: "remove", width: "1.4em", permanent: true, sortBy: row => row.market.i }
 ];
 
 const marketsTable = initEditorTable<MarketRow>({ dialogId, getData: getMarketsData, onUpdate: renderMarketsPage });
@@ -91,6 +91,8 @@ function open(): void {
 
   Dialog.open("marketsOverview", {
     title: t("Markets Overview"),
+    width: 1000,
+    resizable: false,
     onClose: closeMarketsOverview,
     position
   });
@@ -98,16 +100,15 @@ function open(): void {
 
 function renderDialog(): void {
   Dialog.destroy("marketsOverview");
-  const editorHtml = /* html */ `<div id="marketsOverview" class="dialog stable editorDialog">
-      ${renderEditorHeader({ dialogId, columns })}
-      <div id="marketsOverviewBody" class="table" data-type="absolute" style="max-height:40em; cursor:pointer"></div>
+  const editorHtml = /* html */ `<div id="marketsOverview" class="dialog stable editorDialog tableEditorDialog">
+      <div id="marketsOverviewBody" class="table" data-type="absolute" style="cursor:pointer">${renderEditorHeader({ dialogId, columns })}</div>
       <div id="marketsOverviewFooter" class="totalLine">
         <div data-tip="${t("Total number of markets")}" style="margin-left:5px">${t("Markets")}:&nbsp;<span id="marketsOverviewFooterMarkets">0</span></div>
         <div data-tip="${t("Average gross sales revenue per market")}" style="margin-left:12px">${t("Avg Sales")}:&nbsp;<span id="marketsOverviewFooterSales">0</span></div>
         <div data-tip="${t("Average purchase spending per market")}" style="margin-left:12px">${t("Avg Buys")}:&nbsp;<span id="marketsOverviewFooterBuys">0</span></div>
         <div data-tip="${t("Average market value per market")}" style="margin-left:12px">${t("Avg Value")}:&nbsp;<span id="marketsOverviewFooterValue">0</span></div>
       </div>
-      <div id="marketsOverviewBottom">
+      <div id="marketsOverviewBottom" class="editorToolbar">
         <button id="marketsOverviewRefresh" data-tip="${t("Refresh")}" class="icon-cw"></button>
         <button id="marketsOverviewPercentage" data-tip="${t("Toggle percentage / absolute values views")}" class="icon-percent"></button>
         <button id="marketsOverviewCompare" data-tip="${t("Compare good stock across markets")}" class="icon-chart-bar"></button>
@@ -193,8 +194,11 @@ function getMarketsData(): MarketRow[] {
 
 function renderMarketsPage(view: TableView<MarketRow>): void {
   const body = ensureEl("marketsOverviewBody");
+  body.querySelectorAll(":scope > .states, :scope > .empty").forEach(el => {
+    el.remove();
+  });
   if (!view.all.length) {
-    body.innerHTML = t("No markets available");
+    body.insertAdjacentHTML("beforeend", `<div class="empty">${t("No markets available")}</div>`);
     updateFooter(0, 0, 0, 0);
     renderEditorPagination(ensureEl("marketsOverviewFooter"), view, marketsTable.goto);
     return;
@@ -215,7 +219,7 @@ function renderMarketsPage(view: TableView<MarketRow>): void {
   const format = (type: keyof typeof totals, value: number, price = false) =>
     percentage ? `${rn(totals[type] ? (value / totals[type]) * 100 : 0, 2)}%` : price ? formatPrice(rn(value)) : value;
   const lines = view.rows.map(row => renderMarketRow(row, format)).join("");
-  body.innerHTML = lines + renderNoMarketRow(format);
+  body.insertAdjacentHTML("beforeend", lines + renderNoMarketRow(format));
 
   body.querySelectorAll<HTMLElement>(".states.market").forEach(row => {
     const marketId = row.dataset.id!;
@@ -232,7 +236,7 @@ function renderMarketsPage(view: TableView<MarketRow>): void {
     count ? rn(totals.value / count, 2) : 0
   );
   renderEditorPagination(ensureEl("marketsOverviewFooter"), view, marketsTable.goto);
-  Dialog.update(dialogId, { width: "fit-content", position });
+  Dialog.update(dialogId, { position });
 }
 
 function renderMarketRow(

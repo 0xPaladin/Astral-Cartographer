@@ -63,6 +63,79 @@ describe("Dialog", () => {
     expect(windowOf("editor").style.width).toBe("fit-content");
   });
 
+  it("enforces fixed 1000px width and no resize handles for .tableEditorDialog", async () => {
+    const content = addContent("tableStd", `<div class="table"><div id="tableStdHeader" class="header"></div></div>`);
+    content.classList.add("tableEditorDialog");
+    Dialog.open("tableStd", { title: "Table Editor", width: "fit-content", resizable: true });
+
+    const win = windowOf("tableStd");
+    expect(win.classList.contains("dialog-table-editor")).toBe(true);
+    expect(win.style.width).toBe("1000px");
+    expect(win.querySelectorAll(".dialog-resize")).toHaveLength(0);
+
+    const { initColumnVisibility, syncTableEditorColumns } = await import("./table");
+    initColumnVisibility({
+      dialogId: "tableStd",
+      columns: [
+        { key: "locate", width: "1.4em" },
+        { key: "name", label: "Name", width: "15em" }
+      ]
+    });
+    expect(win.style.width).toBe("1000px");
+    expect(content.style.getPropertyValue("--table-columns")).toBe("min-content minmax(min-content, 1fr)");
+
+    // Add a header + 2 rows and verify syncTableEditorColumns measures under min-content tracks and sets max px
+    content.innerHTML = /* html */ `
+      <div class="table">
+        <div id="tableStdHeader" class="header">
+          <div data-col="locate"></div>
+          <div data-col="name"><span>Name</span></div>
+        </div>
+        <div class="states">
+          <div data-col="locate">x</div>
+          <div data-col="name">Short</div>
+        </div>
+        <div class="states">
+          <div data-col="locate">xx</div>
+          <div data-col="name">Much Longer Name</div>
+        </div>
+      </div>`;
+    let sawMinContentPass = false;
+    const widthByText: Record<string, number> = { Name: 48, x: 18, xx: 24, Short: 42, "Much Longer Name": 162 };
+    for (const el of content.querySelectorAll<HTMLElement>("[data-col]")) {
+      Object.defineProperty(el, "scrollWidth", {
+        get() {
+          if (content.style.getPropertyValue("--table-columns") === "min-content min-content") {
+            sawMinContentPass = true;
+          }
+          return widthByText[el.textContent?.trim() ?? ""] ?? 0;
+        }
+      });
+    }
+    syncTableEditorColumns("tableStd");
+    expect(sawMinContentPass).toBe(true);
+    expect(content.style.getPropertyValue("--table-columns")).toBe("24px minmax(162px, 162fr)");
+
+    // Wide tables exceeding container width lock to fixed px tracks without fr
+    content.innerHTML = /* html */ `
+      <div class="table">
+        <div id="tableStdHeader" class="header">
+          <div data-col="locate"></div>
+          <div data-col="name"><span>Name</span></div>
+        </div>
+        <div class="states">
+          <div data-col="locate">x</div>
+          <div data-col="name">Wide</div>
+        </div>
+      </div>`;
+    for (const el of content.querySelectorAll<HTMLElement>("[data-col]")) {
+      const w = el.dataset.col === "name" ? 990 : 20;
+      Object.defineProperty(el, "scrollWidth", { value: w });
+    }
+    syncTableEditorColumns("tableStd");
+    expect(content.style.getPropertyValue("--table-columns")).toBe("20px 990px");
+  });
+
   it("updates an open dialog instead of creating a second window", () => {
     addContent("test");
     Dialog.open("test", { title: "First", resizable: true });
