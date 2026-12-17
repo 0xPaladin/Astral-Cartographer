@@ -125,10 +125,13 @@ export type EditorColumn<T = never> = {
   marginLeft?: string;
 };
 
+const isStretchableColumn = (column: EditorColumn): boolean => Boolean(column.label && !column.icon);
+
 export function buildTracks(
   columns: EditorColumn[],
   hidden: Set<string>,
-  minPx?: Map<string, number> | boolean
+  minPx?: Map<string, number> | boolean,
+  stretchToFill = true
 ): string {
   const ignoreWidth = minPx === true || minPx instanceof Map;
   const pxMap = minPx instanceof Map ? minPx : undefined;
@@ -136,10 +139,11 @@ export function buildTracks(
     .filter(column => !hidden.has(column.key))
     .map(column => {
       const px = pxMap?.get(column.key);
-      if (px && px > 0) return column.label ? `minmax(${px}px, 1fr)` : `${px}px`;
-      if (ignoreWidth) return column.label ? "minmax(min-content, 1fr)" : "min-content";
+      const stretchable = isStretchableColumn(column);
+      if (px && px > 0) return stretchable && stretchToFill ? `minmax(${px}px, ${px}fr)` : `${px}px`;
+      if (ignoreWidth) return stretchable ? "minmax(min-content, 1fr)" : "min-content";
       if (!column.width) return "minmax(min-content, 1fr)";
-      return column.label ? `minmax(${column.width}, 1fr)` : `minmax(${column.width}, ${column.width})`;
+      return stretchable ? `minmax(${column.width}, 1fr)` : `minmax(${column.width}, ${column.width})`;
     })
     .join(" ");
 }
@@ -257,6 +261,18 @@ export function syncTableEditorColumns(dialogId: string): void {
   // Measure using pure min-content tracks so neither 1fr stretching nor row differences pollute cell widths
   dialog.style.setProperty("--table-columns", visible.map(() => "min-content").join(" "));
 
+  // Prevent text inputs without explicit size from snapping to the UA default ~20ch width during measurement
+  const savedInputs: Array<{ el: HTMLInputElement; width: string; minWidth: string }> = [];
+  for (const input of dialog.querySelectorAll<HTMLInputElement>(
+    '.states [data-col] input:not([type="checkbox"]):not([type="color"]):not([type="radio"]), .states > input[data-col]:not([type="checkbox"]):not([type="color"]):not([type="radio"])'
+  )) {
+    savedInputs.push({ el: input, width: input.style.width, minWidth: input.style.minWidth });
+    input.style.width = "1px";
+    input.style.minWidth = "0";
+    const valueWidth = Math.ceil(input.scrollWidth);
+    if (valueWidth > 0) input.style.width = `${Math.max(12, valueWidth + 6)}px`;
+  }
+
   const measureCell = (el: HTMLElement) => {
     const rectWidth = typeof el.getBoundingClientRect === "function" ? el.getBoundingClientRect().width : 0;
     return Math.ceil(Math.max(el.scrollWidth || 0, rectWidth || 0));
@@ -275,7 +291,19 @@ export function syncTableEditorColumns(dialogId: string): void {
     if (needed > 0) minPx.set(column.key, needed);
   }
 
-  dialog.style.setProperty("--table-columns", buildTracks(entry.columns, hidden, minPx));
+  for (const { el, width, minWidth } of savedInputs) {
+    el.style.width = width;
+    el.style.minWidth = minWidth;
+  }
+
+  // Only allow proportional fr expansion when the table fits cleanly inside the 1000px dialog
+  const tableEl = dialog.querySelector<HTMLElement>(":scope > .table");
+  const containerWidth = tableEl && tableEl.clientWidth > 0 && tableEl.clientWidth <= 1000 ? tableEl.clientWidth : 980;
+  const totalMeasuredWidth =
+    Array.from(minPx.values()).reduce((sum, w) => sum + w, 0) + Math.max(0, visible.length - 1) * 6 + 10;
+  const stretchToFill = minPx.size === 0 || totalMeasuredWidth < containerWidth;
+
+  dialog.style.setProperty("--table-columns", buildTracks(entry.columns, hidden, minPx, stretchToFill));
 }
 
 function applyColumnVisibility(dialogId: string, hidden: Set<string>): void {

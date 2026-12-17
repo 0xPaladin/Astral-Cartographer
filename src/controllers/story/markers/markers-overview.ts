@@ -105,8 +105,8 @@ const columns: EditorColumn<Marker>[] = [
     sortBy: marker => Tags.format(marker.tags),
     sortType: "alpha"
   },
-  { key: "pin", label: t("Pin"), width: "2.2em", sortBy: marker => (marker.pinned ? 1 : 0) },
-  { key: "lock", label: t("Lock"), width: "2.2em", sortBy: marker => (marker.lock ? 1 : 0) },
+  { key: "pin", label: t("Pin"), icon: "icon-pin", width: "2.2em", sortBy: marker => (marker.pinned ? 1 : 0) },
+  { key: "lock", label: t("Lock"), icon: "icon-lock", width: "2.2em", sortBy: marker => (marker.lock ? 1 : 0) },
   { key: "pointmap", width: "1.4em", sortBy: marker => (marker.pointmap ? 1 : 0) },
   { key: "edit", width: "1.4em", sortBy: marker => marker.i },
   { key: "locate", width: "1.4em", sortBy: marker => marker.i },
@@ -143,18 +143,6 @@ function renderDialog(): void {
 
   const html = /* html */ `
     <div id="${dialogId}" class="dialog stable editorDialog tableEditorDialog">
-      <div id="markersTopBar" class="editorTopBar">
-        <span id="markerTypeSelectorWrapper">
-          <button id="markerTypeSelector" data-tip="${t("Select marker type for newly added markers.")}" style="font-size: 0.7em">❓</button>
-          <div id="markerTypeSelectMenu"></div>
-        </span>
-        <button
-          id="markersAddFromOverview"
-          data-tip="${sentences(t("Add"), t("Hold Shift to add multiple"))}"
-          class="icon-plus"
-        ></button>
-        <button id="markersRemoveAll" data-tip="${t("Remove all unlocked markers")}" class="icon-trash"></button>
-      </div>
       <div id="markersBody" class="table">${renderEditorHeader({ dialogId, columns })}</div>
       <div id="markersFilters" class="editorFilters">
         <label for="markersSearch" data-tip="${t("Filter by name, type, or tag")}">${t("Search")}: <input id="markersSearch" type="search" /></label>
@@ -171,9 +159,19 @@ function renderDialog(): void {
       <div id="markersBottom" class="editorToolbar">
         <button id="markersOverviewRefresh" data-tip="${t("Refresh")}" class="icon-cw"></button>
         <button id="markersRegenerate" data-tip="${t("Regenerate unlocked markers")}" class="icon-shuffle"></button>
+        <span id="markerTypeSelectorWrapper">
+          <button id="markerTypeSelector" data-tip="${t("Select marker type for newly added markers.")}" style="font-size: 0.7em">❓</button>
+          <div id="markerTypeSelectMenu"></div>
+        </span>
+        <button
+          id="markersAddFromOverview"
+          data-tip="${sentences(t("Add"), t("Hold Shift to add multiple"))}"
+          class="icon-plus"
+        ></button>
         <button id="markersGenerationConfig" data-tip="${t("Config markers generation options")}" class="icon-cog"></button>
         <button id="markersExport" data-tip="${t("Save data as a CSV file")}" class="icon-download"></button>
         <button id="markersImport" data-tip="${t("Upload data from a CSV file")}" class="icon-upload"></button>
+        <button id="markersRemoveAll" data-tip="${t("Remove all unlocked markers")}" class="icon-trash"></button>
       </div>
   </div>`;
   ensureEl("dialogs").insertAdjacentHTML("beforeend", html);

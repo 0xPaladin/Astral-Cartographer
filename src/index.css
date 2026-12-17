@@ -1660,6 +1660,10 @@ div.states .biomeHabitability {
   box-sizing: border-box;
 }
 
+.tableEditorDialog .table .states > input:not([type="checkbox"]):not([type="color"]):not([type="radio"]) {
+  width: 100%;
+}
+
 .tableEditorDialog .table .header > [data-col],
 .tableEditorDialog .table .header > [data-col] > span,
 .tableEditorDialog .table .states > [data-col] {

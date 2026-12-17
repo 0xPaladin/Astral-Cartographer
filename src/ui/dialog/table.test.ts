@@ -259,9 +259,24 @@ describe("buildTracks", () => {
       ["length", 72],
       ["actions", 36]
     ]);
-    expect(buildTracks(COLUMNS, new Set(), px)).toBe(
-      "22px minmax(145px, 1fr) minmax(90px, 1fr) minmax(72px, 1fr) 36px"
+    expect(buildTracks(COLUMNS, new Set(), px, true)).toBe(
+      "22px minmax(145px, 145fr) minmax(90px, 90fr) minmax(72px, 72fr) 36px"
     );
+    expect(buildTracks(COLUMNS, new Set(), px, false)).toBe("22px 145px 90px 72px 36px");
+  });
+
+  it("keeps labeled icon columns compact instead of stretching with fr", () => {
+    const cols: EditorColumn[] = [
+      { key: "name", label: "Marker" },
+      { key: "pin", label: "Pin", icon: "icon-pin" },
+      { key: "lock", label: "Lock", icon: "icon-lock" }
+    ];
+    const px = new Map([
+      ["name", 120],
+      ["pin", 24],
+      ["lock", 24]
+    ]);
+    expect(buildTracks(cols, new Set(), px, true)).toBe("minmax(120px, 120fr) 24px 24px");
   });
 });
 

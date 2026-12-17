@@ -114,7 +114,26 @@ describe("Dialog", () => {
     }
     syncTableEditorColumns("tableStd");
     expect(sawMinContentPass).toBe(true);
-    expect(content.style.getPropertyValue("--table-columns")).toBe("24px minmax(162px, 1fr)");
+    expect(content.style.getPropertyValue("--table-columns")).toBe("24px minmax(162px, 162fr)");
+
+    // Wide tables exceeding container width lock to fixed px tracks without fr
+    content.innerHTML = /* html */ `
+      <div class="table">
+        <div id="tableStdHeader" class="header">
+          <div data-col="locate"></div>
+          <div data-col="name"><span>Name</span></div>
+        </div>
+        <div class="states">
+          <div data-col="locate">x</div>
+          <div data-col="name">Wide</div>
+        </div>
+      </div>`;
+    for (const el of content.querySelectorAll<HTMLElement>("[data-col]")) {
+      const w = el.dataset.col === "name" ? 990 : 20;
+      Object.defineProperty(el, "scrollWidth", { value: w });
+    }
+    syncTableEditorColumns("tableStd");
+    expect(content.style.getPropertyValue("--table-columns")).toBe("20px 990px");
   });
 
   it("updates an open dialog instead of creating a second window", () => {
