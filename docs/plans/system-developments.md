@@ -21,6 +21,8 @@
 
 **Next:** [development-economy.md](development-economy.md) — convert the remaining PF2e settlement structures and connect development effects to gross production, friction, upkeep, unrest and access in `SystemEconomy`.
 
+**Catalog coverage (2026-12-17):** Phase 5A of the economy plan shipped: **79 templates** now cover **75 unique PF2e structures** (`rubble` excluded); effect profiles and ledger-aligned `DevelopmentEffects` are in place, but no economy formula consumes them yet.
+
 ---
 
 ## 1. Executive Summary

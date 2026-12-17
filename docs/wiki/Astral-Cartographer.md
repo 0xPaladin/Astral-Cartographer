@@ -130,6 +130,8 @@ The system dialog shows only installations that actually exist, derived from act
 
 Each development also has an optional **Settlement** link. **Link** associates it with an existing kingdom settlement structure; **Create** builds the suggested structure (validating the settlement, free lots, water border and capital-only rules) and links the new instance. The link is descriptive only — the development does not apply the structure's bonuses a second time.
 
+The development catalog now includes a template for every Pathfinder settlement structure except `rubble` (which is a lot state). The new templates carry starting economy-effect profiles for the system ledger work described in [development-economy.md](../plans/development-economy.md).
+
 ### Astral Goods, Currency & Trade
 
 The optional **Astral Goods** catalogue swaps the standard fantasy goods table for 32 sci-fi & post-scarcity commodities while running on the stock FMG + Living World economy (`Goods`, `Output`, `Markets`, `Production`, `Trade`, `Accounts`, `Prosperity`, and Public Works) plus sector-level domestic autarky:

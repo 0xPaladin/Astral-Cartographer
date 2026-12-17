@@ -25,18 +25,41 @@ export type DevelopmentCategory =
   | "science"
   | "faith"
   | "logistics"
+  | "infrastructure"
   | "hardship";
 
+/** Ledger-aligned system-economy effects. Values are base values at `station` tier. */
 export interface DevelopmentEffects {
-  populationCapacity?: number;
-  trade?: number;
-  defense?: number;
-  industry?: number;
-  research?: number;
-  influence?: number;
-  prosperity?: number;
-  corruption?: number;
-  upkeep?: number;
+  /** Scalar production: multiplies gross productivity. */
+  productivityPct?: number;
+  /** Fixed capacity/day, for assets that are not people-scaled. Use sparingly. */
+  capacityFlat?: number;
+  /** Percentage points added to the 0–100 corruption tendency before the friction rate. */
+  corruptionPoints?: number;
+  /** Additive adjustment to the polity profile's admin friction rate. */
+  adminFrictionDelta?: number;
+  /** Multiplier delta on the reach penalty: -0.1 reduces reach friction by 10%. */
+  reachPct?: number;
+  /** General additive friction rate, capped by MAX_FRICTION. */
+  frictionRateDelta?: number;
+  /** Multiplier deltas on local upkeep components. */
+  populationUpkeepPct?: number;
+  infrastructureUpkeepPct?: number;
+  /** Flat capacity/day added to local garrison and station upkeep. */
+  garrisonUpkeepFlat?: number;
+  stationUpkeepFlat?: number;
+  /** General additive local upkeep; reserved for unusual effects. */
+  upkeepFlat?: number;
+  /** Additive local unrest after the profile multiplier, in 0..1 units. */
+  unrestFlat?: number;
+  /** Multiplier delta on shortage/size unrest before adding faction unrest. */
+  unrestPct?: number;
+  /** Additive access after accessFromParts, in 0..1 units. */
+  accessFlat?: number;
+  /** Additive infrastructure provision fed into accessFromParts. */
+  infrastructureProvision?: number;
+  /** Added to the local stockpile cap in days (feeds the stockpile phase). */
+  stockpileDays?: number;
 }
 
 /** A reusable development template. */
@@ -50,7 +73,14 @@ export interface DevelopmentDef {
   /** Optional PF2e settlement structure id for later kingdom linking. */
   kingdomStructureId?: string;
   order?: number;
+  /** Named profile in `src/data/development-effect-profiles.ts`. */
+  effectProfile?: string;
+  /** Optional per-template effect override on top of the profile. */
   effects?: DevelopmentEffects;
+  /** Soft placement rule: the anchor must be the system capital. */
+  requiresCapital?: boolean;
+  /** Catalog provenance; companion entries come from the Kingmaker Companion Guide. */
+  source?: "core" | "companion" | "astral";
   /** Multiple copies on one anchor (habitats, mines, drift). Default false. */
   allowMultiple?: boolean;
 }

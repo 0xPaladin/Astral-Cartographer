@@ -1,9 +1,13 @@
 # Plan — PF2e Settlement Buildings as System Developments (Economy Bridge)
 
-**Created:** 2026-12-17  
-**Status:** Proposed  
-**Branch:** `astral-system-developments` (fast-forwarded to `origin/dev-001` at `c82e765f`)  
+**Created:** 2026-12-17
+**Status:** Phase 5A shipped — full catalog coverage; Phases 5B–5E proposed
+**Branch:** `astral-system-developments` (fast-forwarded to `origin/dev-001` at `c82e765f`)
 **Related:** [system-developments.md](system-developments.md), [astral-system-economy.md](astral-system-economy.md), [astral-economy-modes.md](astral-economy-modes.md), [astral-spaceports.md](astral-spaceports.md), [kingdom-sheet.md](kingdom-sheet.md), [setting-content.md](setting-content.md)
+
+### Implementation status (2026-12-17)
+
+**Phase 5A shipped:** 56 new templates were added to the 23 existing ones — **79 templates** now cover **75 unique PF2e structures**; `rubble` is explicitly excluded. `DevelopmentDef` gained `effectProfile`, optional `effects`, `requiresCapital` and `source`; `DevelopmentEffects` now carries the ledger-aligned fields. `src/data/development-effect-profiles.ts` holds 24 starting profiles. No economy formula reads them yet (Phase 5B–5C).
 
 ---
 
@@ -454,7 +458,7 @@ impact in the first pass.
 
 ## 7. Conversion Phases
 
-### Phase 5A — Catalog coverage (no economy behavior change)
+### Phase 5A — Catalog coverage (no economy behavior change) — ✅ shipped
 
 - Extend `DevelopmentEffects` type and add `effectProfile`, `requiresCapital`, `source` fields.
 - Add `src/data/development-effect-profiles.ts`.
@@ -484,7 +488,22 @@ impact in the first pass.
   - linked settlement structure does not double count.
 - Gate: full suite, calibrated values, docs updated.
 
-### Phase 5D — Optional later bridge
+### Phase 5D — Development setting-pack reskin
+
+- Add a `developments` group to `Vocabulary`, `CORE_VOCABULARY` and `terms.ts` (`developmentName`).
+- Resolve names in this order: pack `vocabulary.developments[id]` → shared core
+  `developments[id]` → linked `kingdomStructureId` via `structureName(...)` → catalog `def.name`.
+- Add explicit core development names only where the linked structure's word is wrong
+  (`spaceport`, `researchOutpost`, `refinery`, `habitatCluster`, etc.).
+- Keep authored `SystemDevelopment.name` overrides authoritative; reskinning never overwrites a
+  custom name.
+- Wire `developmentName()` through the Developments Editor, installation tooltips/summary names,
+  and details/effect previews.
+- Tests: `astralTrek` `smithy` → Machine Shop, `tannery` → Synthetics Plant; `grimdark` →
+  Manufactorum / Corp-Rendering Vat; fantasy falls back to Smithy / Tannery; pack overrides
+  resolve.
+
+### Phase 5E — Optional later bridge
 
 - Physical goods output modifiers per good/tag.
 - Local stockpile cap application once stockpile persistence lands.
@@ -500,6 +519,8 @@ impact in the first pass.
 | Effect type / catalog metadata | `src/types/development.ts` |
 | Effect profiles | `src/data/development-effect-profiles.ts` (new) |
 | Catalog conversion | `src/data/developments.ts` |
+| Development setting vocabulary | `src/data/settings/types.ts`, `core-sci-fi.ts`, `terms.ts`, pack files |
+| Development vocabulary tests | `src/data/settings/vocabulary.test.ts` |
 | Pure resolver | `src/model/system/development-effects.ts` (new) |
 | Per-burg provider | `src/model/economy/development-effects.ts` (new) |
 | System ledger | `src/model/economy/system-economy.ts` |
@@ -553,14 +574,41 @@ impact in the first pass.
 
 ## 10. Recommended MVP
 
-Ship **Phase 5A + 5B + 5C**:
+Ship **Phase 5A + 5B + 5C + 5D**:
 
 - all 75 non-rubble PF2e structures represented by development templates;
 - a structured effect catalog and pure resolver;
 - a per-burg provider with spaceport defaults;
 - full non-market `SystemEconomy` integration;
+- setting-pack vocabulary for development names (falling back through `kingdomStructureId`);
 - System Capacity and Developments Editor effect breakdown;
-- no physical-goods mutation and no market bridge yet.
+- no physical-goods mutation and no market bridge yet (Phase 5E optional).
 
 That gives the broadest conversion with the least risk and leaves physical production, local
 stockpiles, market worlds and global Corruption/Stability integration as clean follow-ups.
+
+---
+
+## 11. Phase 5A completion record (2026-12-17)
+
+**Shipped files**
+
+- `src/types/development.ts` — ledger-aligned `DevelopmentEffects`; `DevelopmentDef`
+  `effectProfile`, `effects`, `requiresCapital`, `source`; added the `infrastructure` category.
+- `src/data/development-effect-profiles.ts` — 24 starting profiles.
+- `src/data/developments.ts` — 56 new templates, **79 total**, covering **75 unique PF2e
+  structures**; `DEVELOPMENT_EXCLUDED_STRUCTURES = ["rubble"]`; companion flags on
+  `gladiatorialArena` and `printingHouse`; `requiresCapital` on `palace`.
+- `src/data/developments.test.ts` — unique ids, full PF2e coverage, valid structure links,
+  valid effect profiles, valid icon classes, companion/capital metadata.
+
+**Behaviour**
+
+- No economy formula reads `DevelopmentEffects` yet; `SystemEconomy` is unchanged.
+- Existing 23 templates gained effect profiles; no runtime behavior changed.
+- Icons use existing font classes; `hospital` retains `icon-hospital` (`✚`).
+
+**Verification**
+
+- `npx tsc --noEmit` clean; Biome clean on touched files.
+- Targeted catalog/model tests **22 passed**; full suite **489 files / 5,766 tests passed**.
