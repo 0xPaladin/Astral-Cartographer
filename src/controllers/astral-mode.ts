@@ -2,13 +2,13 @@
 import Alea from "alea";
 import { Controllers } from "@/controllers";
 import { ASTRAL_DEFAULT_PRESET, ASTRAL_PRESETS } from "@/data/astral-layers";
-import { ANOMALY_DIVIDER, astralLegend, MARKER_READINGS } from "@/data/astral-markers";
+import { ANOMALY_DIVIDER, readingOf, resolveAstralLegend } from "@/data/astral-markers";
 import { ASTRAL_CULTURE_SETS } from "@/data/culture-sets";
 import { ASTRAL_ERAS, clampDevelopment, DEFAULT_ERAS, type Era, isSameEraList } from "@/data/development";
 import { isAstralBase } from "@/data/name-bases";
 import { getPfBuilding, PF_BUILDINGS_CATALOG } from "@/data/pathfinder-downtime";
 import { assignAstralStateRoster } from "@/data/roster-content";
-import { getSettingDevelopment, getSettingEras } from "@/data/settings";
+import { getSettingDevelopment, getSettingEras, getSettingPack } from "@/data/settings";
 import { buildingName } from "@/data/settings/terms";
 import { Goods } from "@/model/economy/goods-generator";
 import { Production } from "@/model/economy/production-generator";
@@ -338,10 +338,15 @@ function applyAstralMilitary(): void {
 
 function applyAstralMarkers(): void {
   if (!pack?.markers) return;
+  const settingId = typeof options === "undefined" ? undefined : options?.generation?.setting;
+  if (getSettingPack(settingId).sciFi) {
+    Layers.draw("markers");
+    return;
+  }
   for (const marker of pack.markers) {
-    const reading = MARKER_READINGS[marker.type];
+    const reading = readingOf(marker.type, settingId);
     if (!reading || marker.hidden) continue;
-    const legend = astralLegend(marker.type, `${marker.i}|${marker.name ?? ""}`);
+    const legend = resolveAstralLegend(marker.type, `${marker.i}|${marker.name ?? ""}`, settingId);
     if (legend && !marker.note?.includes(ANOMALY_DIVIDER)) {
       const original = marker.note ? `${ANOMALY_DIVIDER}${marker.note}` : "";
       marker.note = `${legend}${original}`;

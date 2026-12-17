@@ -203,7 +203,8 @@ function getElementTip({ group, target, event, path, cellId }: TipContext): stri
     if (!isAstralView()) return hint;
     const ref = MapEntities.resolveTarget(target);
     const marker = ref?.type === "marker" ? pack.markers.find(item => item.i === ref.id) : undefined;
-    const reading = readingOf(marker?.type);
+    const settingId = typeof options === "undefined" ? undefined : options?.generation?.setting;
+    const reading = readingOf(marker?.type, settingId);
     const name = marker?.name ? `${marker.name}. ` : "";
     const anomaly = reading ? `${capitalize(reading.reading)}. ` : "";
     return `${name}${anomaly}${hint ?? ""}`;

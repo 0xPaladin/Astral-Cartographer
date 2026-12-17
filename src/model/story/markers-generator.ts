@@ -1,4 +1,10 @@
 import { mean } from "d3";
+import {
+  type MarkerLegendContext,
+  resolveAstralLegend,
+  resolveMarkerReading,
+  resolveMarkerTitle
+} from "@/data/astral-markers";
 import { BURIAL_KINDS, type BurialKind } from "@/data/burials";
 import {
   BRIDGE_ADJECTIVES,
@@ -42,6 +48,7 @@ import {
   WATER_SOURCE_TYPES,
   WATERFALL_DESCRIPTIONS
 } from "@/data/markers";
+import { getSettingPack } from "@/data/settings";
 import { DEAL_KINDS, Deals } from "@/model/economy/deals";
 import { Goods } from "@/model/economy/goods-generator";
 import { Markets } from "@/model/economy/markets-generator";
@@ -225,6 +232,15 @@ const APPEARANCE: Record<keyof MarkerAppearance, (value: unknown) => unknown> = 
   iconStroke: requireColor
 };
 
+const SCIFI_GATED_MARKER_TYPES = new Set([
+  "listening-array",
+  "sleeper-ark",
+  "quarantine-buoy",
+  "dyson-fragment",
+  "warp-storm",
+  "conduit-anchor"
+]);
+
 /** The last economy run, summed for marker placement */
 type TradeIndex = {
   volume: number[]; // by market: value of its trade
@@ -281,12 +297,57 @@ class MarkersModule {
     Pack.markChanged();
   }
 
+  private activeSetting() {
+    const settingId = typeof options === "undefined" ? undefined : options.generation?.setting;
+    return getSettingPack(settingId);
+  }
+
+  private markerCellContext(cell: number): MarkerLegendContext {
+    const stateId = pack.cells?.state?.[cell] ?? 0;
+    const cultureId = pack.cells?.culture?.[cell] ?? 0;
+    const religionId = pack.cells?.religion?.[cell] ?? 0;
+    const burgId = pack.cells?.burg?.[cell] ?? 0;
+    const goodId = pack.cells?.good?.[cell] ?? 0;
+    const state = stateId > 0 && !pack.states?.[stateId]?.removed ? pack.states?.[stateId]?.name : undefined;
+    const culture =
+      cultureId > 0 && !pack.cultures?.[cultureId]?.removed ? pack.cultures?.[cultureId]?.name : undefined;
+    const religion =
+      religionId > 0 && !pack.religions?.[religionId]?.removed ? pack.religions?.[religionId]?.name : undefined;
+    const burg = burgId > 0 && !pack.burgs?.[burgId]?.removed ? pack.burgs?.[burgId]?.name : undefined;
+    const good = goodId > 0 && typeof options !== "undefined" ? options?.map?.goods?.[goodId]?.name : undefined;
+    return { state, culture, religion, burg, good };
+  }
+
+  private populateSettingMarker(marker: Marker, cell: number, settingId: string): void {
+    if (marker.type === "party") {
+      marker.name = marker.name && marker.name !== "Party" ? marker.name : "Survey Expedition";
+      if (!marker.note) marker.note = "Current coordinates of the active survey expedition.";
+      return;
+    }
+    const ctx = this.markerCellContext(cell);
+    const mapSeed = typeof options === "undefined" ? "sector" : (options?.map?.seed ?? "sector");
+    const seed = `${mapSeed}|${marker.i}|${cell}|${marker.type}`;
+    const reading = resolveMarkerReading(marker.type, settingId);
+    const title = resolveMarkerTitle(marker.type, seed, settingId, ctx);
+    const legend = resolveAstralLegend(marker.type, seed, settingId, ctx);
+    if (!marker.name || marker.name === getDefaultMarkerName(marker.type)) {
+      marker.name = title ?? (reading ? capitalize(reading.reading) : marker.name);
+    }
+    if (!marker.note && legend) marker.note = legend;
+  }
+
   add(marker: Marker) {
     const base = this.config.find(c => c.type === marker.type);
     if (base) {
-      const { icon, type, dx, dy, px, size, pin, fill, stroke } = base;
+      const setting = this.activeSetting();
+      const reading = setting.sciFi ? resolveMarkerReading(base.type, setting.id) : undefined;
+      const ovIcon = setting.markers?.types?.[base.type]?.icon;
+      const icon =
+        setting.sciFi && reading ? Icons.reference(reading.icon) : ovIcon ? Icons.reference(ovIcon) : base.icon;
+      const { type, dx, dy, px, size, pin, fill, stroke } = base;
       marker = this.addMarker({ icon, type, dx, dy, px, size, pin, fill, stroke }, marker)!; // a full marker has its cell
-      base.add(marker, marker.cell);
+      if (setting.sciFi) this.populateSettingMarker(marker, marker.cell, setting.id);
+      else base.add(marker, marker.cell);
       Pack.markChanged();
       return marker;
     }
@@ -993,6 +1054,78 @@ class MarkersModule {
         add: this.addEncounter.bind(this)
       },
       {
+        type: "listening-array",
+        icon: "📻",
+        dx: 51,
+        dy: 50,
+        px: 12,
+        min: 1,
+        each: 1200,
+        multiplier: 0,
+        list: this.listListeningArrays.bind(this),
+        add: this.addSciFiFallback.bind(this)
+      },
+      {
+        type: "sleeper-ark",
+        icon: "🛸",
+        dx: 50,
+        dy: 50,
+        px: 13,
+        min: 1,
+        each: 1800,
+        multiplier: 0,
+        list: this.listSleeperArks.bind(this),
+        add: this.addSciFiFallback.bind(this)
+      },
+      {
+        type: "quarantine-buoy",
+        icon: "☣️",
+        dx: 50,
+        dy: 50,
+        px: 12,
+        min: 1,
+        each: 1400,
+        multiplier: 0,
+        list: this.listQuarantineBuoys.bind(this),
+        add: this.addSciFiFallback.bind(this)
+      },
+      {
+        type: "dyson-fragment",
+        icon: "🔆",
+        dx: 50,
+        dy: 50,
+        px: 14,
+        min: 1,
+        each: 2200,
+        multiplier: 0,
+        list: this.listDysonFragments.bind(this),
+        add: this.addSciFiFallback.bind(this)
+      },
+      {
+        type: "warp-storm",
+        icon: "⛈️",
+        dx: 50,
+        dy: 50,
+        px: 13,
+        min: 1,
+        each: 1600,
+        multiplier: 0,
+        list: this.listWarpStorms.bind(this),
+        add: this.addSciFiFallback.bind(this)
+      },
+      {
+        type: "conduit-anchor",
+        icon: "⚓",
+        dx: 50,
+        dy: 50,
+        px: 12,
+        min: 1,
+        each: 1300,
+        multiplier: 0,
+        list: this.listConduitAnchors.bind(this),
+        add: this.addSciFiFallback.bind(this)
+      },
+      {
         type: "party",
         icon: "🚩",
         size: 46,
@@ -1017,22 +1150,34 @@ class MarkersModule {
     // when the chronicle echoes history onto the map, it places the ruins and battlefields itself
     const { mode, echoes, realms } = options.map.lore.history;
     const ownsHistoryMarkers = echoes && (mode === "epochs" || realms > 0);
+    const setting = this.activeSetting();
+    const sciFi = setting.sciFi;
     this.config.forEach(
       ({ type, icon, dx, dy, px, size, pin, fill, stroke, min, each, multiplier, list, weight, add }) => {
-        if (multiplier === 0) return;
+        const ov = setting.markers?.types?.[type];
+        const baseMultiplier = multiplier === 0 && sciFi && SCIFI_GATED_MARKER_TYPES.has(type) ? 1 : multiplier;
+        const effectiveMultiplier = ov?.multiplier ?? baseMultiplier;
+        if (effectiveMultiplier === 0) return;
         if (ownsHistoryMarkers && (type === "ruins" || type === "battlefields")) return;
+
+        const effectiveMin = ov?.min ?? min;
+        const effectiveEach = ov?.each ?? each;
+        const reading = sciFi ? resolveMarkerReading(type, setting.id) : undefined;
+        const effectiveIcon =
+          sciFi && reading ? Icons.reference(reading.icon) : ov?.icon ? Icons.reference(ov.icon) : icon;
 
         const candidates = Array.from(list(pack));
         const weights = weight && candidates.map(weight);
-        let quantity = this.getQuantity(candidates, min, each, multiplier);
+        let quantity = this.getQuantity(candidates, effectiveMin, effectiveEach, effectiveMultiplier);
         // uncomment for debugging:
         // console.info(`${icon} ${type}: each ${each} of ${candidates.length}, min ${min} candidates. Got ${quantity}`);
 
         while (quantity && candidates.length) {
           const [cell] = weights ? this.extractWeighted(candidates, weights) : this.extractAnyElement(candidates);
-          const marker = this.addMarker({ icon, type, dx, dy, px, size, pin, fill, stroke }, { cell });
+          const marker = this.addMarker({ icon: effectiveIcon, type, dx, dy, px, size, pin, fill, stroke }, { cell });
           if (!marker) continue;
-          add(marker, cell);
+          if (sciFi) this.populateSettingMarker(marker, cell, setting.id);
+          else add(marker, cell);
           quantity--;
         }
       }
@@ -1991,6 +2136,44 @@ class MarkersModule {
 
     marker.name = name;
     marker.note = legend;
+  }
+
+  private listListeningArrays({ cells }: PackedGraph) {
+    return cells.i.filter(i => !this.occupied[i] && cells.h[i] >= 45 && cells.h[i] < 75);
+  }
+
+  private listSleeperArks({ cells }: PackedGraph) {
+    return cells.i.filter(i => !this.occupied[i] && cells.h[i] >= 20 && !cells.burg?.[i] && (cells.pop?.[i] ?? 0) < 8);
+  }
+
+  private listQuarantineBuoys({ cells }: PackedGraph) {
+    return cells.i.filter(
+      i =>
+        !this.occupied[i] &&
+        cells.h[i] >= 20 &&
+        (cells.t?.[i] === 1 || cells.haven?.[i] > 0 || Object.keys(cells.routes?.[i] ?? {}).length > 0)
+    );
+  }
+
+  private listDysonFragments({ cells }: PackedGraph) {
+    return cells.i.filter(i => !this.occupied[i] && cells.h[i] >= 20 && !cells.burg?.[i] && (cells.pop?.[i] ?? 0) < 15);
+  }
+
+  private listWarpStorms({ cells }: PackedGraph) {
+    return cells.i.filter(i => !this.occupied[i] && cells.h[i] >= 55 && !cells.burg?.[i]);
+  }
+
+  private listConduitAnchors({ cells }: PackedGraph) {
+    return cells.i.filter(
+      i =>
+        !this.occupied[i] &&
+        cells.h[i] >= 20 &&
+        (Object.keys(cells.routes?.[i] ?? {}).length >= 2 || (cells.state?.[i] ?? 0) > 0)
+    );
+  }
+
+  private addSciFiFallback(marker: Marker, cell: number) {
+    this.populateSettingMarker(marker, cell, "astralTrek");
   }
 }
 

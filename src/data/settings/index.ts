@@ -23,7 +23,16 @@ export type {
   OrganizationStartingPackage,
   SettingOrganizationConfig
 } from "@/types/organizations";
-export type { SettingDevelopment, SettingEconomy, SettingPack, SystemPopulationScale, Vocabulary } from "./types";
+export type {
+  SettingDevelopment,
+  SettingEconomy,
+  SettingMarkerConfig,
+  SettingMarkerFamilyText,
+  SettingMarkerTypeOverride,
+  SettingPack,
+  SystemPopulationScale,
+  Vocabulary
+} from "./types";
 
 export const SETTING_PACKS: Record<string, SettingPack> = {
   [FANTASY_PACK.id]: FANTASY_PACK,

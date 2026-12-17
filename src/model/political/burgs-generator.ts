@@ -1736,6 +1736,7 @@ class BurgModule {
     if (conflictsOf(first).has(second))
       throw new Error(`The world tags ${firstTag.name} and ${secondTag.name} exclude each other`);
     burg.worldTags = [first, second];
+    onBurgSeedChange?.(burgId);
   }
 
   /** Roll a fresh seeded pair of world tags, replacing the stored pair */
@@ -1750,6 +1751,7 @@ class BurgModule {
     const burg = this.living(burgId);
     if (!systemHook(id)) throw new Error(`"${id}": system hook must be a catalog id`);
     burg.systemHook = id;
+    onBurgSeedChange?.(burgId);
   }
 
   /** Roll a fresh seeded system hook, replacing the stored id */
@@ -2122,5 +2124,13 @@ class BurgModule {
 }
 
 export const Burgs = new BurgModule();
+
+type BurgSeedRefreshHandler = (burgId: number) => void;
+let onBurgSeedChange: BurgSeedRefreshHandler | undefined;
+
+/** Register a shell listener rebuilt whenever a burg's Reason (hook) or World Tags change. */
+export function setBurgSeedRefreshHandler(handler: BurgSeedRefreshHandler | undefined): void {
+  onBurgSeedChange = handler;
+}
 
 export type BurgIconSetId = (typeof Burgs.iconSets)[number]["id"];

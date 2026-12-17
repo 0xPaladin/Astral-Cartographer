@@ -133,11 +133,14 @@ describe("AstralShellController mobile vessels", () => {
     controller.placeVesselInDeepSpace(v2.id, 450, 320);
     expect(controller.resolveVesselSectorPosition(controller.listSectorVessels()[1]!)).toEqual({ x: 450, y: 320 });
 
-    // Unified query returns both stationary structure and mobile vessels
+    // Unified query returns both stationary structures (authored + seeded) and mobile vessels
     const unified = controller.listSectorMegastructures();
-    expect(unified).toHaveLength(3);
-    expect(unified[0]).toMatchObject({ entryKind: "structure", systemName: "Altair" });
-    expect(unified[1]).toMatchObject({
+    const structureEntries = unified.filter(e => e.entryKind === "structure");
+    const vesselEntries = unified.filter(e => e.entryKind === "vessel");
+    expect(structureEntries.filter(e => e.structure.lock).map(e => e.structure.name)).toEqual(["Altair Ring"]);
+    expect(structureEntries.every(e => e.systemName === "Altair")).toBe(true);
+    expect(vesselEntries).toHaveLength(2);
+    expect(vesselEntries[0]).toMatchObject({
       entryKind: "vessel",
       burgId: 1,
       systemName: "Altair",
@@ -145,7 +148,7 @@ describe("AstralShellController mobile vessels", () => {
       provinceName: "Core",
       coords: { x: 100, y: 100 }
     });
-    expect(unified[2]).toMatchObject({
+    expect(vesselEntries[1]).toMatchObject({
       entryKind: "vessel",
       burgId: null,
       systemName: "Deep Space",

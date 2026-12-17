@@ -3,7 +3,7 @@
 // support — and rolling or picking writes the ids onto the burg. See docs/plans/world-tags.md.
 
 import { conflictsOf, WORLD_TAG_IDS, WORLD_TAGS, type WorldTag, worldTag } from "@/data/world-tags";
-import { type ChartFactBurg, type ChartFacts, chartFacts } from "@/model/astral/chart-facts";
+import { type ChartFactBurg, type ChartFactPack, type ChartFacts, chartFacts } from "@/model/astral/chart-facts";
 import { escapeHtml } from "@/utils/string-utils";
 
 export interface SystemWorldTags {
@@ -28,11 +28,14 @@ interface TagRead {
 }
 
 /** The system's two tags: its stored pair when valid, else the chart's seeded roll. */
-export function worldTagsFor(burgId: number): SystemWorldTags | null {
-  if (typeof pack === "undefined" || !pack?.burgs?.[burgId]) return null;
-  const burg = pack.burgs[burgId] as TaggedBurg | undefined;
+export function worldTagsFor(
+  burgId: number,
+  graph: ChartFactPack | undefined = typeof pack === "undefined" ? undefined : pack
+): SystemWorldTags | null {
+  if (!graph?.burgs?.[burgId]) return null;
+  const burg = graph.burgs[burgId] as TaggedBurg | undefined;
   if (!burg || burg.removed) return null;
-  const ids = storedIds(burg) ?? rollTags(burgId, 0, chartFacts(burg));
+  const ids = storedIds(burg) ?? rollTags(burgId, 0, chartFacts(burg, graph));
   return { burgId, ids, tags: [worldTag(ids[0])!, worldTag(ids[1])!] };
 }
 
@@ -55,11 +58,14 @@ export function eligibleWorldTags(burgId: number): string[] {
 }
 
 /** The chart facts and ids a system reads now: stored when valid, else the seeded pair. */
-function readFor(burgId: number): TagRead | null {
-  if (typeof pack === "undefined" || !pack?.burgs?.[burgId]) return null;
-  const burg = pack.burgs[burgId] as TaggedBurg | undefined;
+function readFor(
+  burgId: number,
+  graph: ChartFactPack | undefined = typeof pack === "undefined" ? undefined : pack
+): TagRead | null {
+  if (!graph?.burgs?.[burgId]) return null;
+  const burg = graph.burgs[burgId] as TaggedBurg | undefined;
   if (!burg || burg.removed) return null;
-  const facts = chartFacts(burg);
+  const facts = chartFacts(burg, graph);
   return { facts, ids: storedIds(burg) ?? rollTags(burgId, 0, facts) };
 }
 

@@ -1,7 +1,14 @@
 import { getFactionArchetype } from "@/data/factions-catalog";
 import { getPfBuilding, getPfOrganization, getPfTeam, PF_BUILDINGS_CATALOG } from "@/data/pathfinder-downtime";
-import { getSettingPack } from "@/data/settings";
+import {
+  getSettingPack,
+  resolveOrganizationArchetype,
+  resolveOrganizationArchetypeDisplay,
+  resolveOrganizationPackage,
+  resolveTerms
+} from "@/data/settings";
 import { buildingName, organizationName } from "@/data/settings/terms";
+import type { ComposedOrgSeed } from "@/data/system-seed-profiles";
 import type { Belt } from "@/model/physical/astral-system/system";
 import {
   buildingCreateCost,
@@ -18,10 +25,13 @@ import {
   nodeBuildings,
   syncFactionState
 } from "@/model/political/factions-generator";
+import { createPackageBuildings, createPackageTeams } from "@/model/political/organization-packages";
 import type { CelestialBody } from "@/model/system/solar-system";
+import { composeSystemSeed } from "@/model/system/system-seed";
 import type { SystemSociety } from "@/model/system/system-society";
 import type { SystemStructure } from "@/model/system/system-structures";
 import type { Faction, FactionAllegiance, FactionCategory, FactionHq, FactionOutpost } from "@/types/factions";
+import type { OrganizationArchetypeDef } from "@/types/organizations";
 import type {
   BurgBuilding,
   BurgManagerAssignment,
@@ -34,7 +44,7 @@ import type {
   SystemOrgAnchor,
   SystemOrganization
 } from "@/types/pathfinder-downtime";
-import { createRng } from "@/utils/rng";
+import { createRng, type Rng } from "@/utils/rng";
 
 export interface SystemAnchorOption {
   value: string; // serialized "region|bodyId|regionId" or "node|nodeId"
@@ -122,8 +132,8 @@ export function collectSystemAnchorOptions(input: {
       group: "node",
       isNonPlanetoid,
       population: bodySoc?.population ?? 0,
-      cultureId: bodySoc?.cultures[0]?.cultureId ?? society?.cultures[0]?.id,
-      polityId: bodySoc?.polities[0]?.id
+      cultureId: bodySoc?.cultures?.[0]?.cultureId ?? society?.cultures?.[0]?.id,
+      polityId: bodySoc?.polities?.[0]?.id
     });
   }
 
@@ -137,8 +147,9 @@ export function collectSystemAnchorOptions(input: {
       group: "node",
       isNonPlanetoid: true,
       population: structSoc?.population ?? 0,
-      cultureId: structSoc?.cultures[0]?.cultureId ?? structSoc?.polities[0]?.cultureId ?? society?.cultures[0]?.id,
-      polityId: structSoc?.polities[0]?.id
+      cultureId:
+        structSoc?.cultures?.[0]?.cultureId ?? structSoc?.polities?.[0]?.cultureId ?? society?.cultures?.[0]?.id,
+      polityId: structSoc?.polities?.[0]?.id
     });
   }
 
@@ -152,8 +163,8 @@ export function collectSystemAnchorOptions(input: {
       group: "node",
       isNonPlanetoid: true,
       population: beltSoc?.population ?? 0,
-      cultureId: beltSoc?.polities[0]?.cultureId ?? society?.cultures[0]?.id,
-      polityId: beltSoc?.polities[0]?.id
+      cultureId: beltSoc?.polities?.[0]?.cultureId ?? society?.cultures?.[0]?.id,
+      polityId: beltSoc?.polities?.[0]?.id
     });
   }
 
@@ -260,6 +271,243 @@ interface SeedSpec {
   withBranch?: { anchor: SystemAnchorOption; pfOrgId: string; pfBuildingId?: string; vehicleTemplateId?: string };
 }
 
+interface AnchorPools {
+  cradleRegion: SystemAnchorOption;
+  secondaryRegions: SystemAnchorOption[];
+  stationAnchors: SystemAnchorOption[];
+  beltAnchors: SystemAnchorOption[];
+  nonPlanetoids: SystemAnchorOption[];
+  all: SystemAnchorOption[];
+}
+
+function buildAnchorPools(
+  candidates: SystemAnchorOption[],
+  society: SystemSociety,
+  belts: readonly Belt[],
+  structures: readonly SystemStructure[]
+): AnchorPools {
+  const regionCandidates = candidates.filter(c => c.group === "region").sort((a, b) => b.population - a.population);
+  const nonPlanetoids = candidates.filter(c => c.isNonPlanetoid);
+  const cradleRegion =
+    regionCandidates.find(c => c.nodeId === society.cradleBodyId) ??
+    regionCandidates[0] ??
+    candidates.find(c => c.nodeId === society.cradleBodyId) ??
+    candidates[0]!;
+  const secondaryRegions = regionCandidates.filter(c => c.value !== cradleRegion.value && c.population > 0);
+  const stationAnchors = nonPlanetoids.filter(c => structures.some(s => s.id === c.nodeId));
+  const beltAnchors = nonPlanetoids.filter(c => belts.some(b => b.id === c.nodeId));
+  return { cradleRegion, secondaryRegions, stationAnchors, beltAnchors, nonPlanetoids, all: candidates };
+}
+
+function pickSeedOrgAnchor(
+  spec: ComposedOrgSeed,
+  archetype: OrganizationArchetypeDef,
+  pools: AnchorPools,
+  usedValues: Set<string>
+): SystemAnchorOption {
+  const prefer = (list: SystemAnchorOption[]): SystemAnchorOption | undefined =>
+    list.find(entry => !usedValues.has(entry.value));
+  const isTag = spec.sources[0]?.startsWith("tag:") ?? false;
+  const offworldArchetype =
+    archetype.category === "underworld" ||
+    archetype.id === "trade_league" ||
+    archetype.id === "colonial_company" ||
+    archetype.id === "research_institute";
+
+  let chosen: SystemAnchorOption | undefined;
+  if (spec.role === "branch") {
+    chosen =
+      prefer(pools.beltAnchors) ??
+      prefer(pools.stationAnchors) ??
+      prefer(pools.secondaryRegions) ??
+      pools.beltAnchors[0] ??
+      pools.stationAnchors[0] ??
+      pools.secondaryRegions[0] ??
+      pools.cradleRegion;
+  } else if (isTag) {
+    chosen =
+      (offworldArchetype ? (prefer(pools.stationAnchors) ?? prefer(pools.beltAnchors)) : undefined) ??
+      prefer(pools.secondaryRegions) ??
+      prefer(pools.stationAnchors) ??
+      prefer(pools.nonPlanetoids) ??
+      pools.secondaryRegions[0] ??
+      pools.stationAnchors[0] ??
+      pools.cradleRegion;
+  } else {
+    chosen =
+      (offworldArchetype ? (prefer(pools.stationAnchors) ?? prefer(pools.beltAnchors)) : undefined) ??
+      (!usedValues.has(pools.cradleRegion.value) ? pools.cradleRegion : undefined) ??
+      prefer(pools.stationAnchors) ??
+      prefer(pools.secondaryRegions) ??
+      pools.cradleRegion;
+  }
+  usedValues.add(chosen.value);
+  return chosen;
+}
+
+function nextSeedOrgId(source: string, counters: { hookCount: number; tagCounts: Map<string, number> }): string {
+  if (source.startsWith("hook:")) {
+    counters.hookCount += 1;
+    return `sys-org-hook-${counters.hookCount}`;
+  }
+  const tagId = source.startsWith("tag:") ? source.slice(4) : source;
+  const count = (counters.tagCounts.get(tagId) ?? 0) + 1;
+  counters.tagCounts.set(tagId, count);
+  return `sys-org-tag-${tagId}-${count}`;
+}
+
+function formatPatternName(
+  archetype: OrganizationArchetypeDef,
+  settingId: string | undefined,
+  locWord: string,
+  rng: Rng,
+  sciFi: boolean
+): string {
+  if (archetype.namePatterns?.length) {
+    const pattern = archetype.namePatterns[Math.floor(rng.next() * archetype.namePatterns.length)]!;
+    const terms = resolveTerms(settingId);
+    const category = terms.factionCategories[archetype.category] ?? archetype.category;
+    const base = locWord.trim() || archetype.name;
+    const tokens: Record<string, string> = {
+      name: base,
+      prefix: base.split(/\s+/)[0] ?? base,
+      suffix: category,
+      archetype: archetype.name,
+      category
+    };
+    const rendered = pattern.replace(/\{(\w+)\}/g, (_match, key: string) => tokens[key] ?? key).trim();
+    if (rendered) return rendered;
+  }
+  return generateFactionName(archetype.category, archetype.id, 0, locWord, undefined, rng, sciFi);
+}
+
+function withFixedBuildingId(building: SystemBuilding, id: string): SystemBuilding {
+  return { ...building, id };
+}
+
+function buildSeededSystemOrganizations(input: {
+  seed: string;
+  settingId?: string;
+  sciFi: boolean;
+  pools: AnchorPools;
+  composedOrgs: readonly ComposedOrgSeed[];
+}): SystemDowntimeState {
+  const { seed, settingId, sciFi, pools, composedOrgs } = input;
+  const organizations: SystemOrganization[] = [];
+  const buildings: SystemBuilding[] = [];
+  const usedAnchorValues = new Set<string>();
+  const counters = { hookCount: 0, tagCounts: new Map<string, number>() };
+  let firstPrimaryId: string | undefined;
+
+  for (let i = 0; i < composedOrgs.length; i++) {
+    const spec = composedOrgs[i]!;
+    const archetype =
+      resolveOrganizationArchetype(spec.archetypeId, settingId) ??
+      resolveOrganizationArchetypeDisplay(spec.archetypeId, settingId);
+    if (!archetype) continue;
+
+    const pkg =
+      resolveOrganizationPackage(spec.packageId ?? archetype.startingPackageId, settingId) ??
+      resolveOrganizationPackage(archetype.startingPackageId, settingId);
+    const leadSource = spec.sources[0] ?? "hook:seed";
+    const orgId = nextSeedOrgId(leadSource, counters);
+    const rng = createRng(`${seed}/system-org/${orgId}`);
+    const anchorOpt = pickSeedOrgAnchor(spec, archetype, pools, usedAnchorValues);
+
+    const orgBuildings: SystemBuilding[] = [];
+    if (spec.buildingTypeId) {
+      orgBuildings.push(
+        withFixedBuildingId(
+          buildFacilityFromTemplate([], spec.buildingTypeId, anchorOpt.anchor, settingId),
+          `${orgId}-bld-1`
+        )
+      );
+    } else if (pkg?.buildings?.length) {
+      const created = createPackageBuildings(pkg);
+      for (let k = 0; k < created.length; k++) {
+        const bld = created[k]!;
+        const tmpl = bld.templateId ? getPfBuilding(bld.templateId) : undefined;
+        const localizedName = bld.templateId ? buildingName(bld.templateId, bld.name, settingId) : bld.name;
+        const nextBld: SystemBuilding = {
+          id: `${orgId}-bld-${k + 1}`,
+          name: localizedName,
+          ...(bld.templateId ? { templateId: bld.templateId } : {}),
+          anchor: anchorOpt.anchor,
+          rooms: bld.rooms,
+          roomsSeeded: bld.roomsSeeded,
+          ...(tmpl?.vehicleKind
+            ? {
+                vehicle: {
+                  kind: tmpl.vehicleKind,
+                  status: "docked" as const,
+                  currentNodeId: resolveAnchorNodeId(anchorOpt.anchor),
+                  ...(anchorOpt.anchor.kind === "region" ? { currentRegionId: anchorOpt.anchor.regionId } : {})
+                }
+              }
+            : {})
+        };
+        orgBuildings.push(nextBld);
+      }
+    }
+    if (spec.vehicleTemplateId && !orgBuildings.some(b => b.templateId === spec.vehicleTemplateId)) {
+      orgBuildings.push(
+        withFixedBuildingId(
+          buildFacilityFromTemplate([], spec.vehicleTemplateId, anchorOpt.anchor, settingId),
+          `${orgId}-veh-1`
+        )
+      );
+    }
+    if (orgBuildings.length === 0) {
+      orgBuildings.push(
+        withFixedBuildingId(buildFacilityFromTemplate([], "guildhall", anchorOpt.anchor, settingId), `${orgId}-bld-1`)
+      );
+    }
+    for (const bld of orgBuildings) buildings.push(bld);
+
+    const teams = createPackageTeams(pkg);
+    const locWord = anchorOpt.label.split(" (")[0]?.split(" · ").pop() ?? anchorOpt.label.split(" · ")[0] ?? "";
+    const isBranch = spec.role === "branch" && Boolean(firstPrimaryId);
+    const name =
+      spec.nameHint ??
+      (isBranch
+        ? `${locWord || archetype.name} ${organizationName(pkg?.id ?? archetype.id, archetype.name, settingId)}`
+        : formatPatternName(archetype, settingId, locWord, rng, sciFi));
+    const color = getFactionColor(i + 1, archetype.category);
+    const primaryBuilding = orgBuildings[0]!;
+    const hqCost = buildingCreateCost(primaryBuilding, 10);
+
+    if (!isBranch && !firstPrimaryId) firstPrimaryId = orgId;
+
+    organizations.push({
+      id: orgId,
+      name,
+      templateId: pkg?.id ?? archetype.startingPackageId,
+      scale: 10,
+      anchor: anchorOpt.anchor,
+      ...(isBranch && firstPrimaryId ? { parentOrgId: firstPrimaryId, remitPercent: 25 } : {}),
+      color,
+      icon: archetype.markerIcon ?? archetype.icon ?? "⚔️",
+      allegiance: archetype.defaultAllegiance,
+      patronPolityId: anchorOpt.polityId,
+      alignment: archetype.defaultAlignment,
+      teams,
+      buildingIds: orgBuildings.map(b => b.id),
+      ...(spec.managerId ? { managers: [{ id: "m1", managerId: spec.managerId, active: true }] } : {}),
+      treasury: {
+        gp: Math.round(hqCost.gp * 0.25 + rng.next() * 800),
+        goods: Math.round(2 + rng.next() * 4),
+        influence: Math.round(2 + rng.next() * 4),
+        labor: Math.round(2 + rng.next() * 4),
+        magic: archetype.category === "adventuring" || archetype.category === "religious" ? 3 : 0
+      },
+      lock: false,
+      relations: {}
+    });
+  }
+
+  return { organizations, buildings };
+}
+
 /** Deterministically seed 10x System Pathfinder Organizations across Regions and Non-Planetoids. */
 export function generateSystemOrganizations(input: {
   systemSeed: string;
@@ -267,8 +515,11 @@ export function generateSystemOrganizations(input: {
   society: SystemSociety;
   belts: readonly Belt[];
   structures: readonly SystemStructure[];
+  systemHook?: string;
+  worldTags?: readonly string[];
+  isSolPreset?: boolean;
 }): SystemDowntimeState {
-  const { systemSeed, societySeed, society, belts, structures } = input;
+  const { systemSeed, societySeed, society, belts, structures, systemHook, worldTags, isSolPreset } = input;
   const candidates = collectSystemAnchorOptions({
     society,
     bodies: society.effectiveBodies,
@@ -279,20 +530,27 @@ export function generateSystemOrganizations(input: {
 
   const settingId = society.settingId;
   const sciFi = getSettingPack(settingId).sciFi;
-  const regionCandidates = candidates.filter(c => c.group === "region").sort((a, b) => b.population - a.population);
-  const nonPlanetoids = candidates.filter(c => c.isNonPlanetoid);
-  const cradleRegion =
-    regionCandidates.find(c => c.nodeId === society.cradleBodyId) ??
-    regionCandidates[0] ??
-    candidates.find(c => c.nodeId === society.cradleBodyId) ??
-    candidates[0]!;
+  const pools = buildAnchorPools(candidates, society, belts, structures);
+  const seed = societySeed ?? systemSeed;
+
+  if (!isSolPreset && (systemHook || worldTags?.length)) {
+    const composed = composeSystemSeed(systemHook, worldTags);
+    if (composed.orgs.length > 0) {
+      return buildSeededSystemOrganizations({
+        seed,
+        settingId,
+        sciFi,
+        pools,
+        composedOrgs: composed.orgs
+      });
+    }
+  }
+
+  const { cradleRegion, secondaryRegions, stationAnchors, beltAnchors, nonPlanetoids } = pools;
   const secondaryRegion =
-    regionCandidates.find(c => c.value !== cradleRegion.value && c.population > 0) ??
-    nonPlanetoids[0] ??
-    candidates.find(c => c.value !== cradleRegion.value) ??
-    cradleRegion;
-  const stationAnchor = nonPlanetoids.find(c => structures.some(s => s.id === c.nodeId));
-  const beltAnchor = nonPlanetoids.find(c => belts.some(b => b.id === c.nodeId));
+    secondaryRegions[0] ?? nonPlanetoids[0] ?? candidates.find(c => c.value !== cradleRegion.value) ?? cradleRegion;
+  const stationAnchor = stationAnchors[0];
+  const beltAnchor = beltAnchors[0];
   const otherNonPlanetoid = nonPlanetoids.find(c => c.value !== stationAnchor?.value && c.value !== beltAnchor?.value);
 
   const specs: SeedSpec[] = [
@@ -352,7 +610,6 @@ export function generateSystemOrganizations(input: {
     });
   }
 
-  const seed = societySeed ?? systemSeed;
   const organizations: SystemOrganization[] = [];
   const buildings: SystemBuilding[] = [];
 

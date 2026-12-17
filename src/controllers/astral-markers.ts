@@ -1,5 +1,5 @@
 ﻿// The anomaly conversion: rewrite every marker's legend and icon in the sector register, keeping
-import { ANOMALY_DIVIDER, astralLegend, MARKER_READINGS } from "@/data/astral-markers";
+import { ANOMALY_DIVIDER, readingOf, resolveAstralLegend } from "@/data/astral-markers";
 import { Icons } from "@/model/icons";
 import { Layers } from "@/renderers/layers";
 // the original text. One-way and idempotent. See docs/plans/astral-anomalies.md
@@ -12,7 +12,8 @@ function isConverted(marker: { note?: string }): boolean {
 }
 
 function convertible(): typeof pack.markers {
-  return pack.markers.filter(marker => MARKER_READINGS[marker.type] && !marker.hidden && !isConverted(marker));
+  const settingId = typeof options === "undefined" ? undefined : options?.generation?.setting;
+  return pack.markers.filter(marker => readingOf(marker.type, settingId) && !marker.hidden && !isConverted(marker));
 }
 
 function apply(): void {
@@ -35,10 +36,11 @@ function apply(): void {
 
 function convert(): void {
   let converted = 0;
+  const settingId = typeof options === "undefined" ? undefined : options?.generation?.setting;
   for (const marker of pack.markers) {
-    const reading = MARKER_READINGS[marker.type];
+    const reading = readingOf(marker.type, settingId);
     if (!reading || marker.hidden || isConverted(marker)) continue;
-    const legend = astralLegend(marker.type, `${marker.i}|${marker.name ?? ""}`);
+    const legend = resolveAstralLegend(marker.type, `${marker.i}|${marker.name ?? ""}`, settingId);
     if (!legend) continue;
 
     const original = marker.note ? `${ANOMALY_DIVIDER}${marker.note}` : "";

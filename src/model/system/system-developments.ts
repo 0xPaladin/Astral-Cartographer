@@ -2,6 +2,7 @@
 import type { SystemModel } from "@/bridge/system/system-model";
 import { DEVELOPMENTS_BY_ID } from "@/data/developments";
 import { type SpaceportTier, spaceportTierForBurgClass } from "@/model/physical/astral-spaceports";
+import { composeSystemSeed } from "@/model/system/system-seed";
 import type { DevelopmentAnchor, DevelopmentStatus, DevelopmentTier, SystemDevelopment } from "@/types/development";
 
 export interface AddDevelopmentInput {
@@ -161,18 +162,27 @@ export function updateDevelopment(
   const current = model.developments.find(development => development.id === id);
   if (!current) return model;
   const candidate = normalized({ ...current, ...patch, id: current.id });
-  if (!canPlace(model, candidate)) return model;
+  if (!candidate.removed && !canPlace(model, candidate)) return model;
   return {
     ...model,
     developments: model.developments.map(development => (development.id === id ? candidate : development))
   };
 }
 
+export function isGeneratedDevelopmentId(id: string): boolean {
+  return (
+    id.startsWith("hook-dev-") ||
+    id.startsWith("tag-dev-") ||
+    id.startsWith("legacy-dev-") ||
+    id === "seed-dev-fallback"
+  );
+}
+
 /** Remove a development; generated records are tombstoned so procedural edits stay reversible. */
 export function removeDevelopment(model: SystemModel, id: string): SystemModel {
   const current = model.developments.find(development => development.id === id);
   if (!current) return model;
-  if (current.source === "generated") {
+  if (current.source === "generated" || isGeneratedDevelopmentId(current.id)) {
     return updateDevelopment(model, id, { removed: true });
   }
   return { ...model, developments: model.developments.filter(development => development.id !== id) };
@@ -258,7 +268,12 @@ function spaceportAnchor(model: SystemModel): DevelopmentAnchor | null {
 export function adoptLegacyInstallations(
   model: SystemModel,
   burg: LegacyInstallationBurg,
-  opts?: { lock?: boolean; source?: SystemDevelopment["source"] }
+  opts?: {
+    lock?: boolean;
+    source?: SystemDevelopment["source"];
+    idPrefix?: string;
+    tombstoneIds?: ReadonlySet<string>;
+  }
 ): SystemModel {
   const anchor = bodyInstallationAnchor(model);
   if (!anchor) return model;
@@ -274,15 +289,22 @@ export function adoptLegacyInstallations(
   ];
   const lock = opts?.lock ?? true;
   const source = opts?.source ?? "legacy";
+  const allEntries = [...model.developments, ...(model.developmentTombstones ?? [])];
   let next = model;
   for (const [feature, defId] of links) {
     if (!burg[feature]) continue;
-    const exists = next.developments.some(
+    const deterministicId = opts?.idPrefix ? `${opts.idPrefix}-${feature}` : undefined;
+    if (deterministicId && opts?.tombstoneIds?.has(deterministicId)) continue;
+    if (deterministicId && next.developments.some(development => development.id === deterministicId)) continue;
+    const existsOrRemoved = allEntries.some(
       development =>
-        !development.removed && development.defId === defId && developmentAnchorKey(development.anchor) === key
+        development.defId === defId &&
+        developmentAnchorKey(development.anchor) === key &&
+        (!development.removed || (opts?.idPrefix !== undefined && development.source === "generated"))
     );
-    if (exists) continue;
+    if (existsOrRemoved) continue;
     next = addDevelopment(next, {
+      ...(deterministicId ? { id: deterministicId } : {}),
       defId,
       anchor,
       status: "active",
@@ -294,13 +316,152 @@ export function adoptLegacyInstallations(
   return next;
 }
 
-/** Seed initial developments when anything besides the star is present and none exist yet. */
+const MAX_SEEDED_DEVELOPMENTS = 5;
+const LEGACY_INSTALLATION_TAG_SET = new Set(Object.values(INSTALLATION_TAGS));
+
+interface RegionSlot {
+  bodyId: string;
+  regionId: string;
+}
+
+function collectRegionSlots(model: SystemModel): { home: RegionSlot[]; other: RegionSlot[] } {
+  const homeBodyId = model.homeworldId || model.bodies[0]?.id;
+  const home: RegionSlot[] = [];
+  const other: RegionSlot[] = [];
+  for (const body of model.bodies) {
+    const regions = [...(model.society?.bodies[body.id]?.regionMap?.regions ?? [])].sort(
+      (a, b) => (b.population ?? 0) - (a.population ?? 0)
+    );
+    for (const region of regions) {
+      const slot = { bodyId: body.id, regionId: region.id };
+      if (body.id === homeBodyId) home.push(slot);
+      else other.push(slot);
+    }
+  }
+  return { home, other };
+}
+
+function resolveSeedDevAnchor(
+  preferred: "region" | "belt" | "structure" | "body" | "star",
+  defId: string,
+  source: string,
+  model: SystemModel,
+  slots: { home: RegionSlot[]; other: RegionSlot[] },
+  tagRegionCursor: { value: number }
+): DevelopmentAnchor | null {
+  const def = developmentDef(defId);
+  if (!def) return null;
+  const isValid = (anchor: DevelopmentAnchor | null): anchor is DevelopmentAnchor =>
+    Boolean(anchor && def.allowedAnchors.includes(anchor.type) && !validateDevelopmentAnchor(anchor, model));
+
+  const primaryBody = model.bodies.find(body => body.id === model.homeworldId) ?? model.bodies[0];
+  const outerBody = model.bodies.at(-1) ?? primaryBody;
+  const hookStation = model.structures.find(s => s.id.startsWith("hook-struct-"));
+  const anyStation = hookStation ?? model.structures[0];
+  const primaryBelt = model.belts[0];
+  const voidSystem = model.habitable === false || (slots.home.length === 0 && slots.other.length === 0);
+
+  const pickRegionAnchor = (forTag: boolean): DevelopmentAnchor | null => {
+    if (voidSystem) return null;
+    const secondaryPool = [...slots.other, ...slots.home.slice(1)];
+    const chosen = forTag
+      ? secondaryPool.length > 0
+        ? secondaryPool[tagRegionCursor.value++ % secondaryPool.length]!
+        : slots.home[0]
+      : (slots.home[0] ?? slots.other[0]);
+    if (!chosen) return null;
+    const anchor: DevelopmentAnchor = { type: "region", bodyId: chosen.bodyId, regionId: chosen.regionId };
+    return isValid(anchor) ? anchor : null;
+  };
+
+  const candidates: Array<DevelopmentAnchor | null> = [];
+  if (preferred === "region") {
+    candidates.push(
+      pickRegionAnchor(source.startsWith("tag:")),
+      anyStation ? { type: "structure", structureId: anyStation.id } : null,
+      primaryBody ? { type: "body", bodyId: primaryBody.id, zone: "high" } : null,
+      primaryBelt ? { type: "belt", beltId: primaryBelt.id } : null,
+      { type: "star", orbitAU: 1.2 }
+    );
+  } else if (preferred === "structure") {
+    candidates.push(
+      anyStation ? { type: "structure", structureId: anyStation.id } : null,
+      primaryBody ? { type: "body", bodyId: primaryBody.id, zone: "high" } : null,
+      pickRegionAnchor(source.startsWith("tag:")),
+      primaryBelt ? { type: "belt", beltId: primaryBelt.id } : null,
+      { type: "star", orbitAU: 1.2 }
+    );
+  } else if (preferred === "belt") {
+    candidates.push(
+      primaryBelt ? { type: "belt", beltId: primaryBelt.id } : null,
+      outerBody ? { type: "body", bodyId: outerBody.id, zone: "high" } : null,
+      pickRegionAnchor(false),
+      anyStation ? { type: "structure", structureId: anyStation.id } : null,
+      { type: "star", orbitAU: 2.5 }
+    );
+  } else if (preferred === "body") {
+    candidates.push(
+      primaryBody ? { type: "body", bodyId: primaryBody.id, zone: "high" } : null,
+      anyStation ? { type: "structure", structureId: anyStation.id } : null,
+      { type: "star", orbitAU: 1.2 },
+      pickRegionAnchor(source.startsWith("tag:")),
+      primaryBelt ? { type: "belt", beltId: primaryBelt.id } : null
+    );
+  } else {
+    candidates.push(
+      { type: "star", orbitAU: 1.2 },
+      anyStation ? { type: "structure", structureId: anyStation.id } : null,
+      primaryBody ? { type: "body", bodyId: primaryBody.id, zone: "high" } : null
+    );
+  }
+
+  return candidates.find(isValid) ?? null;
+}
+
+function nextSeededDevId(source: string, counters: { hookCount: number; tagCounts: Map<string, number> }): string {
+  if (source.startsWith("hook:")) {
+    counters.hookCount += 1;
+    return `hook-dev-${counters.hookCount}`;
+  }
+  const tagId = source.startsWith("tag:") ? source.slice(4) : source;
+  const count = (counters.tagCounts.get(tagId) ?? 0) + 1;
+  counters.tagCounts.set(tagId, count);
+  return `tag-dev-${tagId}-${count}`;
+}
+
+function duplicatesExistingOrLegacy(
+  developments: readonly SystemDevelopment[],
+  defId: string,
+  anchor: DevelopmentAnchor
+): boolean {
+  const key = developmentAnchorKey(anchor);
+  const incomingTags = (developmentDef(defId)?.tags ?? []).filter(tag => LEGACY_INSTALLATION_TAG_SET.has(tag));
+  for (const existing of developments) {
+    if (existing.removed || developmentAnchorKey(existing.anchor) !== key) continue;
+    if (existing.defId === defId) return true;
+    if (existing.id.startsWith("legacy-dev-") && incomingTags.length > 0) {
+      const existingTags = developmentDef(existing.defId)?.tags ?? [];
+      if (incomingTags.some(tag => existingTags.includes(tag))) return true;
+    }
+  }
+  return false;
+}
+
+/** Seed developments from legacy flags + system hook + world tags while keeping locked and tombstoned edits. */
 export function seedSystemDevelopments(model: SystemModel, burg?: LegacyInstallationBurg): SystemModel {
-  if (model.developments.length > 0) return model;
   if (!model.bodies.length && !model.belts.length && !model.structures.length) return model;
 
+  const tombstonesById = new Map<string, SystemDevelopment>();
+  for (const entry of [...model.developments.filter(d => d.removed), ...(model.developmentTombstones ?? [])]) {
+    tombstonesById.set(entry.id, entry);
+  }
+  const tombstoneIds = new Set<string>(tombstonesById.keys());
+
+  let next = burg
+    ? adoptLegacyInstallations(model, burg, { lock: false, source: "generated", idPrefix: "legacy-dev", tombstoneIds })
+    : model;
+
   const tier = resolveSpaceportTier(burg);
-  let next = burg ? adoptLegacyInstallations(model, burg, { lock: false, source: "generated" }) : model;
   if (tier && !next.developments.some(development => !development.removed && development.defId === "spaceport")) {
     const anchor = spaceportAnchor(next);
     if (anchor) {
@@ -314,12 +475,64 @@ export function seedSystemDevelopments(model: SystemModel, burg?: LegacyInstalla
       });
     }
   }
-  if (next.developments.length > 0) return next;
+
+  const hasHookOrTags = Boolean(next.systemHook || next.worldTags?.length);
+  if (hasHookOrTags && !next.isSolPreset) {
+    const plan = composeSystemSeed(next.systemHook, next.worldTags);
+    const slots = collectRegionSlots(next);
+    const tagRegionCursor = { value: 0 };
+    const counters = { hookCount: 0, tagCounts: new Map<string, number>() };
+    let placedCount = next.developments.filter(
+      d => !d.removed && (d.id.startsWith("hook-dev-") || d.id.startsWith("tag-dev-"))
+    ).length;
+
+    for (const spec of plan.developments) {
+      const leadSource = spec.sources[0] ?? "hook:seed";
+      const id = nextSeededDevId(leadSource, counters);
+      if (placedCount >= MAX_SEEDED_DEVELOPMENTS) continue;
+      const tombstone = tombstonesById.get(id);
+      if (tombstone && tombstone.defId === spec.defId) continue;
+      if (next.developments.some(d => !d.removed && d.id === id)) continue;
+
+      const anchor = resolveSeedDevAnchor(spec.anchor, spec.defId, leadSource, next, slots, tagRegionCursor);
+      if (!anchor || duplicatesExistingOrLegacy(next.developments, spec.defId, anchor)) continue;
+
+      if (tombstone) {
+        const cleanedDevs = next.developments.filter(d => !(d.id === id && d.removed));
+        const cleanedTombstones = next.developmentTombstones?.filter(d => d.id !== id);
+        next = {
+          ...next,
+          developments: cleanedDevs,
+          ...(cleanedTombstones?.length
+            ? { developmentTombstones: cleanedTombstones }
+            : { developmentTombstones: undefined })
+        };
+      }
+
+      const beforeCount = next.developments.length;
+      next = addDevelopment(next, {
+        id,
+        defId: spec.defId,
+        ...(spec.nameHint ? { name: spec.nameHint } : {}),
+        anchor,
+        status: spec.status ?? "active",
+        source: "generated",
+        lock: false
+      });
+      if (next.developments.length > beforeCount) placedCount += 1;
+    }
+    return next;
+  }
+
+  // Standalone fallback when no hook/tags drive the system
+  const hasAnyActiveOrTombstoned = next.developments.length > 0 || tombstoneIds.size > 0;
+  if (hasAnyActiveOrTombstoned) return next;
 
   const primaryBody = next.bodies.find(body => body.id === next.homeworldId) ?? next.bodies[0];
   if (primaryBody) {
     const anchor = bodyInstallationAnchor(next)!;
     return addDevelopment(next, {
+      id: "seed-dev-fallback",
       defId: primaryBody.id === next.homeworldId ? "habitatCluster" : "researchOutpost",
       anchor,
       status: "active",
@@ -329,6 +542,7 @@ export function seedSystemDevelopments(model: SystemModel, burg?: LegacyInstalla
   }
   if (next.belts[0]) {
     return addDevelopment(next, {
+      id: "seed-dev-fallback",
       defId: "mine",
       anchor: { type: "belt", beltId: next.belts[0].id },
       status: "active",
@@ -339,6 +553,7 @@ export function seedSystemDevelopments(model: SystemModel, burg?: LegacyInstalla
   if (next.structures[0]) {
     const first = next.structures[0];
     return addDevelopment(next, {
+      id: "seed-dev-fallback",
       defId: first.kind === "station" && first.role === "shipyard" ? "shipyard" : "habitatCluster",
       anchor: { type: "structure", structureId: first.id },
       status: "active",

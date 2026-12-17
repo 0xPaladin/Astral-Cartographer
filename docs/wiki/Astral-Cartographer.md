@@ -253,6 +253,8 @@ Every star system also gets **one hook** — shown in the UI as its **Reason** �
 
 **The surfaces.** The **Star Systems** overview adds a **Reason** column (icon + name), plain-text search matching hook names, and a CSV column; the **System Editor** adds a **Reason** block above **Tags** with a **Roll** button and grouped selector (with **Major Exporter** dynamically naming the system's leading produced good); the map tooltip includes the hook name after the star class. The design lives in [`docs/plans/system-hooks.md`](../plans/system-hooks.md).
 
+**Driving system interiors.** When entering or hydrating a sector star system (except `Sol` presets and standalone systems), the system's **Reason** and two **World Tags** automatically seed its unlocked orbital **Stations** (`shipyard`, `citadel`, `trade_hub`, `habitat`, `mining`, `research`, `waystation` — up to 3, with tag upgrades merging into matching stations), location-anchored **Developments** (merged alongside legacy installation flags across primary/secondary regions, stations, belts, and void-system fallbacks, using the shared catalog including `agricomplex`, `academy`, `observatory`, `archive`, `detentionComplex`, and `ruinSite` — up to 5), and **Organizations** (resolved through `CORE_ORGANIZATION_ARCHETYPES`, `CORE_ORGANIZATION_PACKAGES`, and the active setting pack — up to 4 primaries plus branches). Picking or rolling either Reason or Tags immediately regenerates unlocked stations, developments, and organizations on active, parked, and cached sector systems while preserving every user-locked edit (`lock: true`) and explicit deletion (`removed: true` tombstone). See [`docs/plans/hooks-drive-systems.md`](../plans/hooks-drive-systems.md).
+
 The Display tab's Sector Layers chips toggle the chart layers (**Population**, **Gravity Shoals**, **Nebulae**, **Currents**, **Systems**, **Megaships**, **States**, **Sectors**, **Borders**, **Zones**, **Hyperlanes**, **Networks**, **Military**, **Factions**, **Characters**, **Anomalies**, **Labels**, **Sensor Grid**, and **Scale Bar**).
 
 The Sector **Editors** panel groups tools into four sections:
@@ -423,10 +425,7 @@ restores the map exactly, and the marker keeps its type. A renamed kind gets a n
 is a **lane span** 🏗️, a lighthouse a **beacon relay** 📡 — while a kind that keeps its word keeps
 its icon. A marker with a hand-picked icon keeps it in both views.
 
-_Options_ → _Tools_ → **Astral Anomalies** is the conversion: it rewrites every marker's legend in
-the sector register and sets its anomaly icon in the record. The original text is kept below a
-divider, authored names survive, and applying it twice changes nothing the second time. It is
-one-way — the converted icon lives in the marker, so Standard view shows it too.
+_Options_ → _Tools_ → **Astral Anomalies** (`AstralMarkers.apply`) and `applyAstralMarkers()` on legacy Astral entry handle migrating existing fantasy `.map` markers cleanly: rewriting legends in the active setting's register (keeping original text below an `<hr>` divider), updating icons in state, preserving authored names, and staying idempotent. For newly generated maps under any sci-fi `SettingPack`, `SettingPack.markers` drives marker generation natively—per-setting multipliers, readings, icons, names, and legends across all archetypes plus six sci-fi-gated types (`listening-array`, `sleeper-ark`, `quarantine-buoy`, `dyson-fragment`, `warp-storm`, `conduit-anchor`) with no fantasy sub-recipes or divider split.
 
 ### The networks
 
@@ -518,6 +517,12 @@ As detailed in [`docs/plans/mod-merge-plan.md`](../plans/mod-merge-plan.md):
   concerns — with anomaly icons and a conversion action that rewrites legends and icons in state,
   keeping the original text. The design is in
   [`docs/plans/astral-anomalies.md`](../plans/astral-anomalies.md).
+- **Shipped (setting-driven markers)**: `SettingPack.markers` drives native top-level anomaly
+  generation per sci-fi setting (multipliers, icons, readings, templated names, and family
+  legends across all archetypes plus six sci-fi-gated types: `listening-array`, `sleeper-ark`,
+  `quarantine-buoy`, `dyson-fragment`, `warp-storm`, and `conduit-anchor`), leaving
+  `applyAstralMarkers()` / **Astral Anomalies** dedicated to migrating legacy fantasy `.map` files.
+  The design is in [`docs/plans/setting-markers.md`](../plans/setting-markers.md).
 - **Shipped (networks)**: the Networks tool places wormhole, hyperspace-lane and relay networks by
   Poisson-disc spacing over land, systems, cultures or states, with optional direct routes in the
   Routes store, per-network trade friction, and its own chart layer. The design is in
@@ -570,6 +575,13 @@ As detailed in [`docs/plans/mod-merge-plan.md`](../plans/mod-merge-plan.md):
   interpolation for `major-exporter`, and shown in the Star Systems overview (Reason column, search,
   CSV), System Editor (Reason block), and map tooltip. The design is in
   [`docs/plans/system-hooks.md`](../plans/system-hooks.md).
+- **Shipped (hooks & tags drive system interiors — Phases 1–5)**: all 79 system hooks and 114
+  world tags map to typed profiles (`hook-profiles.ts`, `tag-profiles.ts`, `composeSystemSeed`) that
+  seed unlocked orbital stations, developments (including `agricomplex`, `academy`, `observatory`,
+  `archive`, `detentionComplex`, and `ruinSite`), and setting-resolved organizations across regions,
+  stations, belts, and void fallbacks, live-refreshing active and parked systems on Reason or Tag
+  changes while preserving locked edits and tombstoned deletions. The design is in
+  [`docs/plans/hooks-drive-systems.md`](../plans/hooks-drive-systems.md).
 - **Shipped (system chart)**: the **`3D Orrery | 2D Chart`** toggle at system scale and the layered
   2D System Chart (`system-chart-layout.ts` + `system-chart-stage.ts`) — claim and culture rings
   split by each polity's share of a world's land, moons in smaller sub-rows with unclaimed ones

@@ -148,5 +148,86 @@ export const SWORD_AND_PLANET_PACK: SettingPack = {
       megacorp: ["House {name}", "Princes of {name}"],
       xeno_order: ["Sun Order of {name}"]
     }
+  },
+  markers: {
+    types: {
+      ruins: {
+        multiplier: 1.8,
+        reading: "Elder Citadel",
+        names: ["Red-Stone Citadel {culture}", "Sunken Canal Palace", "Obsidian Ziggurat of {state}"]
+      },
+      "dyson-fragment": {
+        multiplier: 1.6,
+        icon: "☀️",
+        reading: "Sun-Engine Relic",
+        names: ["Fallen Brass Ring", "Sun-Loom Shard {culture}", "Elder Sky-Mirror"]
+      },
+      portals: {
+        multiplier: 1.6,
+        reading: "Star-Gate Obelisk",
+        names: ["{culture} Crimson Arch", "Sky-Road Gate"]
+      },
+      circuses: {
+        multiplier: 1.5,
+        reading: "High-Caste Arena",
+        names: ["{burg} Blade-Arena", "Sun-Pit of {state}"]
+      },
+      statues: {
+        multiplier: 1.5,
+        reading: "Colossus of Brass",
+        names: ["Bronze Titan of {state}", "{culture} War-Idol"]
+      },
+      "sacred-palm-groves": {
+        multiplier: 1.4,
+        reading: "Canal Oasis",
+        names: ["{culture} Lotus Basin", "Hidden Oasis of {state}"]
+      },
+      brigands: {
+        multiplier: 1.4,
+        reading: "Sky-Skiff Raiders",
+        names: ["Nomad War-Barge {culture}", "Red-Sand Marauders"]
+      },
+      "quarantine-buoy": { multiplier: 0.2, reading: "Blight Totem" },
+      "warp-storm": { multiplier: 0.3, reading: "Radium Squall" }
+    },
+    families: {
+      relics: {
+        leads: [
+          "Carved red sandstone and living brass survive the dying age.",
+          "An ancient sun-engine still hums beneath broken arches."
+        ],
+        codas: [
+          "Warrior-princes duel for control of its secret keys.",
+          "Its inscriptions predate every living kingdom under two moons."
+        ]
+      },
+      worlds: {
+        leads: [
+          "An irrigated emerald valley clings beside the dry canal beds.",
+          "Pure aquifer waters feed groves shaded by silver palms."
+        ],
+        codas: [
+          "Caravans swear peace beneath its temple banners.",
+          "Steel-armed guards watch every dune ridge above the palms."
+        ]
+      },
+      raiders: {
+        leads: [
+          "Armored air-barges glide low over the crimson sea-beds.",
+          "Desert horsemen and sword-bands raid from masked canyons."
+        ],
+        codas: ["Only swift fliers and sharper steel win passage.", "Bounties stand high in every canal-city palace."]
+      },
+      phenomena: {
+        leads: [
+          "Radium winds and green lightning sweep across the ancient basins.",
+          "Strange twilight rays bend the sky around elder brass spires."
+        ],
+        codas: [
+          "Astrolabes spin wildly within sight of the horizon glow.",
+          "Priests read omens in every shimmer across the sands."
+        ]
+      }
+    }
   }
 };

@@ -1,11 +1,21 @@
-// The anomalies reading: every marker type as the sector chart calls it. Presentation only — the
-// marker keeps its fantasy type in state. See docs/plans/astral-anomalies.md
+// The anomalies reading: every marker type as the sector chart calls it, with optional SettingPack overrides.
+// See docs/plans/astral-anomalies.md and docs/plans/setting-markers.md
+
+import { getSettingPack } from "@/data/settings";
 
 export interface MarkerReading {
   /** the astral name of the anomaly kind */
   reading: string;
   /** the emoji drawn in the pin while Astral is on */
   icon: string;
+}
+
+export interface MarkerLegendContext {
+  state?: string;
+  culture?: string;
+  religion?: string;
+  burg?: string;
+  good?: string;
 }
 
 /** One reading per default marker config type: a phenomenon of space or of interstellar scale */
@@ -48,12 +58,37 @@ export const MARKER_READINGS: Record<string, MarkerReading> = {
   party: { reading: "party", icon: "🚩" },
   "guild-halls": { reading: "guild arcologies", icon: "🏛️" },
   "merchant-houses": { reading: "trade enclaves", icon: "🏦" },
-  "customs-houses": { reading: "toll relays", icon: "🧾" }
+  "customs-houses": { reading: "toll relays", icon: "🧾" },
+  "listening-array": { reading: "listening arrays", icon: "📻" },
+  "sleeper-ark": { reading: "sleeper arks", icon: "🛸" },
+  "quarantine-buoy": { reading: "quarantine cordons", icon: "☣️" },
+  "dyson-fragment": { reading: "megastructure fragments", icon: "🔆" },
+  "warp-storm": { reading: "phase storms", icon: "⛈️" },
+  "conduit-anchor": { reading: "conduit anchors", icon: "⚓" }
 };
 
+/** Resolve a marker type's reading and icon, merging any active SettingPack override. */
+export function resolveMarkerReading(type: string | undefined, settingId?: string): MarkerReading | undefined {
+  if (!type) return undefined;
+  const base = MARKER_READINGS[type];
+  const ov = settingId ? getSettingPack(settingId).markers?.types?.[type] : undefined;
+  if (!base && !ov?.reading) return undefined;
+  return {
+    reading: ov?.reading ?? base!.reading,
+    icon: ov?.icon ?? base?.icon ?? "📍"
+  };
+}
+
 /** The anomaly a marker type reads as; a user-typed kind reads as itself */
-export function readingOf(type: string | undefined): MarkerReading | undefined {
-  return type ? MARKER_READINGS[type] : undefined;
+export function readingOf(type: string | undefined, settingId?: string): MarkerReading | undefined {
+  return resolveMarkerReading(type, settingId);
+}
+
+/** Resolve a marker type's anomaly family, checking any SettingPack override first. */
+export function resolveMarkerFamily(type: string | undefined, settingId?: string): string | undefined {
+  if (!type) return undefined;
+  const ov = settingId ? getSettingPack(settingId).markers?.types?.[type]?.family : undefined;
+  return ov ?? ANOMALY_FAMILIES[type];
 }
 
 /** Marks a converted legend: the original text is kept below it, and its presence is the idempotency check */
@@ -99,7 +134,13 @@ export const ANOMALY_FAMILIES: Record<string, string> = {
   "disturbed-burials": "burials",
   necropolises: "burials",
   encounters: "encounters",
-  party: "encounters"
+  party: "encounters",
+  "listening-array": "lanes",
+  "sleeper-ark": "derelicts",
+  "quarantine-buoy": "stations",
+  "dyson-fragment": "relics",
+  "warp-storm": "phenomena",
+  "conduit-anchor": "lanes"
 };
 
 /** Two seeded picks form a legend: a lead line and a coda, so kinds differ but each marker stays stable */
@@ -274,12 +315,53 @@ const ANOMALY_LEGENDS: Record<string, { leads: string[]; codas: string[] }> = {
   }
 };
 
+function interpolateMarkerTokens(template: string, context?: MarkerLegendContext): string {
+  if (!template.includes("{")) return template;
+  const tokens: Record<string, string> = {
+    state: context?.state || "frontier polity",
+    culture: context?.culture || "local folk",
+    religion: context?.religion || "local creed",
+    burg: context?.burg || "nearby system",
+    good: context?.good || "rare ore"
+  };
+  return template.replace(/\{(\w+)\}/g, (_match, key: string) => tokens[key] ?? key);
+}
+
+/** Resolve a setting-native marker title from `names` templates when present. */
+export function resolveMarkerTitle(
+  type: string,
+  seed: string,
+  settingId?: string,
+  context?: MarkerLegendContext
+): string | undefined {
+  const names = settingId ? getSettingPack(settingId).markers?.types?.[type]?.names : undefined;
+  if (!names?.length) return undefined;
+  return interpolateMarkerTokens(pick(names, `${seed}|name`), context);
+}
+
+/** Resolve the deterministic astral legend for a marker type and setting, undefined for unmapped kinds. */
+export function resolveAstralLegend(
+  type: string,
+  seed: string,
+  settingId?: string,
+  context?: MarkerLegendContext
+): string | undefined {
+  const family = resolveMarkerFamily(type, settingId);
+  const markerCfg = settingId ? getSettingPack(settingId).markers : undefined;
+  const typeOv = markerCfg?.types?.[type];
+  const familyOv = family ? markerCfg?.families?.[family] : undefined;
+  const base = family ? ANOMALY_LEGENDS[family] : undefined;
+  const leads = typeOv?.leads?.length ? typeOv.leads : familyOv?.leads?.length ? familyOv.leads : base?.leads;
+  const codas = typeOv?.codas?.length ? typeOv.codas : familyOv?.codas?.length ? familyOv.codas : base?.codas;
+  if (!leads?.length || !codas?.length) return undefined;
+  const lead = interpolateMarkerTokens(pick(leads, seed), context);
+  const coda = interpolateMarkerTokens(pick(codas, `${seed}|coda`), context);
+  return `${lead} ${coda}`;
+}
+
 /** The astral legend for a marker type, stable for its seed; undefined for a kind without a reading */
-export function astralLegend(type: string, seed: string): string | undefined {
-  const family = ANOMALY_FAMILIES[type];
-  const legend = family ? ANOMALY_LEGENDS[family] : undefined;
-  if (!legend) return undefined;
-  return `${pick(legend.leads, seed)} ${pick(legend.codas, `${seed}|coda`)}`;
+export function astralLegend(type: string, seed: string, settingId?: string): string | undefined {
+  return resolveAstralLegend(type, seed, settingId);
 }
 
 /** A stable pick from a list, seeded by a string (the same hash as the polity words) */

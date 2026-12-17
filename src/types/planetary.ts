@@ -83,4 +83,8 @@ export interface SystemOriginContext {
   treasury?: number;
   /** the burg economy copied down at adoption */
   economy?: OriginBurgEconomy;
+  /** resolved system hook id (stored or chart-rolled) */
+  systemHook?: string;
+  /** resolved world tag ids (stored or chart-rolled) */
+  worldTags?: string[];
 }

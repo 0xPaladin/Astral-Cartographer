@@ -1,7 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { ANOMALY_DIVIDER, resolveMarkerReading } from "@/data/astral-markers";
 import { BURIAL_KINDS } from "@/data/burials";
 import { BRIGAND_ANIMALS, HILL_MONSTER_SPECIES } from "@/data/markers";
+import { SETTING_PACKS } from "@/data/settings";
 import { Goods } from "@/model/economy/goods-generator";
+import { Icons } from "@/model/icons";
 import { Names } from "@/model/society/names-generator";
 import { ensureGenerated } from "./marker-content";
 import type { Marker } from "./markers-generator";
@@ -858,5 +861,186 @@ describe("MarkersModule bandits", () => {
     expect(marker.generated?.meta?.locality).toBe("coastal");
     expect(marker.generated?.html).toBeUndefined();
     expect(ensureGenerated(marker)).toContain("Alternate bandit profile");
+  });
+});
+
+describe("MarkersModule sci-fi setting-native generation", () => {
+  afterEach(() => {
+    options.generation.setting = "fantasy";
+    (Markers as any).resetConfig();
+  });
+
+  it("generates top-level sci-fi legends, names, and icons without <hr> or fantasy sub-recipes", async () => {
+    await import("./markers-generator");
+    (Markers as any).resetConfig();
+    options.map.seed = "SciFiMarkerSeed";
+    options.generation.setting = "grimdark";
+    options.map.lore.history = { mode: "none", echoes: false, realms: 0 } as any;
+    const prevMarkers = SETTING_PACKS.grimdark.markers;
+    SETTING_PACKS.grimdark.markers = {
+      types: {
+        dungeons: {
+          reading: "Space Hulk",
+          icon: "🛰️",
+          names: ["{state} Drifting Hulk"],
+          leads: ["Crushed Crusade hulls drift out of the dark."],
+          codas: ["Inquisitorial pickets hold orbit."]
+        },
+        volcanoes: { multiplier: 0 }
+      }
+    };
+
+    try {
+      globalThis.pack = {
+        cells: {
+          i: Uint16Array.from([0, 1]),
+          h: Uint8Array.from([20, 45]),
+          t: Int8Array.from([0, 2]),
+          c: [[1], [0]],
+          p: [
+            [10, 10],
+            [50, 50]
+          ],
+          state: Uint16Array.from([0, 1]),
+          culture: Uint16Array.from([0, 1]),
+          religion: Uint16Array.from([0, 0]),
+          burg: Uint16Array.from([0, 1]),
+          good: Uint16Array.from([0, 0]),
+          biome: Uint8Array.from([0, 5]),
+          pop: Float32Array.from([0, 10])
+        },
+        states: [undefined, { i: 1, name: "Segmentum Brass" }],
+        cultures: [undefined, { i: 1, name: "Voidborn" }],
+        religions: [undefined],
+        burgs: [undefined, { i: 1, name: "Bastion IX", cell: 1 }],
+        biomes: [{ name: "" }, { name: "" }, { name: "" }, { name: "" }, { name: "" }, { name: "Forest" }],
+        markers: []
+      } as any;
+
+      const added = Markers.add({ type: "dungeons", cell: 1 } as Marker);
+      const expectedIcon = Icons.reference(resolveMarkerReading("dungeons", "grimdark")!.icon);
+      expect(added.icon).toBe(expectedIcon);
+      expect(added.name).toBe("Segmentum Brass Drifting Hulk");
+      expect(added.note).toBe("Crushed Crusade hulls drift out of the dark. Inquisitorial pickets hold orbit.");
+      expect(added.note).not.toContain(ANOMALY_DIVIDER);
+      expect(added.generated).toBeUndefined();
+
+      // Suppressing a type via multiplier: 0 skips it when generating
+      expect(SETTING_PACKS.grimdark.markers.types?.volcanoes?.multiplier).toBe(0);
+    } finally {
+      SETTING_PACKS.grimdark.markers = prevMarkers;
+    }
+  });
+
+  it("gates the six Phase 2 marker types to sci-fi settings and obeys setting multiplier overrides", async () => {
+    await import("./markers-generator");
+    const phase2Types = [
+      "listening-array",
+      "sleeper-ark",
+      "quarantine-buoy",
+      "dyson-fragment",
+      "warp-storm",
+      "conduit-anchor"
+    ];
+    const phase2Config = Markers.getConfig()
+      .filter(entry => phase2Types.includes(entry.type))
+      .map(entry => ({ ...entry, min: 1, each: 20 }));
+
+    const makeMockPack = () => {
+      const n = 40;
+      return {
+        cells: {
+          i: Uint16Array.from({ length: n }, (_, idx) => idx),
+          h: Uint8Array.from({ length: n }, (_, idx) => (idx === 0 ? 15 : 60)),
+          t: Int8Array.from({ length: n }, (_, idx) => (idx === 0 ? 0 : 1)),
+          haven: Uint16Array.from({ length: n }, (_, idx) => (idx === 0 ? 0 : 1)),
+          c: Array.from({ length: n }, (_, idx) => [idx > 0 ? idx - 1 : 1]),
+          p: Array.from({ length: n }, (_, idx) => [idx * 10, idx * 10]),
+          state: Uint16Array.from({ length: n }, (_, idx) => (idx === 0 ? 0 : 1)),
+          culture: Uint16Array.from({ length: n }, (_, idx) => (idx === 0 ? 0 : 1)),
+          religion: Uint16Array.from({ length: n }, () => 0),
+          burg: Uint16Array.from({ length: n }, () => 0),
+          good: Uint16Array.from({ length: n }, () => 0),
+          pop: Float32Array.from({ length: n }, (_, idx) => (idx === 0 ? 0 : 2)),
+          routes: Array.from({ length: n }, (_, idx) => (idx === 0 ? {} : { 1: 1, 2: 1 }))
+        },
+        states: [undefined, { i: 1, name: "Helios Directorate" }],
+        cultures: [undefined, { i: 1, name: "Solarian" }],
+        religions: [undefined],
+        burgs: [undefined],
+        markers: []
+      } as any;
+    };
+
+    options.map.lore.history = { mode: "none", echoes: false, realms: 0 } as any;
+
+    // 1. Fantasy leaves all six gated types off (multiplier = 0)
+    options.generation.setting = "fantasy";
+    globalThis.pack = makeMockPack();
+    (Markers as any).setConfig(phase2Config);
+    (Markers as any).generateTypes();
+    expect(pack.markers).toHaveLength(0);
+
+    // 2. Near Future enables sci-fi gated types by default, while honoring warp-storm/dyson-fragment multiplier: 0
+    options.generation.setting = "nearFuture";
+    options.map.seed = "NearFutureGate";
+    globalThis.pack = makeMockPack();
+    (Markers as any).occupied = [];
+    (Markers as any).setConfig(phase2Config);
+    (Markers as any).generateTypes();
+    const spawnedTypes = new Set(pack.markers.map((marker: Marker) => marker.type));
+    expect(spawnedTypes.has("listening-array")).toBe(true);
+    expect(spawnedTypes.has("quarantine-buoy")).toBe(true);
+    expect(spawnedTypes.has("sleeper-ark")).toBe(true);
+    expect(spawnedTypes.has("conduit-anchor")).toBe(true);
+    expect(spawnedTypes.has("warp-storm")).toBe(false);
+    expect(spawnedTypes.has("dyson-fragment")).toBe(false);
+  });
+
+  it("generates fantasy content under fantasy setting while writing native top-level legends under sci-fi settings", async () => {
+    await import("./markers-generator");
+    options.map.lore.history = { mode: "none", echoes: false, realms: 0 } as any;
+    const basePack = () =>
+      ({
+        cells: {
+          i: Uint16Array.from([0, 1]),
+          h: Uint8Array.from([20, 45]),
+          t: Int8Array.from([0, 2]),
+          c: [[1], [0]],
+          p: [
+            [10, 10],
+            [50, 50]
+          ],
+          state: Uint16Array.from([0, 1]),
+          culture: Uint16Array.from([0, 1]),
+          religion: Uint16Array.from([0, 0]),
+          burg: Uint16Array.from([0, 1]),
+          good: Uint16Array.from([0, 0]),
+          biome: Uint8Array.from([0, 5]),
+          pop: Float32Array.from([0, 10])
+        },
+        states: [undefined, { i: 1, name: "Helios" }],
+        cultures: [undefined, { i: 1, name: "Dune" }],
+        religions: [undefined],
+        burgs: [undefined, { i: 1, name: "Solis", cell: 1 }],
+        biomes: [{ name: "" }, { name: "" }, { name: "" }, { name: "" }, { name: "" }, { name: "Desert" }],
+        markers: []
+      }) as any;
+
+    // 1. Fantasy mode populates classic generated sub-type ("dungeon") and no <hr>
+    options.generation.setting = "fantasy";
+    globalThis.pack = basePack();
+    const fantasyMarker = Markers.add({ type: "dungeons", cell: 1 } as Marker);
+    expect(fantasyMarker.generated?.kind).toBe("dungeon");
+    expect(fantasyMarker.note).not.toContain(ANOMALY_DIVIDER);
+
+    // 2. Native sci-fi mode skips fantasy sub-recipes and writes top-level setting legends without <hr>
+    options.generation.setting = "swordAndPlanet";
+    globalThis.pack = basePack();
+    const barsoomMarker = Markers.add({ type: "ruins", cell: 1 } as Marker);
+    expect(barsoomMarker.generated).toBeUndefined();
+    expect(barsoomMarker.note).not.toContain(ANOMALY_DIVIDER);
+    expect(barsoomMarker.name).toMatch(/Red-Stone Citadel Dune|Sunken Canal Palace|Obsidian Ziggurat of Helios/);
+    expect(barsoomMarker.icon).toBe(Icons.reference(resolveMarkerReading("ruins", "swordAndPlanet")!.icon));
   });
 });

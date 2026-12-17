@@ -537,7 +537,8 @@ const BaseStructureFields = {
   name: z.string().min(1),
   status: z.enum(STRUCTURE_STATUSES),
   notes: z.string().optional(),
-  lock: z.boolean().optional()
+  lock: z.boolean().optional(),
+  removed: z.boolean().optional()
 };
 
 const SystemStructureSchema = z.discriminatedUnion("kind", [

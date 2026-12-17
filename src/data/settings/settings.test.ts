@@ -148,4 +148,21 @@ describe("setting packs", () => {
       vi.unstubAllGlobals();
     }
   });
+
+  it("gives every sci-fi pack a markers profile with valid non-negative multipliers while leaving fantasy classic", () => {
+    expect(getSettingPack("fantasy").markers).toBeUndefined();
+    const scifiPacks = [...Object.values(SETTING_PACKS), ...Object.values(SYSTEM_SETTING_PACKS)].filter(p => p.sciFi);
+    for (const pack of scifiPacks) {
+      expect(pack.markers, pack.id).toBeDefined();
+      for (const [type, ov] of Object.entries(pack.markers?.types ?? {})) {
+        if (ov.multiplier !== undefined) {
+          expect(ov.multiplier, `${pack.id}:${type}`).toBeGreaterThanOrEqual(0);
+        }
+      }
+    }
+    expect(getSettingPack("grimdark").markers?.types?.["warp-storm"]?.multiplier).toBeGreaterThan(1);
+    expect(getSettingPack("nearFuture").markers?.types?.["warp-storm"]?.multiplier).toBe(0);
+    expect(getSettingPack("astralTrek").markers?.types?.["listening-array"]?.reading).toBe("Subspace Array");
+    expect(getSettingPack("swordAndPlanet").markers?.types?.ruins?.reading).toBe("Elder Citadel");
+  });
 });

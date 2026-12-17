@@ -3,7 +3,7 @@ import "@/model/globals";
 import { createDefaultVessel } from "@/model/astral/sector-vessels";
 import type { Planet } from "@/model/physical/astral-system/planet";
 import type { CelestialBody } from "@/model/system/solar-system";
-import { addDevelopment } from "@/model/system/system-developments";
+import { addDevelopment, removeDevelopment, updateDevelopment } from "@/model/system/system-developments";
 import type { PolityPolicy, StatProfile } from "@/model/system/system-stats";
 import type { PlanetaryArchetype } from "@/types/planetary";
 import { createDefaultOrogenSpec } from "../orogen-spec";
@@ -25,6 +25,7 @@ import {
   updateModelBodyArchetype,
   updateModelBodyRegion,
   updateModelOrbit,
+  updateModelOrganizations,
   updateModelPortals,
   updateModelRegionPopulation,
   updateModelRegionPopulationShares,
@@ -686,5 +687,190 @@ describe("system-model", () => {
 
     const persisted = persistedSystemOverrides(updatedSociety);
     expect(persisted.structures).toBeUndefined();
+  });
+
+  it("seeds hook+tag structures, preserves locked edits and removed tombstones on reopen, and skips Sol", () => {
+    const homeworld = { kind: "orogen" as const, spec: createDefaultOrogenSpec("SysHookStruct-1") };
+    const seeded = adoptSystem(homeworld, {
+      forceHabitable: true,
+      planetCount: 4,
+      cultureRegime: "nearFuture",
+      systemHook: "fleet-anchorage",
+      worldTags: ["abandoned-colony"]
+    });
+    expect(seeded.structures.map(s => s.id)).toEqual([
+      "hook-struct-1",
+      "hook-struct-2",
+      "tag-struct-abandoned-colony-1"
+    ]);
+    expect(seeded.structures.every(s => s.lock === false)).toBe(true);
+
+    // Society updates keep unlocked generated stations intact
+    const resocietied = updateModelSociety(seeded, { cultureRegime: "swordAndPlanet" });
+    expect(resocietied.structures.map(s => s.id)).toEqual([
+      "hook-struct-1",
+      "hook-struct-2",
+      "tag-struct-abandoned-colony-1"
+    ]);
+
+    // Lock one generated station and delete another -> persisted overrides hold locked + tombstone
+    const customized = updateModelStructure(resocietied, "hook-struct-1", { name: "Highgate Bastion", lock: true });
+    const tombstoned = removeModelStructure(customized, "hook-struct-2");
+    expect(tombstoned.structures.map(s => s.id)).toEqual(["hook-struct-1", "tag-struct-abandoned-colony-1"]);
+
+    const persisted = persistedSystemOverrides(tombstoned);
+    expect(persisted.structures?.map(s => ({ id: s.id, lock: s.lock, removed: s.removed }))).toEqual([
+      { id: "hook-struct-1", lock: true, removed: undefined },
+      { id: "hook-struct-2", lock: true, removed: true }
+    ]);
+
+    // Reopen from persisted overrides: locked rename persists, deleted station stays dead, unlocked tag regenerates
+    const reopened = adoptSystem(homeworld, {
+      forceHabitable: true,
+      planetCount: 4,
+      cultureRegime: "nearFuture",
+      systemHook: "fleet-anchorage",
+      worldTags: ["abandoned-colony"],
+      structures: persisted.structures
+    });
+    expect(reopened.structures.map(s => s.id)).toEqual(["hook-struct-1", "tag-struct-abandoned-colony-1"]);
+    expect(reopened.structures.find(s => s.id === "hook-struct-1")?.name).toBe("Highgate Bastion");
+    expect(persistedSystemOverrides(reopened).structures?.some(s => s.id === "hook-struct-2" && s.removed)).toBe(true);
+
+    // Sol presets never receive hook/tag structures
+    const sol = adoptSystem(homeworld, {
+      isSolPreset: true,
+      systemHook: "fleet-anchorage",
+      worldTags: ["abandoned-colony"]
+    });
+    expect(sol.structures).toEqual([]);
+  });
+
+  it("seeds hook+tag developments, merges legacy flags, and persists locks & tombstones on reopen", () => {
+    const homeworld = { kind: "orogen" as const, spec: createDefaultOrogenSpec("SysHookDevs-1") };
+    const seeded = adoptSystem(homeworld, {
+      forceHabitable: true,
+      planetCount: 4,
+      cultureRegime: "nearFuture",
+      systemHook: "holy-world",
+      worldTags: ["alien-ruins"],
+      legacyBurg: { port: 1 }
+    });
+    expect(seeded.developments.map(d => d.defId)).toContain("spaceport");
+    expect(seeded.developments.map(d => d.defId)).toContain("temple");
+    expect(seeded.developments.map(d => d.defId)).toContain("ruinSite");
+    expect(seeded.developments.every(d => d.source === "generated" && d.lock === false)).toBe(true);
+
+    // Lock one generated development and tombstone another
+    const lockedOne = updateDevelopment(seeded, "hook-dev-1", { name: "Grand Cathedral", lock: true });
+    const tombstoned = removeDevelopment(lockedOne, "tag-dev-alien-ruins-1");
+
+    const persisted = persistedSystemOverrides(tombstoned);
+    expect(persisted.developments?.find(d => d.id === "hook-dev-1")).toMatchObject({
+      name: "Grand Cathedral",
+      lock: true
+    });
+    expect(persisted.developments?.find(d => d.id === "tag-dev-alien-ruins-1")).toMatchObject({
+      removed: true
+    });
+
+    // Reopen merges persisted locks + tombstones with freshly generated hook/tag/legacy seeds
+    const reopened = adoptSystem(homeworld, {
+      forceHabitable: true,
+      planetCount: 4,
+      cultureRegime: "nearFuture",
+      systemHook: "holy-world",
+      worldTags: ["alien-ruins"],
+      legacyBurg: { port: 1 },
+      developments: persisted.developments
+    });
+    expect(reopened.developments.find(d => d.id === "hook-dev-1")?.name).toBe("Grand Cathedral");
+    expect(reopened.developments.some(d => d.id === "tag-dev-alien-ruins-1")).toBe(false);
+    expect(reopened.developments.some(d => d.id === "legacy-dev-port")).toBe(true);
+    expect(
+      persistedSystemOverrides(reopened).developments?.some(d => d.id === "tag-dev-alien-ruins-1" && d.removed)
+    ).toBe(true);
+  });
+
+  it("seeds hook+tag organizations, preserves locked/removed overrides and sector splits, and supports reset", () => {
+    const homeworld = { kind: "orogen" as const, spec: createDefaultOrogenSpec("SysHookOrgs-1") };
+    const seeded = adoptSystem(homeworld, {
+      forceHabitable: true,
+      planetCount: 4,
+      cultureRegime: "nearFuture",
+      systemHook: "pirate-port",
+      worldTags: ["relic-cultists"],
+      sectorBurgId: 7,
+      sectorFactions: [
+        {
+          i: 11,
+          name: "Sector Trade Charter",
+          type: "trade_league",
+          category: "commercial",
+          allegiance: "chartered",
+          alignment: "neutral",
+          color: "#22d3ee",
+          icon: "⚖",
+          culture: 1,
+          foundedYear: 10,
+          memberIds: [],
+          values: [],
+          expansionism: 1,
+          expansionScope: "state",
+          sovereignAmbition: false,
+          scale: 100,
+          hq: { cell: 1, burgId: 7, fortified: false, secrecy: 10, teams: [], buildings: [] },
+          outposts: [],
+          influence: 50,
+          corruption: 10,
+          stability: 80,
+          treasury: 1000,
+          stateRelations: {},
+          factionRelations: {},
+          agenda: null,
+          seasonsActive: 0
+        }
+      ]
+    });
+
+    const orgs = seeded.organizations?.organizations ?? [];
+    expect(orgs.some(o => o.id === "sys-org-hook-1")).toBe(true);
+    expect(orgs.some(o => o.id === "sys-org-tag-relic-cultists-1")).toBe(true);
+    expect(orgs.some(o => o.sectorFactionId === 11)).toBe(true);
+
+    // Lock one edited generated org and mark the other tombstoned -> lockedOnly merge keeps both on reopen
+    const modified = {
+      ...seeded.organizations!,
+      organizations: orgs.map(o =>
+        o.id === "sys-org-hook-1"
+          ? { ...o, name: "Crimson Corsairs", lock: true }
+          : o.id === "sys-org-tag-relic-cultists-1"
+            ? { ...o, removed: true, lock: true }
+            : o
+      )
+    };
+    const withOverride = updateModelOrganizations(seeded, modified);
+    const persisted = persistedSystemOverrides(withOverride);
+    expect(persisted.organizationsOverride?.organizations.map(o => o.id).sort()).toEqual([
+      "sys-org-hook-1",
+      "sys-org-tag-relic-cultists-1"
+    ]);
+
+    const reopened = adoptSystem(homeworld, {
+      forceHabitable: true,
+      planetCount: 4,
+      cultureRegime: "nearFuture",
+      systemHook: "pirate-port",
+      worldTags: ["relic-cultists"],
+      organizationsOverride: persisted.organizationsOverride
+    });
+    const reopenedOrgs = reopened.organizations?.organizations ?? [];
+    expect(reopenedOrgs.find(o => o.id === "sys-org-hook-1")?.name).toBe("Crimson Corsairs");
+    expect(reopenedOrgs.find(o => o.id === "sys-org-tag-relic-cultists-1")?.removed).toBe(true);
+
+    // Resetting unlocked orgs preserves locked edits and tombstones
+    const reset = updateModelOrganizations(withOverride, null);
+    expect(reset.organizations?.organizations.find(o => o.id === "sys-org-hook-1")?.name).toBe("Crimson Corsairs");
+    expect(reset.organizations?.organizations.find(o => o.id === "sys-org-tag-relic-cultists-1")?.removed).toBe(true);
   });
 });

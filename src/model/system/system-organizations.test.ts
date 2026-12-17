@@ -1,13 +1,18 @@
 import { describe, expect, it } from "vitest";
+import type { Belt } from "@/model/physical/astral-system/system";
 import { computeOrganizationBreakdown } from "@/model/political/downtime-engine";
+import type { SystemSociety } from "@/model/system/system-society";
+import type { SystemStructure } from "@/model/system/system-structures";
 import type { Faction } from "@/types/factions";
 import type { SystemDowntimeState, SystemOrganization } from "@/types/pathfinder-downtime";
 import {
   applySectorOrgSplit,
   computeSplitShares,
+  generateSystemOrganizations,
   reconcileSectorOrgsForSystem,
   remergeSectorOrgSplit,
   removeSystemOrgSlice,
+  resolveAnchorNodeId,
   resolveMainWorldAnchor,
   sectorOrgAllocationStatus,
   sectorSiteTeamTargets,
@@ -293,5 +298,128 @@ describe("sector-to-system organizations", () => {
     expect(remerged.organizations).toHaveLength(1);
     expect(remerged.organizations[0]!.sectorShare).toBe(100);
     expect(remerged.organizations[0]!.lock).toBe(false);
+  });
+});
+
+function makeOrgTestSociety(settingId = "verse", habitableRegions = true): SystemSociety {
+  return {
+    settingId,
+    cradleBodyId: "planet-1",
+    cultures: [{ id: "c1", name: "Solar", color: "#38bdf8" }],
+    effectiveBodies: [
+      {
+        id: "planet-1",
+        name: "Prime",
+        colonizable: habitableRegions,
+        archetype: habitableRegions ? "terran" : "barren"
+      },
+      {
+        id: "planet-2",
+        name: "Reach",
+        colonizable: habitableRegions,
+        archetype: habitableRegions ? "terran" : "barren"
+      }
+    ],
+    bodies: habitableRegions
+      ? {
+          "planet-1": {
+            cultures: [{ cultureId: "c1", share: 1 }],
+            polities: [{ id: "p1", cultureId: "c1" }],
+            regionMap: { regions: [{ id: "reg-1", name: "Core", population: 500, stateId: "p1", cultureId: "c1" }] }
+          },
+          "planet-2": {
+            cultures: [{ cultureId: "c1", share: 1 }],
+            polities: [{ id: "p2", cultureId: "c1" }],
+            regionMap: { regions: [{ id: "reg-2", name: "Outpost", population: 120, stateId: "p2", cultureId: "c1" }] }
+          }
+        }
+      : {
+          "planet-1": { cultures: [], polities: [] },
+          "planet-2": { cultures: [], polities: [] }
+        },
+    belts: { "belt-1": { cultures: [], polities: [{ id: "p1", cultureId: "c1" }], population: 40 } },
+    structures: { "hook-struct-1": { cultures: [], polities: [{ id: "p1", cultureId: "c1" }], population: 25 } }
+  } as unknown as SystemSociety;
+}
+
+describe("hook- and tag-driven system organizations", () => {
+  const belts = [{ id: "belt-1", name: "Outer Belt" }] as unknown as Belt[];
+  const structures = [
+    { id: "hook-struct-1", name: "Freeport Belt Station", kind: "station", anchor: { type: "belt", beltId: "belt-1" } }
+  ] as unknown as SystemStructure[];
+
+  it("seeds pirate-port + relic-cultists orgs with distinct anchors and source-keyed ids", () => {
+    const state = generateSystemOrganizations({
+      systemSeed: "pirate-seed",
+      society: makeOrgTestSociety("verse"),
+      belts,
+      structures,
+      systemHook: "pirate-port",
+      worldTags: ["relic-cultists"]
+    });
+
+    expect(state.organizations.map(o => o.id)).toEqual(["sys-org-hook-1", "sys-org-tag-relic-cultists-1"]);
+    expect(state.organizations.every(o => o.lock === false)).toBe(true);
+    const pirate = state.organizations[0]!;
+    const cult = state.organizations[1]!;
+    expect(pirate.templateId).toBe("ship_crew");
+    expect(cult.templateId).toBe("cult");
+    expect(pirate.managers?.[0]?.managerId).toBe("captain");
+    expect(cult.managers?.[0]?.managerId).toBe("abbot");
+    expect(state.buildings.filter(b => pirate.buildingIds.includes(b.id)).map(b => b.templateId)).toEqual([
+      "black_market",
+      "warship"
+    ]);
+    // Hook org favors station/belt offworld node while tag org spreads to secondary region
+    expect(resolveAnchorNodeId(pirate.anchor)).not.toBe(resolveAnchorNodeId(cult.anchor));
+  });
+
+  it("reskins packages and facility names according to settingId and falls back cleanly on void systems", () => {
+    const fantasy = generateSystemOrganizations({
+      systemSeed: "void-org",
+      society: makeOrgTestSociety("fantasy", false),
+      belts,
+      structures,
+      systemHook: "pirate-port",
+      worldTags: ["relic-cultists"]
+    });
+    const verse = generateSystemOrganizations({
+      systemSeed: "void-org",
+      society: makeOrgTestSociety("verse", false),
+      belts,
+      structures,
+      systemHook: "pirate-port",
+      worldTags: ["relic-cultists"]
+    });
+
+    expect(fantasy.organizations).toHaveLength(2);
+    expect(verse.organizations).toHaveLength(2);
+    const fantasyFacility = fantasy.buildings.find(b => b.id === "sys-org-hook-1-bld-1")?.name;
+    const verseFacility = verse.buildings.find(b => b.id === "sys-org-hook-1-bld-1")?.name;
+    expect(fantasyFacility).not.toBe(verseFacility);
+    const validNodes = new Set(["planet-1", "planet-2", "belt-1", "hook-struct-1"]);
+    expect(verse.organizations.every(o => validNodes.has(resolveAnchorNodeId(o.anchor)))).toBe(true);
+  });
+
+  it("preserves legacy recipe for standalone (no hook/tags) and Sol systems", () => {
+    const legacy = generateSystemOrganizations({
+      systemSeed: "legacy-sys",
+      society: makeOrgTestSociety("fantasy"),
+      belts,
+      structures
+    });
+    expect(legacy.organizations.map(o => o.templateId)).toContain("artisans_guild");
+
+    const sol = generateSystemOrganizations({
+      systemSeed: "sol-sys",
+      society: makeOrgTestSociety("verse"),
+      belts,
+      structures,
+      systemHook: "pirate-port",
+      worldTags: ["relic-cultists"],
+      isSolPreset: true
+    });
+    expect(sol.organizations.map(o => o.templateId)).toContain("artisans_guild");
+    expect(sol.organizations.some(o => o.id.startsWith("sys-org-hook-"))).toBe(false);
   });
 });

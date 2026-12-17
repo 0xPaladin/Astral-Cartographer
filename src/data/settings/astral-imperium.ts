@@ -186,5 +186,76 @@ export const ASTRAL_IMPERIUM_PACK: SettingPack = {
       megacorp: ["House {name} Combine", "{name} Charter"],
       rogue_trader: ["House {name}", "{name} Dynasty"]
     }
+  },
+  markers: {
+    types: {
+      "conduit-anchor": {
+        multiplier: 1.8,
+        icon: "🗝️",
+        reading: "JumpGate Key",
+        names: ["House {state} Gate Lock", "Imperial {burg} Conduit", "{state} Sovereign Key"]
+      },
+      portals: {
+        multiplier: 1.5,
+        reading: "Imperial JumpGate",
+        names: ["Royal {burg} JumpGate", "{state} Star-Loom Arch"]
+      },
+      fairs: {
+        multiplier: 1.5,
+        icon: "👑",
+        reading: "Charter Conclave",
+        names: ["{state} Noble Conclave", "{burg} Trade Synod"]
+      },
+      statues: {
+        multiplier: 1.5,
+        reading: "Dynasty Monument",
+        names: ["Founder Pillar of {state}", "{culture} House Cenotaph"]
+      },
+      "customs-houses": {
+        multiplier: 1.3,
+        reading: "Charter Customs",
+        names: ["{state} Marches Customs", "{culture} Charter House"]
+      },
+      bridges: {
+        multiplier: 1.4,
+        reading: "Patent Toll-Span",
+        names: ["Crown Tariff Lock {burg}", "{state} Gate Customs"]
+      },
+      "sleeper-ark": { multiplier: 0.4, reading: "Diaspora Ark" },
+      encounters: { multiplier: 0.5 },
+      "disturbed-burials": { multiplier: 0 }
+    },
+    families: {
+      lanes: {
+        leads: [
+          "A JumpGate lock anchors the royal courier current.",
+          "Chartered beacon barges hold the imperial lane open."
+        ],
+        codas: [
+          "Great Houses collect a tithe on every passing manifesto.",
+          "House frigates revoke transit from unsealed merchants."
+        ]
+      },
+      stations: {
+        leads: [
+          "Noble factors and merchant-barons throng the high concourse.",
+          "Armored customs halls overlook the main docking ring."
+        ],
+        codas: [
+          "Dynastic marriages and trade patents are brokered behind closed bulkheads.",
+          "Imperial decrees post here weeks before frontier worlds hear them."
+        ]
+      },
+      relics: {
+        leads: [
+          "First-Empire masonry drifts intact inside the exclusion zone.",
+          "An older throne's vault-beacon still answers ancestral codes."
+        ],
+        codas: [
+          "Three rival Houses hold overlapping imperial patents to excavate.",
+          "Armed retainers guard every airlock on rotation."
+        ]
+      }
+    }
   }
 };

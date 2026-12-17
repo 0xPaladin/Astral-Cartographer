@@ -69,6 +69,38 @@ export interface SettingDevelopment {
   eras?: Era[];
 }
 
+/** Per-type marker overrides inside a setting pack (top-level labels, weights, and prose). */
+export interface SettingMarkerTypeOverride {
+  /** Anomaly / display reading label for this marker type in this setting. */
+  reading?: string;
+  /** Pin glyph / emoji override for rendering and native generation. */
+  icon?: string;
+  /** Override anomaly family bucket for legend pools and hook boosts. */
+  family?: string;
+  /** Density multiplier; `0` suppresses automatic generation in this setting. */
+  multiplier?: number;
+  min?: number;
+  each?: number;
+  /** Optional title patterns or proper names (`{state}`, `{culture}`, `{religion}`, `{burg}`, `{good}`). */
+  names?: string[];
+  /** Setting-specific legend lead sentences for this marker type. */
+  leads?: string[];
+  /** Setting-specific legend coda sentences for this marker type. */
+  codas?: string[];
+}
+
+/** Per-family legend sentence pool overrides for a setting pack. */
+export interface SettingMarkerFamilyText {
+  leads?: string[];
+  codas?: string[];
+}
+
+/** Top-level marker configuration overrides for a setting pack. */
+export interface SettingMarkerConfig {
+  types?: Record<string, SettingMarkerTypeOverride>;
+  families?: Record<string, SettingMarkerFamilyText>;
+}
+
 /** A setting: which content a sector draws from and what everything reads as. */
 export interface SettingPack {
   id: string;
@@ -92,4 +124,6 @@ export interface SettingPack {
   development?: SettingDevelopment;
   /** Organization archetype labels, defaults, visibility and starting-package overrides. */
   organizations?: SettingOrganizationConfig;
+  /** Top-level marker type weights, icons, labels, and legend overrides. */
+  markers?: SettingMarkerConfig;
 }

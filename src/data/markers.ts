@@ -42,7 +42,13 @@ export const MARKER_IMPACTS: Record<string, MarkerImpact> = {
   "disturbed-burials": { economy: -1.5, stability: -6 },
   necropolises: { economy: 0, stability: -3 },
   encounters: { economy: 0, stability: 0 },
-  party: { economy: 1, stability: 3 }
+  party: { economy: 1, stability: 3 },
+  "listening-array": { economy: 0.5, stability: 2 },
+  "sleeper-ark": { economy: 1, stability: -1 },
+  "quarantine-buoy": { economy: -1.5, stability: 2 },
+  "dyson-fragment": { economy: 2.5, stability: 1 },
+  "warp-storm": { economy: -2.5, stability: -5 },
+  "conduit-anchor": { economy: 3, stability: 2 }
 };
 
 export const MARKER_PINS = [
