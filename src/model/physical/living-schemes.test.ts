@@ -356,6 +356,62 @@ describe("Scheme runtime", () => {
     expect(step.progress).toBe(2); // 4 scaled to 3, then one season of work
   });
 
+  it("passes held relics to the heir when a mastermind dies", () => {
+    setup();
+    const deadVillain = addFigure();
+    deadVillain.death = 999;
+    const heir = addFigure({ type: "agent", target: { kind: "state", id: 1 }, from: 990 });
+    const relic = {
+      i: 1,
+      name: "The Crown of Dawn",
+      kind: "crown",
+      at: { cell: 10 },
+      grantsTier: 4,
+      holder: { kind: "figure" as const, id: deadVillain.i }
+    };
+    pack.history!.relics = [relic];
+    const step = makeStep("research_lore", { targets: [{ kind: "burg", id: 1 }], status: "active" });
+    const scheme = makeScheme(deadVillain, [step]);
+    pack.history!.schemes = [scheme];
+
+    tickSchemes(living(), runtime());
+    expect(scheme.villainFigure).toBe(heir.i);
+    expect(relic.holder).toEqual({ kind: "figure", id: heir.i });
+  });
+
+  it("announces a seized relic and the power it grants", () => {
+    setup();
+    const villain = addFigure();
+    const relic: {
+      i: number;
+      name: string;
+      kind: string;
+      at: { cell: number };
+      grantsTier?: number;
+      holder?: { kind: "figure"; id: number };
+    } = { i: 1, name: "The Crown of Dawn", kind: "crown", at: { cell: 10 }, grantsTier: 4 };
+    pack.history!.relics = [relic];
+    const step = makeStep("seize_relic", { status: "active", cell: 10, relicId: 1 });
+    const scheme = makeScheme(villain, [step]);
+    pack.history!.schemes = [scheme];
+    const rt = runtime();
+    const world = living();
+
+    for (let season = 0; season < 80 && step.status === "active"; season++) {
+      world.tick += 1;
+      tickSchemes(world, rt);
+    }
+
+    expect(relic.holder).toEqual({ kind: "figure", id: villain.i });
+    expect(step.status).toBe("done");
+    expect(vi.mocked(rt.pushNews)).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        text: expect.stringContaining("The Crown of Dawn — Galactic power awakens")
+      })
+    );
+  });
+
   it("collapses when the mastermind dies with no heir", () => {
     setup();
     const deadVillain = addFigure();

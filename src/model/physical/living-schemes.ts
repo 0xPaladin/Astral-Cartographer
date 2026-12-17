@@ -1,5 +1,7 @@
 // Villain scheme runtime: world-match, seasonal pushes, exposure, retargeting and succession.
 // See docs/plans/villain-schemes.md. Each active scheme advances through its plan row (living-action-plan.md phase 6).
+
+import { powerTierLabel } from "@/data/character-powers";
 import { SCHEME_GOAL_BY_ID, SCHEME_VERB_LABELS } from "@/data/scheme-goals";
 import { SEASON_DAYS } from "@/model/physical/living-faction-economy";
 import type { Burg } from "@/model/political/burgs-generator";
@@ -182,7 +184,12 @@ function ensureVillain(living: LivingWorldState, scheme: Scheme, runtime: Scheme
 
   const heir = findHeir(scheme);
   if (heir) {
+    const previousVillainId = scheme.villainFigure;
     scheme.villainFigure = heir.i;
+    for (const relic of Schemes.ensureRelics()) {
+      if (relic.holder?.kind === "figure" && relic.holder.id === previousVillainId)
+        relic.holder = { kind: "figure", id: heir.i };
+    }
     scheme.secrecy = Math.min(100, scheme.secrecy + 5);
     for (const step of scheme.steps) {
       if (step.progress !== undefined) step.progress = Math.max(1, Math.ceil(step.progress * 0.7));
@@ -670,6 +677,16 @@ function pushStep(living: LivingWorldState, scheme: Scheme, step: SchemeStep, ru
       if (rng.chance(0.55)) {
         relic.holder = { kind: "figure", id: scheme.villainFigure };
         succeeded = true;
+        const villain = Characters.get(scheme.villainFigure);
+        const who = villain?.name ?? "The mastermind";
+        const gift = relic.grantsTier ? ` — ${powerTierLabel(relic.grantsTier)} power awakens` : "";
+        const text = `${who} seizes ${relic.name}${gift}.`;
+        runtime.pushNews(living, {
+          kind: "faction",
+          text,
+          cell: relic.at?.cell ?? cellOf(scheme),
+          stateId: stateOf(scheme)
+        });
       }
       break;
     }

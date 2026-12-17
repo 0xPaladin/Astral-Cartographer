@@ -137,6 +137,9 @@ export interface Character {
   captor?: number;
   relations?: CharacterRelations;
 
+  /** innate power tier 0..6; absent = baseline. See docs/plans/cosmic-supers-powers.md */
+  powerTier?: number;
+
   /** full sheet; only heroes have one */
   hero?: HeroSheet;
 }

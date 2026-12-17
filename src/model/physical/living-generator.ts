@@ -112,6 +112,7 @@ import {
   stateStashTarget
 } from "@/model/physical/living-stash";
 import { type Formation, formationComponentIds, topLevelFormations } from "@/model/political/astral-forces";
+import { sideBattleMultiplier } from "@/model/political/battle-power";
 import { type Burg, Burgs } from "@/model/political/burgs-generator";
 import { computeDowntimeBreakdown, resolveDowntimeDay, zeroCapitalPool } from "@/model/political/downtime-engine";
 import { FactionArmies } from "@/model/political/faction-armies";
@@ -123,6 +124,7 @@ import {
   nodeBuildings,
   syncFactionState
 } from "@/model/political/factions-generator";
+import { applyHeroTeamRegimentCasualties } from "@/model/political/hero-team-casualties";
 import {
   Military,
   type Regiment,
@@ -4919,6 +4921,19 @@ class LivingModel {
     return null;
   }
 
+  /** Map a resolved battle's block delta onto any hero-team members fielded on either side. */
+  private applyBattleTeamCasualties(
+    attackerRegiment: Regiment,
+    defenderRegiment: Regiment,
+    attackerBefore: ArmyBlock[],
+    defenderBefore: ArmyBlock[],
+    living: LivingWorldState
+  ): void {
+    const seed = `army:${living.tick}:${attackerRegiment.i}:${defenderRegiment.i}`;
+    applyHeroTeamRegimentCasualties(attackerRegiment, attackerBefore, attackerRegiment.units ?? [], seed, living.tick);
+    applyHeroTeamRegimentCasualties(defenderRegiment, defenderBefore, defenderRegiment.units ?? [], seed, living.tick);
+  }
+
   /**
    * Combined-arms battle through the shared battle engine
    * (living-openciv-armies.md §8). Both sides are blocks, so the 1,000-strength
@@ -4969,8 +4984,8 @@ class LivingModel {
       modifiers.attackerCrossedRiver = false;
       modifiers.defenderTerrain = false;
     }
-    modifiers.attackerPowerMult = Military.getBattleMultiplier(attackerRegiment);
-    modifiers.defenderPowerMult = Military.getBattleMultiplier(defenderRegiment);
+    modifiers.attackerPowerMult = sideBattleMultiplier([attackerRegiment]);
+    modifiers.defenderPowerMult = sideBattleMultiplier([defenderRegiment]);
 
     const session = initBattleSession({
       config,
@@ -5002,6 +5017,8 @@ class LivingModel {
     }
     const outcome = finalizeBattle(session, rng.next);
 
+    const attackerBefore = [...(attackerRegiment.units ?? [])];
+    const defenderBefore = [...(defenderRegiment.units ?? [])];
     attackerRegiment.units = [...fromBattleUnits(outcome.attacker.units), ...attackerExcluded];
     defenderRegiment.units = [...fromBattleUnits(outcome.defender.units), ...defenderExcluded];
     normalizeArmy(attackerRegiment, maxSlots, types);
@@ -5015,6 +5032,7 @@ class LivingModel {
 
     syncRegimentTotals(attackerRegiment, types);
     syncRegimentTotals(defenderRegiment, types);
+    this.applyBattleTeamCasualties(attackerRegiment, defenderRegiment, attackerBefore, defenderBefore, living);
 
     const after = {
       attackerHp: armyStrength(attackerRegiment),
@@ -5168,6 +5186,8 @@ class LivingModel {
     }
     const outcome = finalizeBattle(session, rng.next);
 
+    const attackerBefore = [...(attackerRegiment.units ?? [])];
+    const defenderBefore = [...(defenderRegiment.units ?? [])];
     attackerRegiment.units = [...fromBattleUnits(outcome.attacker.units), ...attackerExcluded];
     defenderRegiment.units = [...fromBattleUnits(outcome.defender.units), ...defenderExcluded];
     normalizeArmy(attackerRegiment, maxSlots, types);
@@ -5179,6 +5199,7 @@ class LivingModel {
     for (const block of winnerRegiment.units ?? []) this.awardBlockExp(block, 5);
     syncRegimentTotals(attackerRegiment, types);
     syncRegimentTotals(defenderRegiment, types);
+    this.applyBattleTeamCasualties(attackerRegiment, defenderRegiment, attackerBefore, defenderBefore, living);
 
     const after = {
       attackerHp: armyStrength(attackerRegiment),
@@ -5340,6 +5361,8 @@ class LivingModel {
     }
     const outcome = finalizeBattle(session, rng.next);
 
+    const attackerBefore = [...(attackerRegiment.units ?? [])];
+    const defenderBefore = [...(defenderRegiment.units ?? [])];
     attackerRegiment.units = [...fromBattleUnits(outcome.attacker.units), ...attackerExcluded];
     defenderRegiment.units = [...fromBattleUnits(outcome.defender.units), ...defenderExcluded];
     normalizeArmy(attackerRegiment, maxSlots, types);
@@ -5353,6 +5376,7 @@ class LivingModel {
 
     syncRegimentTotals(attackerRegiment, types);
     syncRegimentTotals(defenderRegiment, types);
+    this.applyBattleTeamCasualties(attackerRegiment, defenderRegiment, attackerBefore, defenderBefore, living);
 
     const after = {
       attackerHp: armyStrength(attackerRegiment),

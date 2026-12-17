@@ -1648,6 +1648,101 @@ class CulturesGenerator {
       ];
     }
 
+    if (set === "cosmicSupers") {
+      return [
+        {
+          name: "Terran Drift (Human)",
+          development: 70,
+          ancestry: "Human",
+          base: "cosmic-terran",
+          odd: 1,
+          sort: (i: number) => n(i),
+          shield: "heater"
+        },
+        {
+          name: "Velor Concord (Peacekeeper)",
+          development: 84,
+          ancestry: "Peacekeeper",
+          base: "cosmic-concord",
+          odd: 0.85,
+          sort: (i: number) => n(i) / td(i, 24),
+          shield: "gonfalon"
+        },
+        {
+          name: "Ashari Dominion (Warrior)",
+          development: 82,
+          ancestry: "Warrior",
+          base: "cosmic-dominion",
+          odd: 0.9,
+          sort: (i: number) => (n(i) / td(i, 2)) * (h[i] || 1),
+          shield: "urukHai"
+        },
+        {
+          name: "Vanir Aeslings (Sky-God)",
+          development: 88,
+          ancestry: "Sky-God",
+          base: "cosmic-skysong",
+          odd: 0.6,
+          sort: (i: number) => n(i) / td(i, 10) / sf(i),
+          shield: "roman"
+        },
+        {
+          name: "Free Ravager Clans (Clan)",
+          development: 55,
+          ancestry: "Clan",
+          base: "cosmic-ravager",
+          odd: 0.9,
+          sort: (i: number) => n(i) * (cells.haven[i] ? 1 : 0.2),
+          shield: "pavise"
+        },
+        {
+          name: "Primevane (Hidden)",
+          development: 92,
+          ancestry: "Hidden",
+          base: "cosmic-prime",
+          odd: 0.5,
+          sort: (i: number) => 1 / (n(i) + 1),
+          shield: "vesicaPiscis"
+        },
+        {
+          name: "Morphics (Shifter)",
+          development: 78,
+          ancestry: "Shifter",
+          base: "cosmic-morphic",
+          odd: 0.8,
+          sort: (i: number) => n(i),
+          shield: "oval"
+        },
+        {
+          name: "Gifted Enclaves (Gifted)",
+          development: 74,
+          ancestry: "Gifted",
+          base: "cosmic-gifted",
+          odd: 0.85,
+          sort: (i: number) => n(i) / td(i, 12),
+          shield: "diamond"
+        },
+        {
+          name: "Mystic Circle (Sorcerer)",
+          development: 72,
+          ancestry: "Sorcerer",
+          base: "cosmic-mystic",
+          odd: 0.7,
+          sort: (i: number) => n(i) / td(i, 18),
+          shield: "hexagon"
+        },
+        {
+          name: "Synthetics (Machine)",
+          development: 90,
+          ancestry: "Machine",
+          base: "cosmic-synthetic",
+          odd: 0.7,
+          sort: (i: number) => n(i),
+          shield: "square"
+        }
+      ];
+    }
+
     if (set === "rpgFantasy") {
       const habitat = {
         forest: (i: number) => n(i) / bd(i, [6, 7, 8, 9], 10),

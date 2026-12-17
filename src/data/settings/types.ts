@@ -101,6 +101,16 @@ export interface SettingMarkerConfig {
   families?: Record<string, SettingMarkerFamilyText>;
 }
 
+/** Power-tier axis for a setting pack: labels, roll weights and battle-power units per tier. */
+export interface SettingPowersConfig {
+  /** tier labels by level, over the defaults; a shorter array caps the ladder */
+  labels?: string[];
+  /** rarity weights for tiers 0..N among hero/villain rolls; absent = no powers */
+  weights?: number[];
+  /** battle-power units per tier, over the shared table */
+  power?: number[];
+}
+
 /** A setting: which content a sector draws from and what everything reads as. */
 export interface SettingPack {
   id: string;
@@ -126,4 +136,6 @@ export interface SettingPack {
   organizations?: SettingOrganizationConfig;
   /** Top-level marker type weights, icons, labels, and legend overrides. */
   markers?: SettingMarkerConfig;
+  /** Power-tier axis: absent means the setting has no powers. */
+  powers?: SettingPowersConfig;
 }

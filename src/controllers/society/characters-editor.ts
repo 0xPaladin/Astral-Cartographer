@@ -2,6 +2,7 @@
 
 import { Controllers } from "@/controllers";
 import { ACTION_DEFS, ACTIONS, DICE, heroStartingPackage, rollHeroAttributes } from "@/data/character-actions";
+import { powerTierLabel, powerTierMax, powerTierReadsAs } from "@/data/character-powers";
 import { ALIGNMENTS, type Alignment, rollAlignment, rollFigureTraits, traitsRng } from "@/data/culture-traits";
 import { HERO_ARCHETYPE_IDS, HERO_ARCHETYPES } from "@/data/hero-archetypes";
 import { defaultHeroCondition, figureLevel } from "@/data/hero-vitals";
@@ -88,6 +89,7 @@ const columns: EditorColumn<HistoricalFigure>[] = [
   },
   { key: "role", label: t("Role"), width: "16em", sortBy: roleSummary, sortType: "alpha" },
   { key: "faction", label: t("Faction"), width: "11em", sortBy: factionSummary, sortType: "alpha" },
+  { key: "tier", label: t("Tier"), width: "7em", sortBy: c => c.powerTier ?? 0, sortType: "number" },
   { key: "hero", label: t("Hero"), width: "4em", sortBy: c => (c.hero ? 1 : 0), sortType: "number" },
   { key: "villain", label: t("Villain"), width: "5em", sortBy: c => (villainScheme(c) ? 1 : 0), sortType: "number" },
   { key: "details", width: "1.2em" },
@@ -338,6 +340,11 @@ function renderRow(character: HistoricalFigure): string {
     ? `<button type="button" class="characterSchemeBtn" data-action="scheme" data-scheme="${scheme.i}" data-tip="${t("Open this villain's scheme")}" style="border:none;background:none;padding:0;color:var(--ac-accent, #3d5a99);text-decoration:underline;cursor:pointer;font-size:inherit;">${t("Yes")}</button>`
     : `<span class="characterMuted" style="color:var(--ac-muted, #888);">${t("No")}</span>`;
   const traits = traitSummary(character) || "—";
+  const tierLevel = character.powerTier ?? 0;
+  const tier =
+    tierLevel > 0
+      ? `<span class="badge" data-tip="${escapeHtml(`${t("Power tier")} ${tierLevel}: ${powerTierLabel(tierLevel)} — ${powerTierReadsAs(tierLevel)}`)}">${escapeHtml(powerTierLabel(tierLevel))}</span>`
+      : `<span class="characterMuted" style="color:var(--ac-muted, #888);">—</span>`;
   const locate = character.cell !== undefined ? "icon-dot-circled" : "";
   const removedClass = character.removed ? " removed" : "";
   const removeAction = character.removed ? "restore" : "remove";
@@ -363,6 +370,7 @@ function renderRow(character: HistoricalFigure): string {
       </span>
       <span data-col="role">${escapeHtml(role)}</span>
       <span data-col="faction">${escapeHtml(faction)}</span>
+      <span data-col="tier" style="text-align: center;">${tier}</span>
       <span data-col="hero" style="text-align: center;">${hero}</span>
       <span data-col="villain" style="text-align: center;">${villain}</span>
       <div data-col="details" class="pointer icon-pencil" data-action="details" data-tip="${t("Open character sheet")}"></div>
@@ -494,6 +502,11 @@ export function openCharacterDetails(characterId: number): void {
   ensureEl("deleteCharacterButton").addEventListener("click", () => deleteCharacter(characterId));
   ensureEl("addRoleButton").addEventListener("click", () => appendRoleRow());
   ensureEl("addRelationButton").addEventListener("click", () => appendRelationRow());
+  findEl<HTMLSelectElement>("characterPowerTier")?.addEventListener("change", event => {
+    const level = Number((event.target as HTMLSelectElement).value) || 0;
+    const readsAs = findEl("characterPowerReadsAs");
+    if (readsAs) readsAs.textContent = powerTierReadsAs(level);
+  });
   ensureEl("characterRolesRows").addEventListener("click", event => {
     const btn = (event.target as HTMLElement)?.closest("[data-remove-role]");
     btn?.closest("tr")?.remove();
@@ -578,6 +591,28 @@ function renderDetails(character: HistoricalFigure): string {
         `<option value="${culture.i}" ${culture.i === character.culture ? "selected" : ""}>${escapeHtml(culture.name ?? `Culture ${culture.i}`)}</option>`
     )
     .join("");
+  const tierMax = powerTierMax();
+  const tierLevel = character.powerTier ?? 0;
+  const tierField =
+    tierMax > 0
+      ? `<label style="flex: 1; display: flex; flex-direction: column;">${t("Power Tier")}<select id="characterPowerTier" style="width: 100%;">${Array.from(
+          { length: tierMax + 1 },
+          (_, level) =>
+            `<option value="${level}" ${level === tierLevel ? "selected" : ""}>${level} — ${escapeHtml(powerTierLabel(level))}</option>`
+        ).join("")}</select></label>`
+      : "";
+  const tierReadsAs =
+    tierMax > 0
+      ? `<div id="characterPowerReadsAs" style="font-size: 0.9em; opacity: 0.75; margin-bottom: 4px;">${escapeHtml(powerTierReadsAs(tierLevel))}</div>`
+      : "";
+  const wielded = (pack.history?.relics ?? []).filter(
+    relic => (relic.grantsTier ?? 0) > 0 && relic.holder?.kind === "figure" && relic.holder.id === character.i
+  );
+  const wieldsLine = wielded.length
+    ? `<div id="characterWieldedRelics" style="font-size: 0.9em; opacity: 0.85; margin-bottom: 4px;">${escapeHtml(t("Wields"))}: ${wielded
+        .map(relic => `${escapeHtml(relic.name)} (${escapeHtml(powerTierLabel(relic.grantsTier!))})`)
+        .join(", ")}</div>`
+    : "";
 
   return /* html */ `
     <div id="${detailsId}" class="dialog stable" style="padding: 8px; font-size: 0.85em;">
@@ -598,7 +633,10 @@ function renderDetails(character: HistoricalFigure): string {
           <label style="flex: 1; display: flex; flex-direction: column;">${t("Birth")}<input id="characterBirth" type="number" value="${character.birth}" style="width: 100%;" /></label>
           <label style="flex: 1; display: flex; flex-direction: column;">${t("Death")}<input id="characterDeath" type="number" value="${character.death ?? ""}" style="width: 100%;" /></label>
           <label style="flex: 1; display: flex; flex-direction: column;">${t("Gender")}<input id="characterGender" value="${escapeHtml(character.gender ?? "")}" style="width: 100%;" /></label>
+          ${tierField}
         </div>
+        ${tierReadsAs}
+        ${wieldsLine}
         <div style="display: flex; gap: 6px; margin-bottom: 4px;">
           ${locationFields(character.cell)}
         </div>
@@ -871,6 +909,8 @@ function saveCharacter(characterId: number): void {
   const character = Characters.get(characterId);
   if (!character) return;
   const culture = readNumber("characterCulture", character.culture);
+  const tierSelect = findEl<HTMLSelectElement>("characterPowerTier");
+  const powerTier = tierSelect ? Number(tierSelect.value) || undefined : character.powerTier;
 
   Characters.update(characterId, {
     name: readText("characterName") || character.name,
@@ -885,6 +925,7 @@ function saveCharacter(characterId: number): void {
     note: readText("characterNote") || undefined,
     roles: readRoles(),
     relations: readRelations(character),
+    powerTier,
     hero: readHero(character)
   });
 

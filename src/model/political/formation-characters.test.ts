@@ -6,7 +6,8 @@ import {
   attachFormationCharacter,
   detachFormationCharacter,
   formationCharacters,
-  generateFormationCharacter
+  generateFormationCharacter,
+  regimentCharacterFigures
 } from "./formation-characters";
 
 function setup(): Formation {
@@ -83,5 +84,78 @@ describe("formation characters", () => {
     expect(formation.characterIds).toBeUndefined();
     expect(() => attachFormationCharacter(1, 0, 999)).toThrow(/not available/);
     expect(() => detachFormationCharacter(99, 0, first.i)).toThrow(/does not exist/);
+  });
+
+  it("rolls a power tier for generated characters when the pack has powers", () => {
+    setup();
+    (globalThis.options as any).generation = { setting: "cosmicSupers" };
+    const poweredId = generateFormationCharacter(1, 0);
+    const powered = Characters.get(poweredId)!;
+    expect(powered.powerTier).toBeGreaterThanOrEqual(0);
+    expect(powered.powerTier).toBeLessThanOrEqual(6);
+
+    (globalThis.options as any).generation = { setting: "fantasy" };
+    const plainId = generateFormationCharacter(1, 0);
+    expect(Characters.get(plainId)?.powerTier).toBeUndefined();
+  });
+
+  it("collects living figures attached to regiments' formations and crews, deduped", () => {
+    const formation = setup();
+    const group = {
+      i: 1,
+      state: 1,
+      theater: 0,
+      parent: 0,
+      echelon: "strikeGroup",
+      role: "frontier",
+      name: "Strike Group",
+      icon: "x",
+      homeSystem: 1,
+      stationSystem: 1,
+      regimentIds: [],
+      childIds: [],
+      readiness: 1
+    } as Formation;
+    pack.states[1].formations!.push(group);
+    const attached = Characters.add({ name: "Admiral", culture: 1, birth: 950 });
+    const crew = Characters.add({ name: "Captain", culture: 1, birth: 950 });
+    const dead = Characters.add({ name: "Fallen", culture: 1, birth: 900, death: 990 });
+    formation.characterIds = [attached.i, dead.i];
+
+    const figures = regimentCharacterFigures([
+      { state: 1, formationId: 1, crew: [crew.i, attached.i] },
+      { state: 1, formationId: 0 }
+    ]);
+    expect(figures.map(figure => figure.i).sort()).toEqual([attached.i, crew.i].sort());
+  });
+
+  it("excludes hero-team members from the multiplier while keeping top-level attaches", () => {
+    const formation = setup();
+    const commander = Characters.add({ name: "Commander", culture: 1, birth: 950 });
+    const leader = Characters.add({ name: "Leader", culture: 1, birth: 950 });
+    const wingman = Characters.add({ name: "Wingman", culture: 1, birth: 950 });
+    formation.characterIds = [commander.i];
+    pack.states[1].formations!.push({
+      i: 1,
+      state: 1,
+      theater: 0,
+      parent: 0,
+      echelon: "heroTeam",
+      role: "strike",
+      name: "Team",
+      icon: "x",
+      homeSystem: 1,
+      stationSystem: 1,
+      regimentIds: [],
+      childIds: [],
+      characterIds: [leader.i, wingman.i],
+      readiness: 1
+    } as Formation);
+
+    const figures = regimentCharacterFigures([
+      { state: 1, formationId: 1, crew: [leader.i, wingman.i], tags: ["hero_team"] },
+      { state: 1, formationId: 0 }
+    ]);
+    expect(figures.map(figure => figure.i)).toEqual([commander.i]);
   });
 });

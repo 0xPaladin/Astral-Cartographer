@@ -830,6 +830,7 @@ const SystemCharacterRecordSchema = z.object({
   ),
   factionIds: z.array(z.string()),
   relations: z.record(z.string(), FactionRelationSchema).optional(),
+  powerTier: z.number().int().min(0).max(6).optional(),
   hero: HeroSheetSchema.optional(),
   tags: z.array(z.string()).optional(),
   note: z.string().optional(),

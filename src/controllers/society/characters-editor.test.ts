@@ -352,6 +352,60 @@ describe("CharactersEditor", () => {
     expect(updated.vices).toHaveLength(counts.vices);
   });
 
+  it("shows power tiers in the table and edits them on the sheet under a powers pack", () => {
+    const plain = Characters.add({ name: "Bran", culture: 1, birth: 950, manual: true });
+    openCharacterDetails(plain.i);
+    expect(document.querySelector("#characterPowerTier")).toBeNull();
+
+    (globalThis.options as any).generation = { setting: "cosmicSupers" };
+    const tiered = Characters.add({ name: "Vex", culture: 1, birth: 980, manual: true, powerTier: 4 });
+
+    CharactersEditor.open();
+    showAllStatuses();
+    const row = document.querySelector(`#characterRow-${tiered.i}`)!;
+    expect(row.querySelector('[data-col="tier"]')?.textContent).toContain("Galactic");
+    expect(document.querySelector(`#characterRow-${plain.i} [data-col="tier"]`)?.textContent).toContain("—");
+
+    openCharacterDetails(tiered.i);
+    const select = document.querySelector<HTMLSelectElement>("#characterPowerTier")!;
+    expect(select.value).toBe("4");
+    expect(document.querySelector("#characterPowerReadsAs")?.textContent).toContain("a fleet");
+
+    select.value = "5";
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+    expect(document.querySelector("#characterPowerReadsAs")?.textContent).toContain("outweighs a fleet");
+    document.querySelector<HTMLButtonElement>("#saveCharacterButton")!.click();
+    expect(Characters.get(tiered.i)?.powerTier).toBe(5);
+
+    openCharacterDetails(tiered.i);
+    const cleared = document.querySelector<HTMLSelectElement>("#characterPowerTier")!;
+    cleared.value = "0";
+    document.querySelector<HTMLButtonElement>("#saveCharacterButton")!.click();
+    expect(Characters.get(tiered.i)?.powerTier).toBeUndefined();
+  });
+
+  it("lists the granting relics a character wields on the sheet", () => {
+    (globalThis.options as any).generation = { setting: "cosmicSupers" };
+    const character = Characters.add({ name: "Nerath", culture: 1, birth: 950, manual: true, powerTier: 1 });
+    pack.history!.relics = [
+      {
+        i: 1,
+        name: "The Crown of Dawn",
+        kind: "crown",
+        at: { cell: 0 },
+        grantsTier: 4,
+        holder: { kind: "figure", id: character.i }
+      },
+      { i: 2, name: "The Quiet Orb", kind: "orb", at: { cell: 0 }, grantsTier: 5, holder: { kind: "state", id: 1 } },
+      { i: 3, name: "A Plain Ledger", kind: "ledger", at: { cell: 0 }, holder: { kind: "figure", id: character.i } }
+    ];
+    openCharacterDetails(character.i);
+    const wields = document.querySelector("#characterWieldedRelics")?.textContent ?? "";
+    expect(wields).toContain("The Crown of Dawn (Galactic)");
+    expect(wields).not.toContain("Quiet Orb");
+    expect(wields).not.toContain("Plain Ledger");
+  });
+
   it("drops traits from the sheet, tables roles and relations, and shows no Hero section for background characters", () => {
     const character = Characters.add({
       name: "Bran",

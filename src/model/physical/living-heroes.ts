@@ -7,6 +7,7 @@ import {
   legacyActionForPool,
   legacyActionsFromSkills
 } from "@/data/character-actions";
+import { ensurePowerTier } from "@/data/character-powers";
 import { rollAlignment, rollFigureTraits, traitsRng } from "@/data/culture-traits";
 import {
   defaultPathForDoctrine,
@@ -46,6 +47,7 @@ function stepDie(die: Die): Die {
 
 /** Build or backfill the sheet, mirroring the legacy fields the guild stub still reads. */
 export function ensureHeroSheet(figure: HistoricalFigure): HeroSheet {
+  ensurePowerTier(figure);
   if (!figure.hero) {
     const archetype = figure.archetype ?? inferHeroArchetype(figure);
     const start = heroStartingPackage(archetype);
@@ -219,6 +221,15 @@ function getHost(): HeroesHost {
 
 export function findFigure(figureId: number): HistoricalFigure | undefined {
   return Characters.get(figureId);
+}
+
+/** Current Living World tick, or 0 when no living world is running (manual battles in tests). */
+export function livingTickNow(): number {
+  try {
+    return getHost()?.getState()?.tick ?? 0;
+  } catch {
+    return 0;
+  }
 }
 
 /** xp needed to enter a level and the level from lifetime xp live in hero-vitals; re-exported here */

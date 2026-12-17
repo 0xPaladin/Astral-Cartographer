@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { rollRelicGrantTier } from "@/data/character-powers";
 import type { Alignment } from "@/data/culture-traits";
 import { Characters } from "@/model/society/characters";
 import { Schemes } from "@/model/story/schemes-generator";
@@ -215,6 +216,41 @@ describe("Schemes generator", () => {
     }
     expect(schemes.some(scheme => scheme.mastermind.kind === "state")).toBe(true);
     expect(schemes.some(scheme => scheme.mastermind.kind !== "state")).toBe(true);
+  });
+
+  it("rolls mastermind villains a power tier band higher under a powers pack", () => {
+    richMap();
+    options.generation = { ...options.generation, setting: "cosmicSupers" } as any;
+    const schemes = Schemes.generate();
+    expect(schemes.length).toBeGreaterThan(0);
+    for (const scheme of schemes) {
+      const villain = Characters.get(scheme.villainFigure)!;
+      expect(villain.powerTier).toBeGreaterThanOrEqual(1);
+      expect(villain.powerTier).toBeLessThanOrEqual(6);
+    }
+
+    richMap();
+    options.generation = { ...options.generation, setting: "fantasy" } as any;
+    for (const scheme of Schemes.generate()) {
+      expect(Characters.get(scheme.villainFigure)?.powerTier).toBeUndefined();
+    }
+  });
+
+  it("rolls tier-granting relic traits from relic ids under a powers pack only", () => {
+    richMap();
+    options.generation = { ...options.generation, setting: "cosmicSupers" } as any;
+    Schemes.generate();
+    const relics = pack.history!.relics ?? [];
+    expect(relics.length).toBeGreaterThan(1);
+    for (const relic of relics) {
+      expect(relic.grantsTier).toBe(rollRelicGrantTier(`relic:${relic.i}`));
+    }
+    expect(relics.some(relic => (relic.grantsTier ?? 0) > 0)).toBe(true);
+
+    richMap();
+    options.generation = { ...options.generation, setting: "fantasy" } as any;
+    Schemes.generate();
+    for (const relic of pack.history!.relics ?? []) expect(relic.grantsTier).toBeUndefined();
   });
 
   it("scores a vice-ridden evil ruler above a virtuous one", () => {

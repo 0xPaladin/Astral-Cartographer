@@ -8,7 +8,7 @@ beforeAll(async () => {
 
 describe("the Names facade shims", () => {
   it("exposes the catalogue under the old names", () => {
-    expect(Names.nameBases).toHaveLength(135);
+    expect(Names.nameBases).toHaveLength(146);
     expect(Names.getNameBase("english")?.id).toBe("english");
   });
 

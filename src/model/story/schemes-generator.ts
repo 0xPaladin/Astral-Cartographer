@@ -1,4 +1,5 @@
 // Elects villain masterminds and compiles their schemes from map data. See docs/plans/villain-schemes.md.
+import { ensurePowerTier, rollRelicGrantTier } from "@/data/character-powers";
 import { rollAlignment, rollFigureTraits, traitsRng } from "@/data/culture-traits";
 import { getFactionArchetype } from "@/data/factions-catalog";
 import { RELIC_KIND_BY_ID, RELIC_KINDS, RELIC_SITES } from "@/data/relics";
@@ -410,7 +411,10 @@ class SchemesModule {
   private materialize(candidate: MastermindCandidate): HistoricalFigure {
     if (candidate.figureId !== undefined) {
       const existing = Characters.get(candidate.figureId);
-      if (existing && !existing.removed && existing.death === undefined) return existing;
+      if (existing && !existing.removed && existing.death === undefined) {
+        ensurePowerTier(existing, 1);
+        return existing;
+      }
     }
 
     const faction = candidate.ref.kind === "faction" ? factionById(candidate.ref.id) : undefined;
@@ -429,6 +433,7 @@ class SchemesModule {
     });
 
     if (faction) faction.leaderId = figure.i;
+    ensurePowerTier(figure, 1);
     return figure;
   }
 
@@ -701,11 +706,14 @@ class SchemesModule {
 
     const kind = ra(goal.relicKinds.length ? goal.relicKinds : RELIC_KINDS.map(relic => relic.id));
     const religion = religionById(candidate.religionId);
+    const i = ++this.relicSequence;
+    const grantsTier = rollRelicGrantTier(`relic:${i}`);
     const relic: Relic = {
-      i: ++this.relicSequence,
+      i,
       name: this.relicName(kind, candidate.culture, religion),
       kind,
       at: site,
+      ...(grantsTier !== undefined ? { grantsTier } : {}),
       tags: [goal.id]
     };
     this.ensureRelics().push(relic);

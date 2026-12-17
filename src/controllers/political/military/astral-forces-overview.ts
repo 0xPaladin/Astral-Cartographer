@@ -1,5 +1,11 @@
 import { Controllers } from "@/controllers";
-import { type Formation, formationComponentIds, formationTroops, type Theater } from "@/model/political/astral-forces";
+import {
+  type Formation,
+  formationComponentIds,
+  formationTroops,
+  isHeroTeam,
+  type Theater
+} from "@/model/political/astral-forces";
 import { Military } from "@/model/political/military-generator";
 import type { State } from "@/model/political/states-generator";
 import { Layers } from "@/renderers/layers";
@@ -26,6 +32,7 @@ interface ForceRow {
   readiness: number;
   posture: string;
   supply: number;
+  teams: string;
 }
 
 function open(stateId?: number): void {
@@ -68,7 +75,11 @@ function getRows(): ForceRow[] {
             components: components.length,
             readiness: formation.readiness ?? 1,
             posture: formation.posture ?? "—",
-            supply: formation.supply ?? 1
+            supply: formation.supply ?? 1,
+            teams: formations
+              .filter(candidate => candidate.parent === formation.i && isHeroTeam(candidate))
+              .map(team => `${team.name} (${team.characterIds?.length ?? 0})`)
+              .join(", ")
           };
         });
     })
@@ -106,13 +117,14 @@ function renderDialog(): void {
             <th>${t("Troops")}</th>
             <th>${t("Power")}</th>
             <th>${t("Components")}</th>
+            <th>${t("Teams")}</th>
           </tr>
         </thead>
         <tbody>
           ${
             rows.length
               ? rows.map(renderRow).join("")
-              : `<tr><td colspan="14" style="padding:8px; opacity:0.7">${t("No Astral formations. Enter Astral view to raise them.")}</td></tr>`
+              : `<tr><td colspan="15" style="padding:8px; opacity:0.7">${t("No Astral formations. Enter Astral view to raise them.")}</td></tr>`
           }
         </tbody>
       </table>
@@ -149,6 +161,7 @@ function renderRow(row: ForceRow): string {
     <td>${row.troops ? si(Math.round(row.troops)) : "—"}</td>
     <td>${si(Math.round(row.power))}</td>
     <td>${row.components}</td>
+    <td>${escapeHtml(row.teams || "—")}</td>
   </tr>`;
 }
 
@@ -198,7 +211,8 @@ function exportCsv(): void {
       "Ships",
       "Troops",
       "Power",
-      "Components"
+      "Components",
+      "Teams"
     ],
     rows.map(row => [
       row.state.name,
@@ -214,7 +228,8 @@ function exportCsv(): void {
       row.ships ? String(Math.round(row.ships)) : "",
       row.troops ? String(Math.round(row.troops)) : "",
       String(Math.round(row.power)),
-      String(row.components)
+      String(row.components),
+      row.teams
     ])
   );
 }

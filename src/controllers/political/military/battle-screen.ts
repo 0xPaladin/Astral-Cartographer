@@ -27,6 +27,8 @@ import { Pack } from "@/model/graph/pack-generator";
 import { Icons } from "@/model/icons";
 import { fromBattleUnitsMen, toBattleUnitsMen } from "@/model/physical/living-armies";
 import { formationComponentIds } from "@/model/political/astral-forces";
+import { sideBattleMultiplier, sideCharacterPower } from "@/model/political/battle-power";
+import { applyHeroTeamRegimentCasualties, heroTeamOfRegiment } from "@/model/political/hero-team-casualties";
 import {
   getCategoryForUnit,
   Military,
@@ -112,6 +114,7 @@ function formationRegiments(stateId: number, formationId: number): Regiment[] {
 function openBattle(attackers: Regiment[], defenders: Regiment[]): void {
   if (!attackers.length || !defenders.length) return;
   if (options.app.mode) return;
+  syncBattleTeams([...attackers, ...defenders]);
   Dialog.closeAll(".stable");
   options.app.mode = "battle"; // an edit mode keeps other dialogs from opening
 
@@ -166,8 +169,8 @@ function openBattle(attackers: Regiment[], defenders: Regiment[]): void {
     tip("Neither side has troops that can fight in this theatre", false, "warn");
     return;
   }
-  modifiers.attackerPowerMult = sidePowerMultiplier(entries.attackers.map(entry => entry.regiment));
-  modifiers.defenderPowerMult = sidePowerMultiplier(entries.defenders.map(entry => entry.regiment));
+  modifiers.attackerPowerMult = sideBattleMultiplier(entries.attackers.map(entry => entry.regiment));
+  modifiers.defenderPowerMult = sideBattleMultiplier(entries.defenders.map(entry => entry.regiment));
 
   const attackerSide: BattleSide = {
     factionId: entries.attackers[0]?.state.i ?? 1,
@@ -239,14 +242,9 @@ function openBattle(attackers: Regiment[], defenders: Regiment[]): void {
   });
 }
 
-function sidePowerMultiplier(regiments: Regiment[]): number {
-  const total = sum(regiments, regiment => regiment.a) || 1;
-  return sum(regiments, regiment => Military.getBattleMultiplier(regiment) * regiment.a) / total;
-}
-
 function updatePowerMultipliers(b: ActiveBattle): void {
-  b.modifiers.attackerPowerMult = sidePowerMultiplier(b.attackers.map(entry => entry.regiment));
-  b.modifiers.defenderPowerMult = sidePowerMultiplier(b.defenders.map(entry => entry.regiment));
+  b.modifiers.attackerPowerMult = sideBattleMultiplier(b.attackers.map(entry => entry.regiment));
+  b.modifiers.defenderPowerMult = sideBattleMultiplier(b.defenders.map(entry => entry.regiment));
 }
 
 function createRegimentEntry(
@@ -411,6 +409,32 @@ function supportBar(battle: ActiveBattle): string {
     </div>`;
 }
 
+function characterPowerBar(battle: ActiveBattle): string {
+  const side = (label: string, regiments: Regiment[]) => {
+    const summary = sideCharacterPower(regiments);
+    if (!summary.entries.length) return "";
+    const items = summary.entries
+      .map(
+        entry =>
+          `${escapeHtml(entry.name)} (${escapeHtml(entry.label)}${entry.fromRelic ? ", relic" : ""}) +${Math.round(entry.bonus * 100)}%`
+      )
+      .join(", ");
+    return `<span><b>${label}:</b> ${items} → ×${summary.mult.toFixed(2)}</span>`;
+  };
+  const parts = [
+    side(
+      "Attacker champions",
+      battle.attackers.map(entry => entry.regiment)
+    ),
+    side(
+      "Defender champions",
+      battle.defenders.map(entry => entry.regiment)
+    )
+  ].filter(Boolean);
+  if (!parts.length) return "";
+  return `<div id="battleCharacterPower" style="display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; font-size: 0.82em; opacity: 0.92;">${parts.join("")}</div>`;
+}
+
 function renderDialog(): void {
   document.getElementById("battleScreen")?.remove();
   document.getElementById("regimentSelectorScreen")?.remove();
@@ -432,6 +456,7 @@ function renderDialog(): void {
       <!-- Doctrine, or land modifiers & context -->
       ${b.theatre === "space" ? doctrineBar(b) : modifiersBar(b)}
       ${supportBar(b)}
+      ${characterPowerBar(b)}
 
       <!-- Odds & Win Ratio Bar -->
       <div id="battleOddsContainer" style="padding: 6px 10px; background: rgba(0,0,0,0.15); border-radius: 4px; margin-bottom: 10px;">
@@ -1089,10 +1114,29 @@ function applyResults(): void {
   closeBattleScreen();
 }
 
+/** Re-read each engaged hero team's living members and tiers before the first blow. */
+function syncBattleTeams(regiments: Regiment[]): void {
+  const done = new Set<string>();
+  for (const regiment of regiments) {
+    const team = heroTeamOfRegiment(regiment);
+    if (!team) continue;
+    const key = `${regiment.state}-${team.i}`;
+    if (done.has(key)) continue;
+    done.add(key);
+    try {
+      Military.syncHeroTeamBlocks(regiment.state, team.i);
+    } catch {
+      // a team without a fielded company is skipped; it has no blocks to sync
+    }
+  }
+}
+
 function applyEntryResults(entry: RegimentEntry, isWinner: boolean, isAttacker: boolean, b: ActiveBattle): void {
   const reg = entry.regiment;
+  const beforeUnits = [...(reg.units ?? [])];
   reg.units = [...fromBattleUnitsMen(entry.currentUnits, b.unitTypes), ...entry.excludedUnits];
   syncRegimentTotals(reg, b.unitTypes);
+  applyHeroTeamRegimentCasualties(reg, beforeUnits, reg.units ?? [], `${b.name}|${reg.i}`);
 
   // If wiped out, remove regiment
   if (reg.a <= 0) {

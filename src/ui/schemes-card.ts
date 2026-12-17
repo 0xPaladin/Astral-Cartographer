@@ -1,4 +1,5 @@
 // Scheme card markup shared by the Living World god view and the Characters editor's scheme dialog.
+import { powerTierLabel } from "@/data/character-powers";
 import { SCHEME_GOAL_BY_ID, SCHEME_VERB_LABELS } from "@/data/scheme-goals";
 import type { HistRef } from "@/types/history";
 import type { Scheme, SchemeStepStatus } from "@/types/schemes";
@@ -56,11 +57,17 @@ export function renderSchemeCard(scheme: Scheme): string {
   const steps = scheme.steps
     .map((step, index) => {
       const label = SCHEME_VERB_LABELS[step.verb] ?? step.verb;
+      const relic =
+        step.relicId !== undefined ? pack.history?.relics?.find(entry => entry.i === step.relicId) : undefined;
+      const relicText = relic
+        ? `${escapeHtml(relic.name)}${relic.grantsTier ? ` (${escapeHtml(powerTierLabel(relic.grantsTier))} relic)` : ""}${relic.holder?.kind === "figure" ? " — seized" : ""}`
+        : "";
       const targets = step.targets.map(schemeTargetLabel).filter(Boolean).join(", ");
+      const detail = relicText || escapeHtml(targets);
       const progress =
         step.progress !== undefined ? ` · ${step.progress} season${step.progress === 1 ? "" : "s"} left` : "";
       const attempts = step.attempts ? ` · ${step.attempts} push${step.attempts === 1 ? "" : "es"}` : "";
-      return `<li${step.status === "active" ? ' style="font-weight:bold;"' : step.status === "done" ? ' style="opacity:0.7;"' : ""}>${STATUS_ICONS[step.status]} ${index + 1}. ${escapeHtml(label)}${targets ? ` — ${escapeHtml(targets)}` : ""}${progress}${attempts}</li>`;
+      return `<li${step.status === "active" ? ' style="font-weight:bold;"' : step.status === "done" ? ' style="opacity:0.7;"' : ""}>${STATUS_ICONS[step.status]} ${index + 1}. ${escapeHtml(label)}${detail ? ` — ${detail}` : ""}${progress}${attempts}</li>`;
     })
     .join("");
 

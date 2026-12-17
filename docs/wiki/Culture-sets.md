@@ -15,6 +15,7 @@ A culture set is the pool of cultures a map can draw from. It is picked in the _
 | Astral Imperium | 10                   | 10           |
 | Grimdark        | 9                    | 9            |
 | Verse           | 26                   | 26           |
+| Cosmic Supers   | 10                   | 10           |
 | RPG Fantasy  | 44                   | 24           |
 | Random       | generated on the fly | 100          |
 
@@ -280,6 +281,21 @@ The Verse is a baroque science-fantasy galaxy: transhuman Celestials, Lovecrafti
 
 - Cthyre (Thrall): Octopus-headed memory-eaters who trade experience like currency and breed through implanted worm-spawn. Namesbase: Verse Xothian.
 - Shoggoth (Thrall): Escaped Echani thrall-creations, amoeboid spell-casters preying on their former masters. Namesbase: Verse Echani.
+
+### Cosmic Supers
+
+A superhero sci-fi galaxy in the cosmic-comic register: power-born enclaves and sky-god godlings over a scum-and-villainy Rim, with earnest cosmic stakes at the core. Ten cultures, each with its own name base; the shared **Cosmic Core** base carries the star-register vocabulary the others borrow.
+
+- Terran Drift (Human): Baseline rimfolk — drifters, homesteaders and port hands everywhere. Namesbase: Cosmic Terran. Habitat: any land.
+- Velor Concord (Peacekeeper): Treaty-bound core administrators and their peacekeeper corps. Namesbase: Cosmic Concord. Habitat: hub worlds.
+- Ashari Dominion (Warrior): Honor-conqueror clans pressing claims at torchpoint. Namesbase: Cosmic Dominion. Habitat: harsh hot worlds.
+- Vanir Aeslings (Sky-God): Long-lived godling enclaves of storm-courts and mead-halls. Namesbase: Cosmic Skysong. Habitat: cold coasts.
+- Free Ravager Clans (Clan): Nomadic salvage fleets, junk ports and bounty boards. Namesbase: Cosmic Ravager. Habitat: coastlines.
+- Primevane (Hidden): A seeded offshoot that keeps to the remote cells. Namesbase: Cosmic Prime. Habitat: remote low-score cells.
+- Morphics (Shifter): A shapeshifter diaspora with mirror-silver names. Namesbase: Cosmic Morphic. Habitat: any land.
+- Gifted Enclaves (Gifted): Power-born minorities quartered in their own terraces. Namesbase: Cosmic Gifted. Habitat: mixed worlds.
+- Mystic Circle (Sorcerer): Astral-order adepts of veils, wells and thresholds. Namesbase: Cosmic Mystic. Habitat: temperate worlds.
+- Synthetics (Machine): Emancipated machine minds with lettered designations. Namesbase: Cosmic Synthetic. Habitat: any land.
 
 ### RPG Fantasy
 
