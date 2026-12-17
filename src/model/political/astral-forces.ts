@@ -66,6 +66,8 @@ export interface Formation {
   regimentIds: number[];
   /** child formation ids; parent formations sum their descendants */
   childIds: number[];
+  /** attached characters (pack.history.figures ids) */
+  characterIds?: number[];
   readiness: number;
   /** current Living World posture and the tick it began */
   posture?: FormationPosture;
