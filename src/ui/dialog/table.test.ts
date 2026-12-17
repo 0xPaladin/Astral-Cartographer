@@ -244,6 +244,12 @@ describe("buildTracks", () => {
   it("falls back to a flexible min-content track for a column with no declared width", () => {
     expect(buildTracks([{ key: "x" }], new Set())).toBe("minmax(min-content, 1fr)");
   });
+
+  it("ignores declared width minimums when ignoreMinWidth is enabled", () => {
+    expect(buildTracks(COLUMNS, new Set(), true)).toBe(
+      "min-content minmax(min-content, 1fr) minmax(min-content, 1fr) minmax(min-content, 1fr) min-content"
+    );
+  });
 });
 
 describe("getLastVisibleIndex", () => {

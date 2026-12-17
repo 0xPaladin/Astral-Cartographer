@@ -115,7 +115,6 @@ function renderDialog(): void {
   initColumnVisibility({
     dialogId,
     columns,
-    autoFit: false,
     onUpdate: () => Dialog.update(dialogId, { position })
   });
 

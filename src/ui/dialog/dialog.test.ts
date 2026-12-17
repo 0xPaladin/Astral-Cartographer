@@ -74,8 +74,15 @@ describe("Dialog", () => {
     expect(win.querySelectorAll(".dialog-resize")).toHaveLength(0);
 
     const { initColumnVisibility } = await import("./table");
-    initColumnVisibility({ dialogId: "tableStd", columns: [{ key: "name", label: "Name" }] });
+    initColumnVisibility({
+      dialogId: "tableStd",
+      columns: [
+        { key: "locate", width: "1.4em" },
+        { key: "name", label: "Name", width: "15em" }
+      ]
+    });
     expect(win.style.width).toBe("1000px");
+    expect(content.style.getPropertyValue("--table-columns")).toBe("min-content minmax(min-content, 1fr)");
   });
 
   it("updates an open dialog instead of creating a second window", () => {
