@@ -117,6 +117,9 @@ export default ({ mode }: { mode: string }) => ({
     }
   },
   publicDir: "../public",
+  server: {
+    allowedHosts: ["dac.paladin10.com"]
+  },
   worker: {
     format: "es"
   },
