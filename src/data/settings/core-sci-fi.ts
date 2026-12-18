@@ -125,6 +125,23 @@ export const CORE_VOCABULARY: Vocabulary = {
     gladiatorialArena: "Grand Arena",
     printingHouse: "Media House"
   },
+  developments: {
+    spaceport: "Spaceport",
+    shielding: "Shielding",
+    civicCore: "Civic Core",
+    drift: "Drift",
+    habitatCluster: "Habitat Cluster",
+    refinery: "Refinery",
+    researchOutpost: "Research Outpost",
+    shipyard: "Shipyard",
+    defensePlatform: "Defense Platform",
+    agricomplex: "Agricomplex",
+    observatory: "Observatory",
+    archive: "Archive",
+    detentionComplex: "Detention Complex",
+    ruinSite: "Ruin Site",
+    woodenShielding: "Wooden Shielding"
+  },
   activities: {
     hireAdventurers: "Hire Specialists",
     prognostication: "Forecasting",

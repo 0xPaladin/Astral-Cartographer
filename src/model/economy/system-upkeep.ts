@@ -26,6 +26,7 @@ class SystemUpkeepModule {
   private allocateLocal(ledger: SystemEconomyLedger, burg: Burg): boolean {
     const goodsBudget = Math.min(ledger.upkeepPaid, ledger.upkeep.population);
     const infrastructurePaid = Math.min(ledger.upkeep.infrastructure, Math.max(0, ledger.upkeepPaid - goodsBudget));
+    const otherUpkeep = Math.max(0, ledger.upkeep.total - ledger.upkeep.population - ledger.upkeep.infrastructure);
     let spent = 0;
     let uncovered = 0;
     let wrote = false;
@@ -72,8 +73,10 @@ class SystemUpkeepModule {
       }
     }
 
+    const remainingBudget = Math.max(0, ledger.upkeepPaid - spent - infrastructurePaid);
+    const otherPaid = Math.min(otherUpkeep, remainingBudget);
     ledger.consumption = consumption;
-    ledger.upkeepPaid = spent + infrastructurePaid;
+    ledger.upkeepPaid = spent + infrastructurePaid + otherPaid;
     ledger.net = Math.max(0, ledger.distributable - ledger.upkeepPaid);
     ledger.shortage = Math.max(ledger.shortage, uncovered);
     return wrote;

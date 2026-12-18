@@ -3,7 +3,7 @@
 **Created:** 2026-12-11
 **Status:** Phase 4 + icon/UI polish shipped — model, persistence, editor, icon summary, legacy adoption, optional kingdom links and development-only installation icons
 **Branch:** `astral-system-developments` (from `astral-settlement-buildings`)  
-**Related:** [setting-content.md](setting-content.md), [kingdom-sheet.md](kingdom-sheet.md), [astral-system-dialog.md](astral-system-dialog.md), [system-non-planetoids.md](system-non-planetoids.md), [system-region-generation.md](system-region-generation.md), [sector-persistence.md](sector-persistence.md)
+**Related:** [setting-content.md](setting-content.md), [kingdom-sheet.md](kingdom-sheet.md), [astral-system-dialog.md](astral-system-dialog.md), [system-non-planetoids.md](system-non-planetoids.md), [system-region-generation.md](system-region-generation.md), [sector-persistence.md](sector-persistence.md), [development-economy.md](development-economy.md)
 
 ### Implementation status (2026-12-11)
 
@@ -18,6 +18,10 @@
 **Icon/UI polish (2026-12-13):** the system dialog now shows only active installations and opens the system's Developments Editor on click; Hospital uses the `✚` glyph; the catalog no longer points at missing `icon-*` classes.
 
 **Spaceports (2026-12-16):** every inhabited system seeds a generated `spaceport` development on its homeworld region (belt/structure fallback) with a `tier` derived from FMG's settlement class and population band: villages/hamlets `outpost`, towns `station`, cities/capitals `major`. Legacy `burg.port` remains the shipyard flag and its adoption sets the spaceport tier. See [astral-spaceports.md](astral-spaceports.md).
+
+**Next:** [development-economy.md](development-economy.md) — convert the remaining PF2e settlement structures and connect development effects to gross production, friction, upkeep, unrest and access in `SystemEconomy`.
+
+**Catalog coverage (2026-12-17):** Phase 5A of the economy plan shipped: **79 templates** now cover **75 unique PF2e structures** (`rubble` excluded); effect profiles and ledger-aligned `DevelopmentEffects` are in place. Phase 5B added the pure `resolveDevelopmentEffects` resolver and the shell-maintained per-burg `DevelopmentEffects` registry. Phase 5C wired the summary into the non-market `SystemEconomy` (production, corruption/friction, upkeep, unrest, access and stockpile days), local upkeep allocation, the Developments Editor effect summary, the System Capacity dialog and CSV exports. Phase 5D added setting-pack reskinning of development names: pack `developments` vocabulary → shared core → linked PF2e structure name → catalog fallback, with authored development names kept authoritative. Market worlds remain unchanged.
 
 ---
 

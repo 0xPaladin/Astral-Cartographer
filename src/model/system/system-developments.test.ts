@@ -6,6 +6,7 @@ import { DEVELOPMENT_ANCHOR_TYPES } from "@/types/development";
 import {
   addDevelopment,
   adoptLegacyInstallations,
+  defaultSeededDevelopments,
   developmentAnchorKey,
   developmentsForAnchor,
   developmentsWithTag,
@@ -30,6 +31,34 @@ function host(): SystemModel {
     developments: []
   } as unknown as SystemModel;
 }
+
+describe("default seeded developments for unopened systems", () => {
+  it("adds a spaceport with the burg's tier and mirrors legacy flags", () => {
+    expect(defaultSeededDevelopments({ population: 0 })).toEqual([]);
+    const major = defaultSeededDevelopments({ population: 250, capital: 1 });
+    expect(major.map(entry => [entry.defId, entry.tier])).toEqual([["spaceport", "major"]]);
+
+    const flagged = defaultSeededDevelopments({
+      population: 2,
+      port: 1,
+      citadel: 1,
+      walls: 1,
+      plaza: 1,
+      temple: 1,
+      shanty: 1
+    });
+    expect(flagged.map(entry => entry.defId)).toEqual([
+      "spaceport",
+      "bastion",
+      "shielding",
+      "civicCore",
+      "shrine",
+      "drift"
+    ]);
+    expect(flagged.every(entry => entry.status === "active")).toBe(true);
+    expect(flagged[0]!.tier).toBe("outpost");
+  });
+});
 
 describe("system development catalog", () => {
   it("has unique ids, valid anchors and real kingdom links", () => {
@@ -168,6 +197,37 @@ describe("system development operations", () => {
       status: "construction"
     });
     expect(resolveInstallationSummary(construction, {}).temple.active).toBe(false);
+  });
+
+  it("reskins installation summary names from the active setting and keeps authored names", () => {
+    const previous = globalThis.options;
+    try {
+      globalThis.options = { generation: { setting: "astralTrek" } } as typeof options;
+      let model = addDevelopment(host(), {
+        defId: "shrine",
+        anchor: { type: "region", bodyId: "planet-1", regionId: "region-1" },
+        status: "active"
+      });
+      expect(resolveInstallationSummary(model, {}).temple.names).toEqual(["Memorial Beacon"]);
+
+      model = addDevelopment(host(), {
+        defId: "spaceport",
+        anchor: { type: "belt", beltId: "belt-1" },
+        status: "active"
+      });
+      expect(resolveInstallationSummary(model, {}).port.names).toEqual(["Spaceport"]);
+
+      const custom = addDevelopment(host(), {
+        defId: "shrine",
+        name: "Our Beacon",
+        anchor: { type: "region", bodyId: "planet-1", regionId: "region-1" },
+        status: "active"
+      });
+      expect(resolveInstallationSummary(custom, {}).temple.names).toEqual(["Our Beacon"]);
+    } finally {
+      if (previous === undefined) Reflect.deleteProperty(globalThis, "options");
+      else globalThis.options = previous;
+    }
   });
 
   it("adopts legacy FMG flags once and leaves the capital as a status", () => {

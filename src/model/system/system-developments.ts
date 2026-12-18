@@ -1,6 +1,7 @@
 // Pure helpers for location-anchored system developments. See docs/plans/system-developments.md.
 import type { SystemModel } from "@/bridge/system/system-model";
 import { DEVELOPMENTS_BY_ID } from "@/data/developments";
+import { developmentName } from "@/data/settings/terms";
 import { type SpaceportTier, spaceportTierForBurgClass } from "@/model/physical/astral-spaceports";
 import { composeSystemSeed } from "@/model/system/system-seed";
 import type { DevelopmentAnchor, DevelopmentStatus, DevelopmentTier, SystemDevelopment } from "@/types/development";
@@ -218,9 +219,7 @@ export function resolveInstallationSummary(
       active: matches.length > 0 || legacy,
       legacy,
       count: matches.length,
-      names: matches.map(
-        development => development.name ?? developmentDef(development.defId)?.name ?? development.defId
-      ),
+      names: matches.map(development => development.name ?? developmentName(development.defId)),
       ...(tier ? { tier } : {})
     };
   };
@@ -262,6 +261,34 @@ function spaceportAnchor(model: SystemModel): DevelopmentAnchor | null {
   if (model.belts[0]) return { type: "belt", beltId: model.belts[0].id };
   if (model.structures[0]) return { type: "structure", structureId: model.structures[0].id };
   return null;
+}
+
+/**
+ * Lightweight generated installments for an unopened sector system: its seeded spaceport plus
+ * the same legacy FMG flags adoptLegacyInstallations would record. Anchors are placeholders.
+ */
+export function defaultSeededDevelopments(burg: LegacyInstallationBurg): SystemDevelopment[] {
+  const anchor: DevelopmentAnchor = { type: "body", bodyId: "unopened", zone: "high" };
+  const tier = resolveSpaceportTier(burg);
+  const out: SystemDevelopment[] = [];
+  const add = (id: string, defId: string, extra: Partial<SystemDevelopment> = {}) => {
+    out.push({
+      id,
+      defId,
+      anchor,
+      status: "active",
+      source: "generated",
+      lock: false,
+      ...extra
+    });
+  };
+  if (burg.port || tier) add("unopened-spaceport", "spaceport", tier ? { tier } : {});
+  if (burg.citadel) add("unopened-citadel", "bastion");
+  if (burg.walls) add("unopened-walls", "shielding");
+  if (burg.plaza) add("unopened-plaza", "civicCore");
+  if (burg.temple) add("unopened-temple", "shrine");
+  if (burg.shanty) add("unopened-shanty", "drift");
+  return out;
 }
 
 /** Adopt the current legacy FMG flags as explicit development records; safe to run repeatedly. */

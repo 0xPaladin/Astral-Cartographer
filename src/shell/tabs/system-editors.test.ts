@@ -340,6 +340,87 @@ describe("system-editors (Belts & Structures)", () => {
     expect(controller.getState().system!.developments).toHaveLength(2);
   });
 
+  it("shows per-development and system economy effects in the Developments Editor", async () => {
+    const controller = await createSystemController("DevelopmentsEffectsSys");
+    controller.addSystemDevelopment({
+      defId: "spaceport",
+      anchor: { type: "star", orbitAU: 1.5 },
+      status: "active",
+      tier: "major",
+      lock: true
+    });
+    const development = controller.getState().system!.developments[0]!;
+    openSystemDevelopmentsEditor(controller);
+
+    const row = document.querySelector<HTMLElement>(`#sysDevBody .states[data-id="${development.id}"]`)!;
+    const effectsCell = row.querySelector<HTMLElement>('[data-col="effects"]')!;
+    expect(effectsCell.textContent).toContain("Production +4%");
+    expect(effectsCell.textContent).toContain("Station upkeep +0.4");
+    expect(effectsCell.dataset.tip).toContain("Spaceport");
+    const summary = document.getElementById("sysDevEffects")!;
+    expect(summary.textContent).toContain("Effects: Production +4%");
+    expect(summary.dataset.tip).toContain("Spaceport");
+
+    const status = row.querySelector<HTMLSelectElement>('[data-col="status"]')!;
+    status.value = "planned";
+    status.dispatchEvent(new Event("change", { bubbles: true }));
+    const plannedRow = document.querySelector<HTMLElement>(`#sysDevBody .states[data-id="${development.id}"]`)!;
+    expect(plannedRow.querySelector('[data-col="effects"]')?.textContent).toBe("—");
+    expect(plannedRow.querySelector<HTMLElement>('[data-col="effects"]')?.dataset.tip).toContain(
+      "No economy effect while inactive"
+    );
+    expect(document.getElementById("sysDevEffects")?.textContent).toContain("Effects: none");
+  });
+
+  it("reskins development template, row and effect preview names while keeping custom names", async () => {
+    const controller = await createSystemController("DevelopmentsReskinSys");
+    const previousSetting = options.generation?.setting;
+    if (options.generation) options.generation.setting = "astralTrek";
+    try {
+      const model = controller.getState().system!;
+      const bodyId = Object.entries(model.society!.bodies).find(([, body]) => body.regionMap?.regions.length)?.[0];
+      const regionId = model.society!.bodies[bodyId!]?.regionMap?.regions[0]?.id;
+      const anchor = { type: "region" as const, bodyId: bodyId!, regionId: regionId! };
+      controller.addSystemDevelopment({
+        defId: "smithy",
+        anchor,
+        name: "Old Forge",
+        status: "active",
+        tier: "major",
+        lock: true
+      });
+      controller.addSystemDevelopment({
+        defId: "tannery",
+        anchor,
+        status: "active",
+        lock: true
+      });
+      openSystemDevelopmentsEditor(controller);
+      const picker = document.getElementById("sysDevTemplate") as HTMLSelectElement;
+      expect([...picker.options].find(option => option.value === "smithy")?.textContent).toBe("Machine Shop");
+      expect([...picker.options].find(option => option.value === "tannery")?.textContent).toBe("Synthetics Plant");
+
+      const rows = [...document.querySelectorAll<HTMLElement>("#sysDevBody .states")];
+      const smithyRow = rows.find(row => row.querySelector('[data-col="template"]')?.textContent === "Machine Shop")!;
+      const tanneryRow = rows.find(
+        row => row.querySelector('[data-col="template"]')?.textContent === "Synthetics Plant"
+      )!;
+      expect(smithyRow.querySelector<HTMLInputElement>('[data-col="name"]')?.value).toBe("Old Forge");
+      expect(tanneryRow.querySelector<HTMLInputElement>('[data-col="name"]')?.value).toBe("Synthetics Plant");
+      expect(tanneryRow.querySelector('[data-col="effects"]')?.textContent).toContain("Production +3%");
+
+      const summary = document.getElementById("sysDevEffects")!;
+      expect(summary.dataset.tip).toContain("Old Forge");
+      expect(summary.dataset.tip).toContain("Synthetics Plant");
+    } finally {
+      if (previousSetting === undefined) {
+        if (options.generation) delete (options.generation as { setting?: string }).setting;
+      } else if (options.generation) {
+        options.generation.setting = previousSetting;
+      }
+    }
+  });
+
   it("wires the legacy adoption action in the Developments Editor and renders add bar as full-width flex row", async () => {
     const controller = await createSystemController("DevelopmentsLegacySys");
     const adopt = vi.spyOn(controller, "adoptLegacySystemDevelopments").mockImplementation(() => {});

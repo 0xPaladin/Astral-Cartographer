@@ -376,3 +376,12 @@ tables; per-setting goods beyond renames.
   logs record the active setting's structure name.
 - Tests cover all 76 ids, invalid pack keys, banned fantasy vocabulary in Astral structure names
   and effects, formatter output, and the Astral info card.
+
+**Development names (2026-12-17):** `Vocabulary.developments` and `developmentName()` reskin
+system development templates through pack override → shared core → linked PF2e structure
+(`structureName`) → catalog fallback. The core table holds only semantic mismatches such as
+Spaceport, Refinery, Research Outpost and Habitat Cluster; generic names inherit the linked
+structure's pack-reskinned word (Astral Trek Machine Shop / Synthetics Plant, Grimdark
+Manufactorum / Corp-Rendering Vat). Authored `SystemDevelopment.name` values stay authoritative,
+and the names flow through the Developments Editor, installation summaries, region/belt/structure
+counts and effect contributor previews.

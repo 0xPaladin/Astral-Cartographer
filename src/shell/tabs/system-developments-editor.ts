@@ -3,7 +3,8 @@
 import type { SystemModel } from "@/bridge/system/system-model";
 import { DEVELOPMENTS, DEVELOPMENTS_BY_ID } from "@/data/developments";
 import { STRUCTURES_BY_ID } from "@/data/kingmaker-structures";
-import { structureName } from "@/data/settings/terms";
+import { developmentName, structureName } from "@/data/settings/terms";
+import { resolveDevelopmentEffects } from "@/model/system/development-effects";
 import { developmentAnchorKey, validateDevelopmentAnchor } from "@/model/system/system-developments";
 import { Csv } from "@/services/io/csv";
 import {
@@ -14,6 +15,7 @@ import {
   type DevelopmentTier,
   type SystemDevelopment
 } from "@/types/development";
+import { developmentEffectLinesTip, developmentEffectSummary } from "@/ui/development-effects-view";
 import { Dialog } from "@/ui/dialog/dialog";
 import { bindColumnSorting, sortDataByColumns } from "@/ui/dialog/sorting";
 import { dialogState } from "@/ui/dialog/state";
@@ -58,6 +60,8 @@ interface DevelopmentRow {
   location: string;
   orphan: string | null;
   settlement: string;
+  effects: string;
+  effectsTip: string;
 }
 
 const columns: EditorColumn<DevelopmentRow>[] = [
@@ -67,12 +71,13 @@ const columns: EditorColumn<DevelopmentRow>[] = [
     label: "Development",
     width: "12em",
     permanent: true,
-    sortBy: r => r.development.name ?? "",
+    sortBy: r => r.development.name ?? r.template,
     sortType: "alpha"
   },
   { key: "template", label: "Template", width: "11em", sortBy: r => r.template, sortType: "alpha" },
   { key: "location", label: "Location", width: "15em", sortBy: r => r.location, sortType: "alpha" },
   { key: "category", label: "Category", width: "8em", sortBy: r => r.category, sortType: "alpha" },
+  { key: "effects", label: "Effects", width: "16em", sortBy: r => r.effects, sortType: "alpha" },
   { key: "status", label: "Status", width: "7em", sortBy: r => r.development.status, sortType: "alpha" },
   { key: "tier", label: "Tier", width: "6em", sortBy: r => r.development.tier ?? "", sortType: "alpha" },
   { key: "owner", label: "Owner", width: "9em", sortBy: r => r.development.ownerPolityId ?? "", sortType: "alpha" },
@@ -192,10 +197,24 @@ function settlementLabel(development: SystemDevelopment, choices: SettlementChoi
   return choice && structure ? `${choice.name} — ${structure.name}` : "Missing link";
 }
 
+function developmentRowEffects(development: SystemDevelopment): { effects: string; effectsTip: string } {
+  const effectSummary = resolveDevelopmentEffects([development]);
+  const effects = developmentEffectSummary(effectSummary);
+  return {
+    effects: effects || "—",
+    effectsTip: effectSummary.lines.length
+      ? developmentEffectLinesTip(effectSummary)
+      : "No economy effect while inactive"
+  };
+}
+
 function templateOptions(type: DevelopmentAnchorType): string {
   return DEVELOPMENTS.filter(development => development.allowedAnchors.includes(type))
     .sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
-    .map(development => `<option value="${escapeHtml(development.id)}">${escapeHtml(development.name)}</option>`)
+    .map(
+      development =>
+        `<option value="${escapeHtml(development.id)}">${escapeHtml(developmentName(development.id))}</option>`
+    )
     .join("");
 }
 
@@ -399,12 +418,13 @@ export function mountSystemDevelopmentsEditorPanel(
         const orphan = validateDevelopmentAnchor(development.anchor, model);
         return {
           development,
-          template: def?.name ?? development.defId,
+          template: developmentName(development.defId),
           category: def?.category ?? "—",
           icon: def?.icon ?? "icon-help",
           location: locationLabel(model, development.anchor),
           orphan,
-          settlement: settlementLabel(development, settlements)
+          settlement: settlementLabel(development, settlements),
+          ...developmentRowEffects(development)
         };
       })
       .filter(row => {
@@ -435,7 +455,9 @@ export function mountSystemDevelopmentsEditorPanel(
               icon,
               location,
               orphan,
-              settlement
+              settlement,
+              effects,
+              effectsTip
             }) => /* html */ `<div class="states" data-id="${escapeHtml(development.id)}">
               <span data-col="icon" class="${escapeHtml(icon)}"></span>
               <input data-col="name" value="${escapeHtml(development.name ?? template)}" />
@@ -444,6 +466,7 @@ export function mountSystemDevelopmentsEditorPanel(
                 location
               )}${orphan ? " ⚠" : ""}</div>
               <div data-col="category">${escapeHtml(category)}</div>
+              <div data-col="effects" data-tip="${escapeHtml(effectsTip)}">${escapeHtml(effects)}</div>
               <select data-col="status">${DEVELOPMENT_STATUSES.map(
                 status =>
                   `<option value="${status}"${status === development.status ? " selected" : ""}>${status}</option>`
@@ -466,7 +489,28 @@ export function mountSystemDevelopmentsEditorPanel(
       );
     }
     ensureEl("sysDevCount").textContent = String(view.all.length);
+    updateEffectsSummary();
     renderEditorPagination(ensureEl("sysDevFooter"), view, page => table.goto(page));
+  };
+
+  const updateEffectsSummary = () => {
+    const systemEffects = resolveDevelopmentEffects(controller.getState().system?.developments);
+    const summaryText = developmentEffectSummary(systemEffects);
+    const effectsSummary = ensureEl("sysDevEffects");
+    effectsSummary.textContent = summaryText ? `Effects: ${summaryText}` : "Effects: none";
+    effectsSummary.dataset.tip = developmentEffectLinesTip(systemEffects) || "No active development effects";
+  };
+
+  const refreshRowEffects = (id: string) => {
+    const current = controller.getState().system?.developments.find(entry => entry.id === id);
+    if (!current) return;
+    const info = developmentRowEffects(current);
+    const cell = document.querySelector<HTMLElement>(`#sysDevBody .states[data-id="${id}"] [data-col="effects"]`);
+    if (cell) {
+      cell.textContent = info.effects;
+      cell.dataset.tip = info.effectsTip;
+    }
+    updateEffectsSummary();
   };
 
   const table = initEditorTable<DevelopmentRow>({
@@ -506,6 +550,7 @@ export function mountSystemDevelopmentsEditorPanel(
     </div>
     <div id="sysDevFooter" class="totalLine">
       <div style="margin-left: 5px">Developments:&nbsp;<span id="sysDevCount">0</span></div>
+      <div id="sysDevEffects" style="margin-left: 12px" data-tip=""></div>
     </div>
     <div id="sysDevBottom" class="editorToolbar">
       <button id="sysDevRefresh" data-tip="Refresh" class="icon-cw"></button>
@@ -576,6 +621,7 @@ export function mountSystemDevelopmentsEditorPanel(
       withSuppressed(suppressRef, () =>
         controller.updateSystemDevelopment(id, { status: target.value as SystemDevelopment["status"], lock: true })
       );
+      refreshRowEffects(id);
     } else if (col === "tier") {
       withSuppressed(suppressRef, () =>
         controller.updateSystemDevelopment(id, {
@@ -583,6 +629,7 @@ export function mountSystemDevelopmentsEditorPanel(
           lock: true
         })
       );
+      refreshRowEffects(id);
     }
   });
   ensureEl("sysDevBody").addEventListener("click", event => {
@@ -618,13 +665,14 @@ export function mountSystemDevelopmentsEditorPanel(
       r.category,
       r.development.status,
       r.development.tier ?? "",
+      r.effects,
       r.development.ownerPolityId ?? "",
       r.development.notes ?? "",
       r.settlement
     ]);
     Csv.download(
       "System_Developments",
-      ["Id", "Name", "Template", "Location", "Category", "Status", "Tier", "Owner", "Notes", "Settlement"],
+      ["Id", "Name", "Template", "Location", "Category", "Status", "Tier", "Effects", "Owner", "Notes", "Settlement"],
       rows
     );
   });

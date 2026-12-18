@@ -5,6 +5,7 @@ import { listSystemNodes, resolveNodeOrbitAU } from "@/bridge/system/system-node
 import { Controllers } from "@/controllers";
 import { ALIGNMENT_COLORS, ALIGNMENTS, type Alignment } from "@/data/culture-traits";
 import { CULTURE_TYPES, type CultureType } from "@/data/culture-types";
+import { developmentName } from "@/data/settings/terms";
 import { DEMAND_CATEGORY_ICONS, DEMAND_PRIORITY } from "@/model/economy/demand";
 import type { Belt } from "@/model/physical/astral-system/system";
 import { regionGood, regionGoodsForRegime } from "@/model/system/region-goods";
@@ -3063,7 +3064,9 @@ export function mountSystemRegionsEditorPanel(
             burg: region.burgId ? (burgs.get(region.burgId) ?? region.burgId) : "—",
             offworld,
             developments: developments.length,
-            developmentNames: developments.map(development => development.name ?? development.defId).join(", ")
+            developmentNames: developments
+              .map(development => development.name ?? developmentName(development.defId))
+              .join(", ")
           };
         });
       })
@@ -4011,7 +4014,9 @@ export function mountSystemBeltsEditorPanel(
           polity: model.society?.belts[belt.id]?.polities[0],
           cultureId: model.society?.belts[belt.id]?.polities[0]?.cultureId,
           developments: developments.length,
-          developmentNames: developments.map(development => development.name ?? development.defId).join(", ")
+          developmentNames: developments
+            .map(development => development.name ?? developmentName(development.defId))
+            .join(", ")
         };
       })
       .filter(row => {
@@ -4349,7 +4354,9 @@ export function mountSystemStructuresEditorPanel(
           polity: society?.polities[0],
           cultureId: society?.polities[0]?.cultureId,
           developments: developments.length,
-          developmentNames: developments.map(development => development.name ?? development.defId).join(", ")
+          developmentNames: developments
+            .map(development => development.name ?? developmentName(development.defId))
+            .join(", ")
         };
       })
       .filter(row => {
