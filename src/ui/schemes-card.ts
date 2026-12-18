@@ -48,6 +48,9 @@ export function schemeCardStyle(scopeSelector: string): string {
       display: flex;
       flex-direction: column;
       gap: 8px;
+      width: 100%;
+      min-width: 0;
+      box-sizing: border-box;
     }
 
     ${scopeSelector} .schemeCard {
@@ -77,6 +80,10 @@ export function schemeCardStyle(scopeSelector: string): string {
       display: flex;
       flex-direction: column;
       gap: 8px;
+      width: 100%;
+      min-width: 0;
+      max-width: 100%;
+      box-sizing: border-box;
       padding: 10px 12px;
       border: 1px solid var(--sc-border-soft);
       border-radius: var(--sc-radius-md);

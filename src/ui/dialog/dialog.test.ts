@@ -114,7 +114,7 @@ describe("Dialog", () => {
     }
     syncTableEditorColumns("tableStd");
     expect(sawMinContentPass).toBe(true);
-    expect(content.style.getPropertyValue("--table-columns")).toBe("24px minmax(162px, 162fr)");
+    expect(content.style.getPropertyValue("--table-columns")).toBe("24px 938px");
 
     // Wide tables exceeding container width lock to fixed px tracks without fr
     content.innerHTML = /* html */ `

@@ -104,13 +104,19 @@ describe("KingdomSheet dialog", () => {
     document.querySelector(selector)!.dispatchEvent(new Event("change", { bubbles: true }));
   };
 
-  it("renders the creation view for a state without a sheet", () => {
+  it("shows a slim header with a Create button next to the rule-system pill when a state has no sheet", () => {
     KingdomSheet.open(1);
 
-    expect(document.getElementById("kingdomSheetDialog")).not.toBeNull();
-    expect(document.getElementById("ksHeader")?.textContent).toContain("No kingdom sheet");
-    expect((document.getElementById("kingdomSheetName") as HTMLInputElement).value).toBe("Valoria");
-    expect(document.getElementById("kingdomSheetCreate")).not.toBeNull();
+    const dialog = document.getElementById("kingdomSheetDialog")!;
+    expect(dialog.querySelector("#ksHeader")?.textContent).not.toContain("No kingdom sheet");
+    expect(dialog.querySelector(".ksFoundBar")).toBeNull();
+    expect(dialog.querySelector(".ksMuted")).toBeNull();
+    expect(dialog.querySelector(".ruleSystemPicker")?.nextElementSibling).toBe(
+      document.getElementById("kingdomSheetCreate")
+    );
+    expect(document.getElementById("kingdomSheetCreate")?.textContent).toBe("Create");
+    expect(dialog.querySelector<HTMLElement>(".ksPanels")?.style.display).toBe("none");
+    expect(document.getElementById("ksBody")?.textContent).toBe("");
   });
 
   it("founds a kingdom and renders the Overview tab", () => {
@@ -374,14 +380,19 @@ describe("KingdomSheet dialog", () => {
     expect((options.map as { ruleSystem?: string }).ruleSystem).toBe("fate");
     expect(document.querySelector<HTMLElement>(".dialogTabs")!.style.display).toBe("none");
     expect(document.querySelector(".ruleSystemPill")!.textContent).toContain("FATE");
-    expect(document.getElementById("fateKingdomCreate")).not.toBeNull();
+    expect(document.querySelector(".ruleSystemPicker")?.nextElementSibling).toBe(
+      document.getElementById("fateKingdomCreate")
+    );
+    expect(document.querySelector(".ksFoundBar")).toBeNull();
     expect((pack.states[1] as { fateKingdom?: unknown }).fateKingdom).toBeUndefined();
 
-    const createName = document.getElementById("fateKingdomCreateName") as HTMLInputElement;
-    createName.value = "Valorian Crown";
     click("#fateKingdomCreate");
 
     const fateKingdom = (pack.states[1] as { fateKingdom?: { name: string; aspects: string[] } }).fateKingdom;
+    expect(fateKingdom?.name).toBe("Valoria");
+    const fateName = document.getElementById("fateKingdomName") as HTMLInputElement;
+    fateName.value = "Valorian Crown";
+    fateName.dispatchEvent(new Event("change", { bubbles: true }));
     expect(fateKingdom?.name).toBe("Valorian Crown");
 
     click('[data-fate-action="add-aspect"][data-fate-scope="kingdom"]');

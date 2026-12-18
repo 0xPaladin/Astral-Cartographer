@@ -82,7 +82,7 @@ async function paint(cells: number[], shiftKey = false): Promise<void> {
   await new Promise(resolve => setTimeout(resolve, 0));
 }
 
-const selfId = () => element<HTMLElement>("#diplomacyBodySection .Self").dataset.id;
+const selfId = () => element<HTMLSelectElement>("#diplomacyStateFilter").value;
 const chronicle = () => states[0].diplomacy as unknown as string[][];
 
 beforeEach(() => {
@@ -115,8 +115,25 @@ describe("Diplomacy Editor", () => {
     element<HTMLElement>("#diplomacyShowMatrix").click();
     await openEditor("Vassal");
     await paint([3]);
-    expect(element('[data-id="3"] [data-col="relations"]').textContent).toContain("Vassal");
+    expect(element<HTMLSelectElement>('[data-id="3"] [data-col="relations"] select').value).toBe("Vassal");
     expect(element('#diplomacyMatrixBody tr[data-id="1"] td:nth-of-type(3)').textContent).toBe("Suzerain");
+  });
+
+  test("relation dropdown updates both states and the filter dropdown switches state", () => {
+    const filter = element<HTMLSelectElement>("#diplomacyStateFilter");
+    expect([...filter.options].every(opt => Boolean(opt.value))).toBe(true);
+    expect(filter.value).toBe("1");
+
+    const relSelect = element<HTMLSelectElement>('[data-id="2"] [data-col="relations"] select');
+    relSelect.value = "Vassal";
+    relSelect.dispatchEvent(new Event("change", { bubbles: true }));
+    expect(states[2].diplomacy![1]).toBe("Vassal");
+    expect(states[1].diplomacy![2]).toBe("Suzerain");
+    expect(chronicle().at(-1)).toEqual(["Vassalization", "Two became a vassal of One"]);
+
+    filter.value = "3";
+    filter.dispatchEvent(new Event("change", { bubbles: true }));
+    expect(selfId()).toBe("3");
   });
 
   test("the edited state follows the overview selection and back", async () => {
@@ -133,10 +150,10 @@ describe("Diplomacy Editor", () => {
     const before = JSON.stringify(states);
     await openEditor("Enemy");
     await paint([2]);
-    expect(element('[data-id="2"] [data-col="relations"]').textContent).toContain("Enemy");
+    expect(element<HTMLSelectElement>('[data-id="2"] [data-col="relations"] select').value).toBe("Enemy");
     action("Discard");
     expect(JSON.stringify(states)).toBe(before);
-    expect(element('[data-id="2"] [data-col="relations"]').textContent).toContain("Rival");
+    expect(element<HTMLSelectElement>('[data-id="2"] [data-col="relations"] select').value).toBe("Rival");
     expect(document.getElementById("diplomacyEditor")).toBeTruthy();
   });
 
@@ -146,7 +163,7 @@ describe("Diplomacy Editor", () => {
     await paint([2, 3]);
     Dialog.close("diplomacyEditor");
     expect(JSON.stringify(states)).toBe(before);
-    expect(element('[data-id="2"] [data-col="relations"]').textContent).toContain("Rival");
+    expect(element<HTMLSelectElement>('[data-id="2"] [data-col="relations"] select').value).toBe("Rival");
     mapClick(3);
     expect(selfId()).toBe("3");
   });
@@ -205,7 +222,7 @@ describe("invalid diplomacy", () => {
 
   test("renders invalid pairs without mutating them", () => {
     showInvalidPair();
-    expect(element('[data-id="2"] [data-col="relations"]').textContent).toContain("Invalid");
+    expect(element<HTMLSelectElement>('[data-id="2"] [data-col="relations"] select').value).toBe("Invalid");
     expect(document.querySelectorAll("#diplomacyMatrixBody td.x")).toHaveLength(3);
     expect(states[1].diplomacy![2]).toBe("x");
     expect(chronicle()).toEqual([]);

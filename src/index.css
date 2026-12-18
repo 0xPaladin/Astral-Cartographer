@@ -1473,6 +1473,7 @@ div.header {
 .editorDialog .header > [data-col] {
   display: flex;
   align-items: center;
+  gap: 4px;
   min-width: 0;
   white-space: nowrap;
 }
@@ -1651,6 +1652,11 @@ div.states .biomeHabitability {
   background-color: var(--dialog-scrollbar-hover, #666);
 }
 
+.tableEditorDialog .table > [id$="Rows"] {
+  min-width: 100%;
+  width: max-content;
+}
+
 .tableEditorDialog .table .header,
 .tableEditorDialog .table .states {
   min-width: 100%;
@@ -1662,12 +1668,34 @@ div.states .biomeHabitability {
 
 .tableEditorDialog .table .states > input:not([type="checkbox"]):not([type="color"]):not([type="radio"]) {
   width: 100%;
+  min-width: 0;
+  padding: 0;
+  text-indent: 0;
+}
+
+.tableEditorDialog .table .states > select[data-col] {
+  width: 100%;
+  min-width: 0;
+  padding: 0;
+  border: none;
+  background: none;
+}
+
+.tableEditorDialog .states div {
+  width: auto;
 }
 
 .tableEditorDialog .table .header > [data-col],
 .tableEditorDialog .table .header > [data-col] > span,
 .tableEditorDialog .table .states > [data-col] {
   white-space: nowrap;
+}
+
+.tableEditorDialog .table .states > [data-col] {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .tableEditorDialog .table .header > [data-col] > span {

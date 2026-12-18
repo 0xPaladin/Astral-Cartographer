@@ -29,11 +29,10 @@ const position = { my: "right top", at: "right-10 top+10", of: "svg" };
 let filterState: { search: string };
 
 const columns: EditorColumn<Route>[] = [
-  { key: "locate", width: "1.4em", permanent: true, sortBy: route => route.i },
+  { key: "locate", permanent: true, sortBy: route => route.i },
   {
     key: "name",
     label: t("Route"),
-    width: "15em",
     permanent: true,
     sortBy: route => route.name || "",
     sortType: "alpha"
@@ -41,28 +40,25 @@ const columns: EditorColumn<Route>[] = [
   {
     key: "group",
     label: t("Group"),
-    width: "7em",
     sortBy: route => route.group || "",
     sortType: "alpha"
   },
   {
     key: "length",
     label: t("Length"),
-    width: "6em",
     sortBy: route => route.length || 0,
     defaultSort: "desc"
   },
   {
     key: "tags",
     label: t("Tags"),
-    width: "10em",
     hidden: true,
     sortBy: route => Tags.format(route.tags),
     sortType: "alpha"
   },
-  { key: "edit", width: "1.1em", sortBy: route => route.i },
-  { key: "lock", width: "1.1em", sortBy: route => (route.lock ? 1 : 0) },
-  { key: "remove", width: "1.4em", permanent: true, sortBy: route => route.i }
+  { key: "edit", sortBy: route => route.i },
+  { key: "lock", sortBy: route => (route.lock ? 1 : 0) },
+  { key: "remove", permanent: true, sortBy: route => route.i }
 ];
 
 function getFilteredRoutes(): Route[] {
@@ -160,7 +156,7 @@ function createNewRoute(): void {
 // totals span the full filtered set, not just the current page
 function renderRoutesPage(view: TableView<Route>): void {
   const body = ensureEl("routesBody");
-  body.querySelectorAll(".states").forEach(row => {
+  body.querySelectorAll(":scope > .states").forEach(row => {
     row.remove();
   });
   let lines = "";
@@ -179,16 +175,15 @@ function renderRoutesPage(view: TableView<Route>): void {
         <div data-tip="${t("Name")}" data-col="name">${route.name}</div>
         <div data-tip="${t("Route group")}" data-col="group">${route.group}</div>
         <div data-tip="${t("Route length")}" data-col="length">${length}</div>
-        <div data-col="tags">
-          <input
-            data-tip="${t("Tags (comma-separated)")}"
-            class="routeTags"
-            value="${Tags.format(route.tags)}"
-            placeholder="${t("Tags")}"
-            autocorrect="off"
-            spellcheck="false"
-          />
-        </div>
+        <input
+          data-tip="${t("Tags (comma-separated)")}"
+          data-col="tags"
+          class="routeTags"
+          value="${Tags.format(route.tags)}"
+          placeholder="${t("Tags")}"
+          autocorrect="off"
+          spellcheck="false"
+        />
         <span data-col="edit" data-tip="${t("Edit Route")}" class="icon-pencil"></span>
         <span data-col="lock" class="locks pointer ${
           route.lock ? "icon-lock" : "icon-lock-open inactive"
@@ -207,15 +202,14 @@ function renderRoutesPage(view: TableView<Route>): void {
     `${rn(averageLength * options.map.units.distance.scale)} ${options.map.units.distance.unit}`;
 
   // add listeners
-  body.querySelectorAll("div.states").forEach(el => void el.addEventListener("mouseenter", routeHighlightOn));
-  body.querySelectorAll("div.states").forEach(el => void el.addEventListener("mouseleave", routeHighlightOff));
-  body.querySelectorAll("div > span.icon-target").forEach(el => void el.addEventListener("click", zoomToRoute));
-  body.querySelectorAll("div > span.icon-pencil").forEach(el => void el.addEventListener("click", openRouteEditor));
-  body.querySelectorAll("div > span.locks").forEach(el => void el.addEventListener("click", toggleLockStatus));
-  body.querySelectorAll("input.routeTags").forEach(el => void el.addEventListener("change", routeChangeTags));
-  body
-    .querySelectorAll("div > span.icon-trash-empty")
-    .forEach(el => void el.addEventListener("click", triggerRouteRemove));
+  const rows = body.querySelectorAll(":scope > .states");
+  rows.forEach(el => void el.addEventListener("mouseenter", routeHighlightOn));
+  rows.forEach(el => void el.addEventListener("mouseleave", routeHighlightOff));
+  rows.forEach(el => void el.querySelector('[data-col="locate"]')?.addEventListener("click", zoomToRoute));
+  rows.forEach(el => void el.querySelector('[data-col="edit"]')?.addEventListener("click", openRouteEditor));
+  rows.forEach(el => void el.querySelector('[data-col="lock"]')?.addEventListener("click", toggleLockStatus));
+  rows.forEach(el => void el.querySelector('[data-col="tags"]')?.addEventListener("change", routeChangeTags));
+  rows.forEach(el => void el.querySelector('[data-col="remove"]')?.addEventListener("click", triggerRouteRemove));
 
   renderEditorPagination(ensureEl("routesFooter"), view, routesTable.goto);
 }

@@ -52,6 +52,7 @@ export interface CharacterSheetIds {
   remove: string;
   cancel: string;
   promote: string;
+  makeVillain?: string;
   save: string;
 }
 
@@ -310,6 +311,7 @@ export function renderCharacterSheetHtml(params: CharacterSheetRenderParams): st
       <button id="${ids.remove}" type="button" class="astral-btn astral-btn--ghost astral-char-sheet__danger icon-trash" data-tip="${t("Remove character")}"></button>
       <span class="astral-char-sheet__spacer"></span>
       <button id="${ids.cancel}" type="button" class="astral-btn astral-btn--ghost">${t("Cancel")}</button>
+      ${isVillain || !ids.makeVillain ? "" : `<button id="${ids.makeVillain}" type="button" class="astral-btn">${t("Make villain")}</button>`}
       ${isHero ? "" : `<button id="${ids.promote}" type="button" class="astral-btn">${t("Promote to hero")}</button>`}
       <button id="${ids.save}" type="button" class="astral-btn astral-btn--primary">${t("Save")}</button>
     </footer>`;

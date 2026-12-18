@@ -4,6 +4,7 @@
 // see docs/plans/astral-system-dialog.md and docs/plans/astral-system-details.md
 import { select } from "d3";
 import { Controllers } from "@/controllers";
+import { CULTURE_SETS } from "@/data/culture-sets";
 import { SYSTEM_HOOK_IDS, type SystemHook, type SystemHookGroup, systemHook } from "@/data/system-hooks";
 import { conflictsOf, WORLD_TAG_IDS, type WorldTag, type WorldTagGroup, worldTag } from "@/data/world-tags";
 import { hookBodyHtml, systemHookFor } from "@/model/astral/system-hooks";
@@ -20,6 +21,7 @@ import { worldTagBodyHtml, worldTagsFor } from "@/model/story/world-tags";
 import { extractSystemOriginContext } from "@/model/system/planetary-polity";
 import { SolarSystem } from "@/model/system/solar-system";
 import { resolveInstallationSummary } from "@/model/system/system-developments";
+import type { SystemCultureRegime } from "@/model/system/system-society";
 import { forSystemBurg } from "@/model/system/system-stats";
 import { formatCapacity, getMoneySymbol } from "@/model/units";
 import { type StarClassId, starShape, writeAttrs } from "@/renderers/astral/system-markers";
@@ -64,6 +66,12 @@ const FEATURE_LABELS: Record<Feature, string> = {
   temple: "Shrine",
   shanty: "Drift"
 };
+const REGIME_OPTIONS: { id: SystemCultureRegime; label: string }[] = [
+  { id: "auto", label: "Auto" },
+  { id: "nearFuture", label: "Near Future" },
+  { id: "swordAndPlanet", label: "Sword and Planet" },
+  { id: "shattered", label: "Remnant" }
+];
 
 let selectedId: number | null = null;
 let isCellsLayerForced = false; // the cells layer is turned on for the relocation mode
@@ -202,8 +210,22 @@ function renderDialog(): void {
                 <span id="systemNameReRandom" data-tip="Generate random name for the system" class="icon-globe pointer"></span>
                 <span id="systemNameReCulture" data-tip="Generate people-specific name for the system" class="icon-book pointer"></span>
               </span>
-              <span data-tip="The people that holds the system" style="display: inline-flex; align-items: center; gap: 0.2em">
-                <span class="label">People:</span>
+            </div>
+            <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 0.8em">
+              <span data-tip="Culture regime for this system. Auto follows the sector" style="display: inline-flex; align-items: center; gap: 0.2em">
+                <span class="label">Regime:</span>
+                <select id="systemRegime" style="width: 7.5em">${REGIME_OPTIONS.map(
+                  option => `<option value="${option.id}">${option.label}</option>`
+                ).join("")}</select>
+              </span>
+              <span data-tip="Culture set used to generate the system's cultures" style="display: inline-flex; align-items: center; gap: 0.2em">
+                <span class="label">Culture Set:</span>
+                <select id="systemCultureSet" style="width: 9em">${Object.entries(CULTURE_SETS)
+                  .map(([id, set]) => `<option value="${id}">${escapeHtml(set.name)}</option>`)
+                  .join("")}</select>
+              </span>
+              <span data-tip="The culture that holds the system" style="display: inline-flex; align-items: center; gap: 0.2em">
+                <span class="label">Culture:</span>
                 <select id="systemPeople" style="width: 7.5em"></select>
               </span>
               <span data-tip="Set system population. The star's class follows it" style="display: inline-flex; align-items: center; gap: 0.2em">
@@ -351,6 +373,8 @@ function renderDialog(): void {
   ensureEl("systemNameReRandom").addEventListener("click", generateNameRandom);
   ensureEl("systemNameReCulture").addEventListener("click", generateNameCulture);
   ensureEl("systemPeople").addEventListener("change", changePeople);
+  ensureEl("systemRegime").addEventListener("change", changeRegime);
+  ensureEl("systemCultureSet").addEventListener("change", changeCultureSet);
   ensureEl("systemPopulation").addEventListener("change", changePopulation);
   ensureEl("astralSystemBody")
     .querySelectorAll<HTMLElement>(".burgFeature")
@@ -407,8 +431,18 @@ function updateSystemValues(): void {
   cultures.forEach(c => void peopleSelect.options.add(new Option(c.name, String(c.i), false, c.i === burg.culture)));
 
   const shell = astralShell.getState();
-  const systemPeople =
-    shell.activeSystemBurgId === getSelectedId() ? shell.system?.society?.systemPopulation : undefined;
+  const activeSystem = shell.activeSystemBurgId === getSelectedId() ? shell.system : undefined;
+  const meta = astralShell.getSystemSocietyMeta(getSelectedId());
+  const requestedRegime = meta?.requestedRegime ?? activeSystem?.society?.requestedRegime ?? "auto";
+  const selectedRegime = (requestedRegime === "sectorColony" ? "auto" : requestedRegime) as SystemCultureRegime;
+  ensureEl<HTMLSelectElement>("systemRegime").value = selectedRegime;
+  const cultureSetSelect = ensureEl<HTMLSelectElement>("systemCultureSet");
+  const cultureSetValue = meta?.cultureSet ?? activeSystem?.society?.cultureSet ?? activeSystem?.cultureSet;
+  if (cultureSetValue && cultureSetValue in CULTURE_SETS) cultureSetSelect.value = cultureSetValue;
+  cultureSetSelect.disabled = selectedRegime === "auto";
+  peopleSelect.disabled = selectedRegime !== "auto";
+
+  const systemPeople = activeSystem?.society?.systemPopulation;
   const populationInput = ensureEl<HTMLInputElement>("systemPopulation");
   populationInput.value = String(systemPeople ?? peopleOf(burg));
   const topDown = astralShell.isSystemPopulationTopDown(getSelectedId());
@@ -684,6 +718,23 @@ function generateNameCulture(): void {
 
 function changePeople(this: HTMLSelectElement): void {
   if (tryEdit(() => Burgs.setCulture(getSelectedId(), +this.value))) updateSystemValues();
+}
+
+function changeRegime(this: HTMLSelectElement): void {
+  const id = getSelectedId();
+  if (
+    !tryEdit(() => astralShell.setSectorSystemSocietyOptions(id, { cultureRegime: this.value as SystemCultureRegime }))
+  )
+    return;
+  updateSystemValues();
+  Layers.draw("systems");
+}
+
+function changeCultureSet(this: HTMLSelectElement): void {
+  const id = getSelectedId();
+  if (!tryEdit(() => astralShell.setSectorSystemSocietyOptions(id, { cultureSet: this.value }))) return;
+  updateSystemValues();
+  Layers.draw("systems");
 }
 
 function changePopulation(): void {

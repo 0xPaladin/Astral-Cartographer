@@ -351,6 +351,7 @@ class DialogManager {
     this.#place(instance);
     element.style.zIndex = String(BASE_Z_INDEX);
     this.#raise(instance);
+    instance.content.dispatchEvent(new CustomEvent("dialog:open"));
 
     if (options.modal) {
       const overlay = document.createElement("div");

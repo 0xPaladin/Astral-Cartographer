@@ -10,7 +10,9 @@ import type { SkinWorldData } from "@/bridge/world-data";
 import { buildEnvelopeFromSpec } from "@/bridge/world-persistence";
 import { AstralSystemEditor } from "@/controllers/astral-system-editor";
 import { PREMISE_PRESETS } from "@/data/premises";
+import { SystemEconomy } from "@/model/economy/system-economy";
 import { Options } from "@/model/options/options-model";
+import { peopleOf } from "@/model/physical/astral-naming";
 import { Biomes } from "@/model/physical/biomes-generator";
 import { Coordinates } from "@/model/physical/coordinates";
 import { sealScriptPackage } from "@/model/scripting/script-schema";
@@ -1012,6 +1014,87 @@ describe("AstralShell 3-tab UI & controller", () => {
     await controller.generateWorld();
     expect(generateSkin).toHaveBeenCalled();
 
+    mounted.dispose();
+  });
+
+  it("regenerates a sector system's model, population and economy when its regime or culture set changes", async () => {
+    const runFullPipeline = vi.fn(async () => {});
+    const generateSectorMap = vi.fn(async req => {
+      globalThis.grid = { points: [[100, 100]], cells: { i: [0] } } as never;
+      globalThis.pack = {
+        cells: { province: [1], religion: [1] },
+        cultures: [
+          { i: 0, name: "Wildlands" },
+          { i: 1, name: "Terran", base: "TRKTE", color: "#38bdf8" }
+        ],
+        states: [
+          { i: 0, name: "Neutrals" },
+          { i: 1, name: "Sol", form: "Republic", color: "#38bdf8" }
+        ],
+        provinces: [
+          { i: 0, name: "" },
+          { i: 1, name: "Core", fullName: "Core Sector" }
+        ],
+        religions: [
+          { i: 0, name: "None" },
+          { i: 1, name: "Starlight", form: "Organized" }
+        ],
+        burgs: [
+          { i: 0 },
+          { i: 1, name: "Altair", cell: 0, x: 100, y: 100, population: 250, capital: 1, state: 1, culture: 1, port: 1 }
+        ]
+      } as never;
+      options.map.seed = req.seed;
+    });
+    const controller = new AstralShellController({
+      generateSectorMap,
+      generatePlanet: vi.fn(async spec => makeFakeWorld(spec.seed)),
+      runFullPipeline
+    });
+    const mounted = mountAstralShell(controller, { attachWebGL: false });
+    await controller.generateSector("Sector-Regime");
+    const burg = pack.burgs[1]!;
+
+    const autoMeta = controller.getSystemSocietyMeta(1)!;
+    const autoPeople = peopleOf(burg);
+    const economyRevision = SystemEconomy.revision;
+
+    controller.setSectorSystemSocietyOptions(1, { cultureRegime: "swordAndPlanet" });
+    const swordMeta = controller.getSystemSocietyMeta(1)!;
+    expect(swordMeta.requestedRegime).toBe("swordAndPlanet");
+    expect(swordMeta.regime).toBe("swordAndPlanet");
+    expect(swordMeta.cultureSet).toBe("rpgFantasy");
+    expect(peopleOf(burg)).toBeLessThan(autoPeople);
+    expect(SystemEconomy.revision).toBeGreaterThan(economyRevision);
+
+    controller.ensureSystemModel(1);
+    const generated = controller.getState().system!;
+    expect(generated.society?.regime).toBe("swordAndPlanet");
+    expect(generated.society?.cultureSet).toBe("rpgFantasy");
+    expect(generated.society?.systemPopulation).toBe(peopleOf(burg, swordMeta.settingId, swordMeta.regime));
+    expect(generated.society?.cultures.length).toBeGreaterThan(0);
+
+    const beforeCultureSet = generated.society!.cultures.map(culture => culture.name);
+    controller.setSectorSystemSocietyOptions(1, { cultureSet: "highFantasy" });
+    expect(controller.getSystemSocietyMeta(1)?.cultureSet).toBe("highFantasy");
+    expect(controller.getState().system?.society?.cultureSet).toBe("highFantasy");
+    expect(controller.getState().system?.society?.cultures.map(culture => culture.name)).not.toEqual(beforeCultureSet);
+
+    const swordPeople = peopleOf(burg);
+    controller.setSectorSystemSocietyOptions(1, { cultureRegime: "shattered" });
+    expect(controller.getSystemSocietyMeta(1)?.requestedRegime).toBe("shattered");
+    expect(controller.getState().system?.society?.regime).toBe("shattered");
+    expect(peopleOf(burg)).toBeLessThan(swordPeople);
+    expect(controller.getState().system?.society?.systemPopulation).toBe(
+      peopleOf(burg, controller.getSystemSocietyMeta(1)?.settingId, "shattered")
+    );
+
+    controller.setSectorSystemSocietyOptions(1, { cultureRegime: "auto" });
+    expect(controller.getSystemSocietyMeta(1)).toMatchObject({
+      requestedRegime: "auto",
+      regime: autoMeta.regime
+    });
+    expect(controller.getState().system?.society?.regime).toBe(autoMeta.regime);
     mounted.dispose();
   });
 

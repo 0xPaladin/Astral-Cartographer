@@ -1,6 +1,6 @@
 import { interpolateString, select } from "d3";
 import { Controllers } from "@/controllers";
-import { isRelation, RELATIONS } from "@/data/diplomacy";
+import { getInverseRelation, isRelation, RELATIONS } from "@/data/diplomacy";
 import { Pack } from "@/model/graph/pack-generator";
 import type { State } from "@/model/political/states-generator";
 import { States } from "@/model/political/states-generator";
@@ -87,10 +87,32 @@ function open(): void {
   });
 }
 
+function renderStateFilterOptions(): string {
+  return pack.states
+    .filter((state): state is State => Boolean(state?.i && !state.removed))
+    .sort((a, b) => (a.name || "").localeCompare(b.name || "") || a.i - b.i)
+    .map(
+      state => `<option value="${state.i}"${state.i === selectedDiplomacyId ? " selected" : ""}>${state.name}</option>`
+    )
+    .join("");
+}
+
+function syncStateFilter(): void {
+  const selectEl = findEl<HTMLSelectElement>("diplomacyStateFilter");
+  if (!selectEl) return;
+  selectEl.innerHTML = renderStateFilterOptions();
+  selectEl.value = String(selectedDiplomacyId);
+}
+
 function renderDialog(): void {
   Dialog.destroy(dialogId);
   const editorHtml = /* html */ `<div id="${dialogId}" class="dialog stable editorDialog tableEditorDialog">
       <div id="diplomacyBodySection" class="table">${renderEditorHeader({ dialogId, columns })}</div>
+      <div id="diplomacyFilters" class="editorFilters" data-tip="${t("Apply a filter")}">
+        <label for="diplomacyStateFilter" data-tip="${t("Show relations to the selected state")}">${t("State")}:
+          <select id="diplomacyStateFilter">${renderStateFilterOptions()}</select>
+        </label>
+      </div>
       <div id="diplomacyFooter" class="totalLine"><div>${t("States")}: <span id="diplomacyFooterStates">0</span></div></div>
       <div id="diplomacyBottom" class="editorToolbar">
         <button id="diplomacyOverviewRefresh" data-tip="${t("Refresh")}" class="icon-cw"></button>
@@ -124,15 +146,45 @@ function renderDialog(): void {
   ensureEl("diplomacyHistory").addEventListener("click", showHistory);
   ensureEl("diplomacyEditRelations").addEventListener("click", editRelations);
   ensureEl("diplomacyExport").addEventListener("click", exportCsv);
+  ensureEl<HTMLSelectElement>("diplomacyStateFilter").addEventListener("change", event => {
+    selectState(Number((event.target as HTMLSelectElement).value));
+  });
 
-  ensureEl("diplomacyBodySection").addEventListener("click", ev => {
+  const body = ensureEl("diplomacyBodySection");
+  body.addEventListener("click", ev => {
     const el = ev.target as HTMLElement;
+    if (!el.closest('[data-col="name"]')) return;
     const line = el.closest<HTMLElement>(".states");
-    if (line && !line.classList.contains("Self")) selectState(+line.dataset.id!);
+    if (line) selectState(+line.dataset.id!);
+  });
+  body.addEventListener("change", ev => {
+    const selectEl = (ev.target as HTMLElement).closest<HTMLSelectElement>("select.diplomacyRelationSelect");
+    if (!selectEl) return;
+    const line = selectEl.closest<HTMLElement>(".states");
+    if (line) setStateRelation(+line.dataset.id!, selectEl.value);
   });
 }
 
+function setStateRelation(subjectId: number, relation: string): void {
+  if (!subjectId || subjectId === selectedDiplomacyId || !isRelation(relation)) return;
+  const subject = pack.states[subjectId];
+  const object = pack.states[selectedDiplomacyId];
+  if (!subject || !object || subject.removed || object.removed) return;
+
+  const oldRelation = subject.diplomacy?.[selectedDiplomacyId];
+  const inverse = getInverseRelation(relation);
+  subject.diplomacy ??= [];
+  object.diplomacy ??= [];
+  subject.diplomacy[selectedDiplomacyId] = relation;
+  object.diplomacy[subjectId] = inverse;
+  if (relation !== oldRelation) {
+    States.getChronicle().push(States.getRelationRecord(subjectId, selectedDiplomacyId, oldRelation, relation));
+  }
+  refreshDiplomacyOverview();
+}
+
 function refreshDiplomacyOverview(): void {
+  syncStateFilter();
   diplomacyTable.reset();
   Layers.show("states");
   showRelations(selectedDiplomacyId);
@@ -161,18 +213,12 @@ function renderDiplomacyPage(view: TableView<State>): void {
   const selectedId = selectedDiplomacyId;
   const selectedName = states[selectedId].name;
 
-  EmblemRenderer.trigger(`stateCOA${selectedId}`, states[selectedId].coa);
-  let lines = /* html */ `<div class="states Self" data-id=${selectedId} data-tip="${t("List below shows relations to {{state}}", { state: selectedName })}">
-    <div data-col="name"><svg class="coaIcon" viewBox="0 0 200 200"><use href="#stateCOA${selectedId}"></use></svg><span>${states[selectedId].fullName}</span></div>
-    <div data-col="relations"></div>
-  </div>`;
-
+  let lines = "";
   for (const state of view.rows) {
     const storedRelation = state.diplomacy?.[selectedId] ?? "x";
     const relation = isRelation(storedRelation) ? storedRelation : "Invalid";
     const known = RELATIONS[relation];
     const color = known?.color ?? "#a9a9a9";
-    const label = known?.label ?? t("Invalid");
     const tipText = known
       ? known.describe(state.name, selectedName)
       : t("{{subject}} has an invalid relation to {{object}}", { subject: state.name, object: selectedName });
@@ -180,15 +226,23 @@ function renderDiplomacyPage(view: TableView<State>): void {
       relation: tipText,
       state: state.name
     });
+    const relationOptions = [
+      relation === "Invalid" ? `<option value="Invalid" disabled selected>${t("Invalid")}</option>` : "",
+      ...Object.entries(RELATIONS).map(
+        ([key, entry]) => `<option value="${key}"${key === relation ? " selected" : ""}>${entry.label}</option>`
+      )
+    ]
+      .filter(Boolean)
+      .join("");
 
     const name = state.fullName!.length < 23 ? state.fullName : state.name;
     EmblemRenderer.trigger(`stateCOA${state.i}`, state.coa);
 
     lines += /* html */ `<div class="states" data-id=${state.i} data-name="${name}" data-relations="${relation}">
-      <div data-col="name" data-tip="${tipSelect}"><svg class="coaIcon" viewBox="0 0 200 200"><use href="#stateCOA${state.i}"></use></svg><span>${name}</span></div>
+      <div data-col="name" class="pointer" data-tip="${tipSelect}"><svg class="coaIcon" viewBox="0 0 200 200"><use href="#stateCOA${state.i}"></use></svg><span>${name}</span></div>
       <div data-col="relations" data-tip="${tipText}">
         <fill-box fill="${color}" size=".9em"></fill-box>
-        ${label}
+        <select class="diplomacyRelationSelect pointer" aria-label="${t("Relations")}">${relationOptions}</select>
       </div>
     </div>`;
   }
@@ -205,7 +259,7 @@ function renderDiplomacyPage(view: TableView<State>): void {
     el.addEventListener("mouseleave", stateHighlightOff);
   });
 
-  ensureEl("diplomacyFooterStates").textContent = String(view.all.length + 1);
+  ensureEl("diplomacyFooterStates").textContent = String(view.all.length);
   renderEditorPagination(ensureEl("diplomacyFooter"), view, diplomacyTable.goto);
   Dialog.update(dialogId, { position });
 }
