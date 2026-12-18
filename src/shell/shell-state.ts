@@ -4883,7 +4883,8 @@ export class AstralShellController {
       "activeSystemBurgId" in patch ||
       "viewLevel" in patch ||
       "hasSector" in patch ||
-      "sectorSeed" in patch;
+      "sectorSeed" in patch ||
+      "civSetting" in patch;
     this.state = { ...this.state, ...patch };
     if (affectsSystems) this.syncDevelopmentEffects();
     this.syncChart();

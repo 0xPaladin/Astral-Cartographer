@@ -1,4 +1,5 @@
 // Setting-aware display names: the pack's words over the shared core, then the catalog's own name.
+import { DEVELOPMENTS_BY_ID } from "@/data/developments";
 import { isAstralView } from "@/renderers/view-mode";
 import { capitalize } from "@/utils/string-utils";
 import { resolveTerms, type Vocabulary } from "./index";
@@ -54,6 +55,14 @@ export const cultureTypeLabel = (id: string): string => term("cultureTypes", id,
 export const virtueLabel = (word: string): string => term("virtues", word, word);
 export const structureName = (id: string, fallback = id, settingId?: string): string =>
   term("structures", id, fallback, settingId);
+export function developmentName(id: string, fallback?: string, settingId?: string): string {
+  const def = DEVELOPMENTS_BY_ID[id];
+  const catalogName = fallback ?? def?.name ?? id;
+  const direct = terms(settingId).developments[id];
+  if (direct) return direct;
+  if (def?.kingdomStructureId) return structureName(def.kingdomStructureId, catalogName, settingId);
+  return catalogName;
+}
 export const activityName = (id: string, fallback = id, settingId?: string): string =>
   term("activities", id, fallback, settingId);
 export const eventName = (id: string, fallback = id, settingId?: string): string =>

@@ -1,6 +1,7 @@
 // Pure resolver for system development economy effects. See docs/plans/development-economy.md.
 import { DEVELOPMENT_EFFECT_PROFILES } from "@/data/development-effect-profiles";
 import { DEVELOPMENTS_BY_ID } from "@/data/developments";
+import { developmentName } from "@/data/settings/terms";
 import type {
   DevelopmentDef,
   DevelopmentEffects,
@@ -167,10 +168,11 @@ export function resolveDevelopmentEffects(
       lineEffects[key] = value;
     }
     if (Object.keys(lineEffects).length === 0) continue;
+    const defaultName = defs === DEVELOPMENTS_BY_ID ? developmentName(development.defId) : def.name;
     lines.push({
       developmentId: development.id,
       defId: development.defId,
-      name: development.name ?? def.name ?? development.defId,
+      name: development.name ?? defaultName ?? development.defId,
       status: development.status,
       tier,
       scale,

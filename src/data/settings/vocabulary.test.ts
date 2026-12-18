@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { DEVELOPMENTS_BY_ID } from "@/data/developments";
 import { STRUCTURES } from "@/data/kingmaker-structures";
 import {
   PF_BUILDINGS_CATALOG,
@@ -13,6 +14,7 @@ import { formatStructureTargets } from "./structure-display";
 import {
   buildingName,
   capitalShortLabel,
+  developmentName,
   factionArchetypeLabel,
   factionAssetLabel,
   factionCategoryLabel,
@@ -118,6 +120,28 @@ describe("setting vocabulary", () => {
       expect(terms.structures[structure.id]).not.toMatch(fantasy);
       expect(structure.effects).not.toMatch(fantasy);
     }
+  });
+
+  it("resolves development names through the pack, core, linked structure and catalog fallback", () => {
+    expect(developmentName("smithy", undefined, "astralTrek")).toBe("Machine Shop");
+    expect(developmentName("tannery", undefined, "astralTrek")).toBe("Synthetics Plant");
+    expect(developmentName("smithy", undefined, "grimdark")).toBe("Manufactorum");
+    expect(developmentName("tannery", undefined, "grimdark")).toBe("Corp-Rendering Vat");
+    expect(developmentName("smithy", undefined, "fantasy")).toBe("Smithy");
+    expect(developmentName("tannery", undefined, "fantasy")).toBe("Tannery");
+
+    expect(developmentName("spaceport", undefined, "astralTrek")).toBe("Spaceport");
+    expect(developmentName("spaceport", undefined, "fantasy")).toBe("Spaceport");
+    expect(developmentName("researchOutpost", undefined, "astralTrek")).toBe("Research Outpost");
+    expect(developmentName("refinery", undefined, "astralTrek")).toBe("Refinery");
+    expect(developmentName("habitatCluster", undefined, "astralTrek")).toBe("Habitat Cluster");
+
+    // Pack structure overrides flow through when the development has no explicit word.
+    expect(developmentName("hospital", undefined, "astralTrek")).toBe("Medical Center");
+    expect(developmentName("hospital", undefined, "grimdark")).toBe("Surgeon's Bay");
+    expect(developmentName("shrine", undefined, "astralTrek")).toBe("Memorial Beacon");
+
+    for (const id of Object.keys(CORE_VOCABULARY.developments)) expect(DEVELOPMENTS_BY_ID[id]).toBeDefined();
   });
 
   it("formats structure bonus targets without changing the catalog strings", () => {

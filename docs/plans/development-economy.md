@@ -1,7 +1,7 @@
 # Plan — PF2e Settlement Buildings as System Developments (Economy Bridge)
 
 **Created:** 2026-12-17
-**Status:** Phase 5A–5C shipped — catalog coverage, resolver/provider and non-market economy integration; Phases 5D–5E proposed
+**Status:** Phase 5A–5D shipped — catalog coverage, resolver/provider, non-market economy integration and setting-pack reskin; Phase 5E optional
 **Branch:** `astral-system-developments` (fast-forwarded to `origin/dev-001` at `c82e765f`)
 **Related:** [system-developments.md](system-developments.md), [astral-system-economy.md](astral-system-economy.md), [astral-economy-modes.md](astral-economy-modes.md), [astral-spaceports.md](astral-spaceports.md), [kingdom-sheet.md](kingdom-sheet.md), [setting-content.md](setting-content.md)
 
@@ -12,6 +12,8 @@
 **Phase 5B shipped (2026-12-17):** `resolveDevelopmentEffects` sums active/damaged developments with tier scaling, caps and contributor lines; the per-burg `DevelopmentEffects` registry is kept in sync by the shell from active, parked, saved and unopened systems; `SystemEconomyLedger` exposes the summary and breakdown fields.
 
 **Phase 5C shipped (2026-12-17):** development effects now drive the non-market system ledger — productivity and flat capacity, corruption/friction components, population/infrastructure/flat upkeep, unrest, access/infrastructure provision and stockpile days. `SystemUpkeep` pays flat development upkeep after goods and infrastructure. Market worlds stay untouched. The System Capacity dialog, Star Systems and Developments Editor show development effect lines and contributor summaries; CSVs include them.
+
+**Phase 5D shipped (2026-12-17):** `Vocabulary.developments` and `developmentName` resolve development display names through pack override → shared core → linked `kingdomStructureId` via `structureName` → catalog fallback. Authored `SystemDevelopment.name` values remain authoritative. The Developments Editor, installation tooltips/summary names, region/belt/structure counts and effect contributor lines use the reskinned names.
 
 ---
 
@@ -492,7 +494,7 @@ impact in the first pass.
   - linked settlement structure does not double count.
 - Gate: full suite, calibrated values, docs updated.
 
-### Phase 5D — Development setting-pack reskin
+### Phase 5D — Development setting-pack reskin — ✅ shipped
 
 - Add a `developments` group to `Vocabulary`, `CORE_VOCABULARY` and `terms.ts` (`developmentName`).
 - Resolve names in this order: pack `vocabulary.developments[id]` → shared core
@@ -676,3 +678,32 @@ stockpiles, market worlds and global Corruption/Stability integration as clean f
 
 - `npx tsc --noEmit` clean; Biome clean on touched files.
 - Targeted economy/editor/overview tests **61 passed**; full suite **492 files / 5,789 tests passed**.
+
+---
+
+## 14. Phase 5D completion record (2026-12-17)
+
+**Shipped files**
+
+- `src/data/settings/types.ts` — `Vocabulary.developments`.
+- `src/data/settings/core-sci-fi.ts` — explicit core development names where the linked
+  structure word is semantically wrong (`spaceport`, `shielding`, `civicCore`, `drift`,
+  `habitatCluster`, `refinery`, `researchOutpost`, `shipyard`, `defensePlatform`,
+  `agricomplex`, `observatory`, `archive`, `detentionComplex`, `ruinSite`,
+  `woodenShielding`).
+- `src/data/settings/grimdark.ts` — development overrides `smithy: Manufactorum`,
+  `tannery: Corp-Rendering Vat`.
+- `src/data/settings/terms.ts` — `developmentName(id, fallback?, settingId?)` with documented
+  precedence.
+- `src/model/system/development-effects.ts`, `src/model/system/system-developments.ts` —
+  effect contributor lines and `resolveInstallationSummary` names use `developmentName`.
+- `src/shell/tabs/system-developments-editor.ts`, `src/shell/tabs/system-editors.ts` —
+  template picker, rows, effect previews and region/belt/structure development names reskinned;
+  authored names untouched.
+- `src/shell/shell-state.ts` — registry sync also reacts to setting changes so effect line
+  names refresh.
+
+**Verification**
+
+- `npx tsc --noEmit` clean; Biome clean on touched files.
+- Targeted vocabulary/model/editor/economy tests **66 passed**; full suite **492 files / 5,792 tests passed**.

@@ -199,6 +199,37 @@ describe("system development operations", () => {
     expect(resolveInstallationSummary(construction, {}).temple.active).toBe(false);
   });
 
+  it("reskins installation summary names from the active setting and keeps authored names", () => {
+    const previous = globalThis.options;
+    try {
+      globalThis.options = { generation: { setting: "astralTrek" } } as typeof options;
+      let model = addDevelopment(host(), {
+        defId: "shrine",
+        anchor: { type: "region", bodyId: "planet-1", regionId: "region-1" },
+        status: "active"
+      });
+      expect(resolveInstallationSummary(model, {}).temple.names).toEqual(["Memorial Beacon"]);
+
+      model = addDevelopment(host(), {
+        defId: "spaceport",
+        anchor: { type: "belt", beltId: "belt-1" },
+        status: "active"
+      });
+      expect(resolveInstallationSummary(model, {}).port.names).toEqual(["Spaceport"]);
+
+      const custom = addDevelopment(host(), {
+        defId: "shrine",
+        name: "Our Beacon",
+        anchor: { type: "region", bodyId: "planet-1", regionId: "region-1" },
+        status: "active"
+      });
+      expect(resolveInstallationSummary(custom, {}).temple.names).toEqual(["Our Beacon"]);
+    } finally {
+      if (previous === undefined) Reflect.deleteProperty(globalThis, "options");
+      else globalThis.options = previous;
+    }
+  });
+
   it("adopts legacy FMG flags once and leaves the capital as a status", () => {
     const burg = { capital: 1, port: 1, citadel: 1, walls: 1, plaza: 1, temple: 1, shanty: 1 };
     const adopted = adoptLegacyInstallations(host(), burg);

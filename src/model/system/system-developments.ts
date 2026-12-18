@@ -1,6 +1,7 @@
 // Pure helpers for location-anchored system developments. See docs/plans/system-developments.md.
 import type { SystemModel } from "@/bridge/system/system-model";
 import { DEVELOPMENTS_BY_ID } from "@/data/developments";
+import { developmentName } from "@/data/settings/terms";
 import { type SpaceportTier, spaceportTierForBurgClass } from "@/model/physical/astral-spaceports";
 import { composeSystemSeed } from "@/model/system/system-seed";
 import type { DevelopmentAnchor, DevelopmentStatus, DevelopmentTier, SystemDevelopment } from "@/types/development";
@@ -218,9 +219,7 @@ export function resolveInstallationSummary(
       active: matches.length > 0 || legacy,
       legacy,
       count: matches.length,
-      names: matches.map(
-        development => development.name ?? developmentDef(development.defId)?.name ?? development.defId
-      ),
+      names: matches.map(development => development.name ?? developmentName(development.defId)),
       ...(tier ? { tier } : {})
     };
   };

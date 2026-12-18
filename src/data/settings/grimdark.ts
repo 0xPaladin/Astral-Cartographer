@@ -30,6 +30,10 @@ export const GRIMDARK_PACK: SettingPack = {
       temple: "Creed Shrine",
       townHall: "Prefecture Hall"
     },
+    developments: {
+      smithy: "Manufactorum",
+      tannery: "Corp-Rendering Vat"
+    },
     teams: {
       mage: "Sanctioned Psyker",
       priest: "Confessor",

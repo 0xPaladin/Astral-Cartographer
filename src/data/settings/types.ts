@@ -16,6 +16,7 @@ export interface Vocabulary {
   heartlands: Record<string, string>;
   roles: Record<string, string>;
   structures: Record<string, string>;
+  developments: Record<string, string>;
   activities: Record<string, string>;
   events: Record<string, string>;
   teams: Record<string, string>;

@@ -21,7 +21,7 @@
 
 **Next:** [development-economy.md](development-economy.md) — convert the remaining PF2e settlement structures and connect development effects to gross production, friction, upkeep, unrest and access in `SystemEconomy`.
 
-**Catalog coverage (2026-12-17):** Phase 5A of the economy plan shipped: **79 templates** now cover **75 unique PF2e structures** (`rubble` excluded); effect profiles and ledger-aligned `DevelopmentEffects` are in place. Phase 5B added the pure `resolveDevelopmentEffects` resolver and the shell-maintained per-burg `DevelopmentEffects` registry. Phase 5C wired the summary into the non-market `SystemEconomy` (production, corruption/friction, upkeep, unrest, access and stockpile days), local upkeep allocation, the Developments Editor effect summary, the System Capacity dialog and CSV exports. Market worlds remain unchanged.
+**Catalog coverage (2026-12-17):** Phase 5A of the economy plan shipped: **79 templates** now cover **75 unique PF2e structures** (`rubble` excluded); effect profiles and ledger-aligned `DevelopmentEffects` are in place. Phase 5B added the pure `resolveDevelopmentEffects` resolver and the shell-maintained per-burg `DevelopmentEffects` registry. Phase 5C wired the summary into the non-market `SystemEconomy` (production, corruption/friction, upkeep, unrest, access and stockpile days), local upkeep allocation, the Developments Editor effect summary, the System Capacity dialog and CSV exports. Phase 5D added setting-pack reskinning of development names: pack `developments` vocabulary → shared core → linked PF2e structure name → catalog fallback, with authored development names kept authoritative. Market worlds remain unchanged.
 
 ---
 

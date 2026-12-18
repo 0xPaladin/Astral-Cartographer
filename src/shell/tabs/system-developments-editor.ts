@@ -3,7 +3,7 @@
 import type { SystemModel } from "@/bridge/system/system-model";
 import { DEVELOPMENTS, DEVELOPMENTS_BY_ID } from "@/data/developments";
 import { STRUCTURES_BY_ID } from "@/data/kingmaker-structures";
-import { structureName } from "@/data/settings/terms";
+import { developmentName, structureName } from "@/data/settings/terms";
 import { resolveDevelopmentEffects } from "@/model/system/development-effects";
 import { developmentAnchorKey, validateDevelopmentAnchor } from "@/model/system/system-developments";
 import { Csv } from "@/services/io/csv";
@@ -71,7 +71,7 @@ const columns: EditorColumn<DevelopmentRow>[] = [
     label: "Development",
     width: "12em",
     permanent: true,
-    sortBy: r => r.development.name ?? "",
+    sortBy: r => r.development.name ?? r.template,
     sortType: "alpha"
   },
   { key: "template", label: "Template", width: "11em", sortBy: r => r.template, sortType: "alpha" },
@@ -211,7 +211,10 @@ function developmentRowEffects(development: SystemDevelopment): { effects: strin
 function templateOptions(type: DevelopmentAnchorType): string {
   return DEVELOPMENTS.filter(development => development.allowedAnchors.includes(type))
     .sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
-    .map(development => `<option value="${escapeHtml(development.id)}">${escapeHtml(development.name)}</option>`)
+    .map(
+      development =>
+        `<option value="${escapeHtml(development.id)}">${escapeHtml(developmentName(development.id))}</option>`
+    )
     .join("");
 }
 
@@ -415,7 +418,7 @@ export function mountSystemDevelopmentsEditorPanel(
         const orphan = validateDevelopmentAnchor(development.anchor, model);
         return {
           development,
-          template: def?.name ?? development.defId,
+          template: developmentName(development.defId),
           category: def?.category ?? "—",
           icon: def?.icon ?? "icon-help",
           location: locationLabel(model, development.anchor),
