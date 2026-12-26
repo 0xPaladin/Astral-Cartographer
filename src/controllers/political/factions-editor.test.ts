@@ -73,7 +73,9 @@ describe("FactionsEditor", () => {
     expect(dialog).not.toBeNull();
     const bodySection = document.querySelector("#factionsBodySection")!;
     expect(bodySection.innerHTML).toContain("Golden Merchants");
-    expect(bodySection.innerHTML).toContain("Take 10 / d");
+    expect(bodySection.querySelector('[data-col="rooms"]')).toBeNull();
+    expect(bodySection.querySelector('[data-col="income"]')).toBeNull();
+    expect(bodySection.innerHTML).not.toContain("Take 10 / d");
     expect(dialog?.innerHTML).toContain("Avg Take 10 / d");
 
     const corrInput = document.querySelector<HTMLInputElement>("#factionsRows .factionCorruptionInput")!;
@@ -99,8 +101,8 @@ describe("FactionsEditor", () => {
     });
 
     FactionsEditor.open();
-    const income = document.querySelector('#factionsRows [data-col="income"]');
-    expect(income?.textContent).not.toContain("⚙");
+    const treasury = document.querySelector('#factionsRows [data-col="capitalGp"]');
+    expect(treasury?.textContent).not.toContain("⚙");
     expect(document.querySelector("#factionsFooterIncome")?.textContent).not.toContain("⚙");
 
     openOutpostsDialog(faction.i);

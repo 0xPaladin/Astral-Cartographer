@@ -4,7 +4,6 @@ import { Controllers } from "@/controllers";
 import { ALIGNMENT_COLORS, ALIGNMENTS, type Alignment, alignmentRank } from "@/data/culture-traits";
 import { EXPENSES } from "@/data/expenses";
 import { EXPENSE_LABELS } from "@/data/id-labels";
-import { getRosterOptions } from "@/data/roster-store";
 import { cultureTypeLabel } from "@/data/settings/terms";
 import { Accounts, type StateAccounts } from "@/model/economy/accounts";
 import { commandLedgerOf } from "@/model/economy/command-ledger";
@@ -137,15 +136,6 @@ const columns: EditorColumn<State>[] = [
     width: "6.5em",
     mobileHidden: true,
     sortBy: s => (s.i ? alignmentRank(s.alignment) : -1)
-  },
-  {
-    key: "roster",
-    label: t("Roster"),
-    width: "7.5em",
-    mobileHidden: true,
-    tip: t("Military unit roster. Click to sort"),
-    sortBy: s => (s.i ? s.rosterId || "" : ""),
-    sortType: "alpha"
   },
   {
     key: "burgs",
@@ -509,7 +499,6 @@ function renderDialog(): void {
     if (classList.contains("stateCulture")) stateChangeCulture(state, line, $element.value);
     else if (classList.contains("stateAlignment"))
       stateChangeAlignment(state, line, $element as unknown as HTMLSelectElement);
-    else if (classList.contains("stateRoster")) stateChangeRoster(state, line, $element.value);
     else if (classList.contains("cultureType")) stateChangeType(state, line, $element.value);
     else if (classList.contains("statePower")) stateChangeExpansionism(state, line, $element.value);
     else if (classList.contains("stateTags")) stateChangeTags(state, line, $element);
@@ -671,7 +660,6 @@ function renderStatesPage(view: TableView<State>): void {
         </div>
         <select class="stateCulture placeholder" data-col="culture">${getCultureOptions(0)}</select>
         <select class="stateAlignment placeholder" data-col="alignment">${getAlignmentOptions()}</select>
-        <select class="stateRoster placeholder" data-col="roster"></select>
         <div data-col="burgs">
           <span data-tip="${t("Click to overview neutral burgs")}" class="icon-dot-circled pointer" style="padding-right: 1px"></span>
           <div data-tip="${t("Number of burgs")}" class="stateBurgs">${s.burgs}</div>
@@ -760,9 +748,6 @@ function renderStatesPage(view: TableView<State>): void {
       <select data-tip="${sentences(t("State alignment"), t("Click to change"))}" class="stateAlignment" data-col="alignment" style="${
         s.alignment ? `color:${ALIGNMENT_COLORS[s.alignment]}` : ""
       }">${getAlignmentOptions(s.alignment)}</select>
-      <select data-tip="${t("Military unit roster. Click to change")}" class="stateRoster" data-col="roster">${getRosterOptions(
-        s.rosterId
-      )}</select>
       <div data-col="burgs">
         <span data-tip="${t("Click to overview state burgs")}" style="padding-right: 1px" class="icon-dot-circled pointer"></span>
         <div data-tip="${t("Number of burgs")}" class="stateBurgs">${s.burgs}</div>
@@ -1199,8 +1184,6 @@ function stateCapitalZoomIn(state: number): void {
 function stateChangeCulture(state: number, line: HTMLElement, value: string): void {
   States.setCulture(state, +value);
   line.dataset.base = String(+value);
-  const rosterSelect = line.querySelector<HTMLSelectElement>(".stateRoster");
-  if (rosterSelect) rosterSelect.innerHTML = getRosterOptions(pack.states[state].rosterId);
 }
 
 function stateChangeAlignment(stateId: number, line: HTMLElement, select: HTMLSelectElement): void {
@@ -1209,11 +1192,6 @@ function stateChangeAlignment(stateId: number, line: HTMLElement, select: HTMLSe
   States.setAlignment(stateId, alignment);
   line.dataset.alignment = alignment;
   select.style.color = ALIGNMENT_COLORS[alignment];
-}
-
-function stateChangeRoster(state: number, line: HTMLElement, value: string): void {
-  States.setRoster(state, value);
-  line.dataset.roster = value;
 }
 
 function stateChangeType(state: number, line: HTMLElement, value: string): void {

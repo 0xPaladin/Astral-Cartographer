@@ -454,7 +454,7 @@ function handleTableClick(event: MouseEvent): void {
         }
       }
     });
-  } else if (action === "outposts" || action === "details") {
+  } else if (action === "details") {
     openOutpostsDialog(faction.i);
   } else if (action === "remove") {
     Dialog.confirm({

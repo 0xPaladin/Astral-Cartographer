@@ -1263,6 +1263,7 @@ describe("AstralShell 3-tab UI & controller", () => {
       btn => btn.textContent
     );
     expect(layerLabels).toContain("States");
+    expect(layerLabels).toContain("Cultures");
     expect(layerLabels).toContain("Military");
     expect(layerLabels).not.toContain("Cargo");
     expect(layerLabels).not.toContain("Markets");

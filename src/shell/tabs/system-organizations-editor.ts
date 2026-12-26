@@ -519,7 +519,7 @@ export function mountSystemOrganizationsEditorPanel(
           ensureSectorOrganization(controller, org))
         : undefined;
       const action = actionEl.dataset.action;
-      if (action === "details" || action === "outposts") {
+      if (action === "details") {
         if (orgId) openSystemOrganizationEditor(controller, orgId);
         return;
       }

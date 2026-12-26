@@ -10,6 +10,7 @@ export const ASTRAL_LAYER_TOGGLES = new Map<LayerId, LayerButton>([
   ["systems", { label: "S<u>y</u>stems", shortcut: "KeyY" }],
   ["vessels", { label: "Megaships" }],
   ["states", { label: "States" }],
+  ["cultures", { label: "Cultures" }],
   ["provinces", { label: "<u>S</u>ectors", shortcut: "KeyS" }],
   ["borders", { label: "<u>B</u>orders", shortcut: "KeyB" }],
   ["zones", { label: "<u>Z</u>ones", shortcut: "KeyZ" }],
