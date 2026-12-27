@@ -83,25 +83,10 @@ export function organizationOverviewColumns(includeParent = false): EditorColumn
       sortType: "number"
     },
     {
-      key: "rooms",
-      label: t("Rooms"),
-      width: ORGANIZATION_OVERVIEW_COL_WIDTH,
-      sortBy: f => Living.getFactionYieldBreakdown(f).roomCount,
-      sortType: "number"
-    },
-    {
       key: "capitalGp",
       label: t("Treasury"),
       width: ORGANIZATION_OVERVIEW_COL_WIDTH,
       sortBy: f => f.capital?.gp ?? f.treasury ?? 0,
-      sortType: "number"
-    },
-    {
-      key: "income",
-      label: t("Take 10 / d"),
-      width: ORGANIZATION_OVERVIEW_COL_WIDTH,
-      tip: t("Pathfinder 1e Downtime net daily gp taking 10 (after manager wages)"),
-      sortBy: f => Living.getFactionYieldBreakdown(f).dailyIncome,
       sortType: "number"
     },
     {
@@ -201,13 +186,11 @@ export function renderOrganizationOverviewRow(
       <select data-col="allegiance" data-action="allegiance">${allgOptions}</select>
       <select data-col="alignment" data-action="alignment">${alignmentOptions}</select>
       <span data-col="hq" class="pointer" data-action="locate" data-tip="${t("Click to zoom to HQ")}${escapeHtml(noteExcerpt)}" style="text-decoration: underline;">${escapeHtml(hqName)}</span>
-      <span data-col="outposts" class="badge pointer" data-action="outposts" data-tip="${detailsTip}">${faction.outposts?.length || 0}</span>
+      <span data-col="outposts" class="badge" data-tip="${t("Branches")}: ${faction.outposts?.length || 0}">${faction.outposts?.length || 0}</span>
       <select data-col="scale" data-action="scale" data-tip="${t("Multiplier for staff, buildings and gp")}">${FACTION_SCALES.map(step => `<option value="${step}" ${step === breakdown.scale ? "selected" : ""}>${step}×</option>`).join("")}</select>
       <span data-col="headcount" style="text-align: center;" data-tip="${t("Scaled personnel ({{scale}}×) across {{n}} buildings", { scale: breakdown.scale, n: breakdown.buildingCount })}">${breakdown.headcount}</span>
       <span data-col="buildings" style="text-align: center;">${breakdown.buildingCount}</span>
-      <span data-col="rooms" style="text-align: center;">${breakdown.roomCount}</span>
       <span data-col="capitalGp" style="text-align: center;">${formatPrice(gp)}</span>
-      <span data-col="income" class="${breakdown.dailyIncome >= 0 ? "positive" : "negative"}" style="text-align: center;">${formatPrice(breakdown.dailyIncome)}</span>
       <span data-col="corruption" style="text-align: center;"><input type="number" class="factionCorruptionInput" data-action="corruption" min="0" max="100" step="1" value="${corruptionPct}" style="width: 3.4em; text-align: right;" />%</span>
       <span data-col="stability" class="${stabilityTone}" style="text-align: center;"><input type="number" class="factionStabilityInput" data-action="stability" min="0" max="100" step="1" value="${stabilityPct}" style="width: 3.4em; text-align: right;" />%</span>
       ${options.parentHtml !== undefined ? `<span data-col="parent">${options.parentHtml}</span>` : ""}

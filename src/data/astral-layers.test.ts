@@ -26,6 +26,7 @@ describe("the Astral layer profiles", () => {
     expect(ASTRAL_LAYER_TOGGLES.has("goods")).toBe(false);
     expect(ASTRAL_LAYER_TOGGLES.has("markets")).toBe(false);
     expect(ASTRAL_LAYER_TOGGLES.get("states")?.label).toBe("States");
+    expect(ASTRAL_LAYER_TOGGLES.get("cultures")?.label).toBe("Cultures");
     expect(ASTRAL_PRESETS.empires.name).toBe("States");
   });
 

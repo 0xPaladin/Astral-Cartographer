@@ -57,6 +57,18 @@ describe("shared organization overview table", () => {
     }
   });
 
+  it("omits rooms and Take 10 columns and keeps branches read-only", () => {
+    globalThis.pack = { burgs: [] } as never;
+    const keys = organizationOverviewColumns().map(column => column.key);
+    expect(keys).not.toContain("rooms");
+    expect(keys).not.toContain("income");
+    const html = renderOrganizationOverviewRow(faction({ outposts: [{ burgId: 2 }] as never }), breakdown);
+    const branches = html.match(/<span[^>]*data-col="outposts"[^>]*>/)?.[0] ?? "";
+    expect(branches).toContain("badge");
+    expect(branches).not.toContain("data-action");
+    expect(branches).not.toContain("pointer");
+  });
+
   it("uses the active setting's category labels in row selects", () => {
     globalThis.pack = { burgs: [] } as never;
     const html = renderOrganizationOverviewRow(faction({ category: "political" }), breakdown, {

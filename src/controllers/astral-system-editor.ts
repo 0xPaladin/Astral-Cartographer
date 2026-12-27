@@ -261,10 +261,6 @@ function renderDialog(): void {
             <div class="systemOverviewHeading">Stars</div>
             <div id="systemStarsList"></div>
           </div>
-          <div class="systemOverviewSection">
-            <div class="systemOverviewHeading">Planets</div>
-            <div id="systemPlanetsList" style="max-height: 11em; overflow-y: auto"></div>
-          </div>
           <div id="astralSystemHook">
             <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.5em; margin-bottom: 0.35em">
               <span class="systemOverviewHeading" style="margin-bottom: 0">Reason</span>
@@ -508,35 +504,6 @@ function updateStar(): void {
 const DOT_STYLE =
   "display: inline-block; flex: 0 0 auto; width: 0.65em; height: 0.65em; margin-right: 0.3em; border-radius: 50%; background:";
 
-function hiDotColor(hi: number): string {
-  return hi === 1 ? "#22c55e" : hi === 2 ? "#eab308" : hi === 3 ? "#f97316" : "#ef4444";
-}
-
-interface ReadoutPlanet {
-  name: string;
-  type: string;
-  orbitAU: number;
-  habitability: string;
-  hi: number;
-}
-
-/** The live model's planets for the selected system, once the shell has hydrated them. */
-function livePlanets(): ReadoutPlanet[] | null {
-  const state = astralShell.getState();
-  if (state.activeSystemBurgId !== getSelectedId() || !state.system) return null;
-  return state.system.bodies
-    .filter(body => body.kind === "planet")
-    .sort((a, b) => a.orbit.semiMajorAxisAU - b.orbit.semiMajorAxisAU)
-    .map(body => ({
-      name: body.name,
-      type: body.archetype,
-      orbitAU: body.orbit.semiMajorAxisAU,
-      habitability: body.astro.description,
-      hi: body.astro.HI
-    }));
-}
-
-/** The star/planet readout: generated details, with the planets switching to the live model when present. */
 function renderInstallations(
   burg: (typeof pack.burgs)[number],
   shellState: ReturnType<typeof astralShell.getState>
@@ -568,16 +535,6 @@ function renderSystemDetails(details: SystemDetails): void {
     })
     .join("");
   ensureEl("systemStarsList").innerHTML = stars;
-
-  const planets = (livePlanets() ?? details.planets)
-    .map(
-      planet =>
-        `<div class="systemOverviewRow"><span style="${DOT_STYLE}${hiDotColor(planet.hi)}"></span><span>${escapeHtml(
-          planet.name
-        )} • ${escapeHtml(planet.type)} • ${rn(planet.orbitAU, 2)} AU • ${escapeHtml(planet.habitability)}</span></div>`
-    )
-    .join("");
-  ensureEl("systemPlanetsList").innerHTML = planets || `<div style="opacity: 0.7">No planets detected</div>`;
 }
 
 const HOOK_GROUPS: Record<SystemHookGroup, string> = {
