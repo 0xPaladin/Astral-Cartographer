@@ -16,8 +16,7 @@ vi.mock("@/controllers", () => ({
 import { Controllers } from "@/controllers";
 import { resolveOrganizationArchetypes, SETTING_PACKS } from "@/data/settings";
 import { teamName } from "@/data/settings/terms";
-import { Living } from "@/model/physical/living-generator";
-import { Factions, nodeBuildings, syncFactionState } from "@/model/political/factions-generator";
+import { Factions, nodeBuildings } from "@/model/political/factions-generator";
 import { noFinance } from "@/model/political/states-generator";
 import { setAstralView } from "@/renderers/view-mode";
 import type { Faction } from "@/types/factions";
@@ -107,31 +106,10 @@ describe("FactionsEditor", () => {
 
     openOutpostsDialog(faction.i);
     const dialog = document.querySelector("#factionOutpostsDialog")!;
-    expect(dialog.querySelector("#pfDowntimePanel")).not.toBeNull();
-    expect(dialog.querySelector(".pfTake10DayBtn")).not.toBeNull();
-    expect(dialog.querySelector(".pfRollDayBtn")).not.toBeNull();
-  });
-
-  it("resolves Take 10 Day and Roll Day actions and updates capitals pool", () => {
-    const faction = Factions.add({
-      name: "Day Traders",
-      category: "commercial",
-      type: "merchant_consortium",
-      hq: { cell: 1, burgId: 1, fortified: false, secrecy: 0 },
-      treasury: 100
-    });
-    syncFactionState(faction);
-    const breakdown = Living.getFactionYieldBreakdown(faction);
-
-    openOutpostsDialog(faction.i);
-    const gpBefore = faction.capital?.gp ?? 0;
-    document.querySelector<HTMLButtonElement>(".pfTake10DayBtn")!.click();
-    expect(faction.capital?.gp).not.toBeUndefined();
-    expect(document.querySelector("#pfDayLog")?.textContent).toContain("Take 10 Day");
-    expect(faction.capital!.gp).toBeCloseTo(gpBefore + breakdown.downtime.netTake10GpPerDay, 2);
-
-    document.querySelector<HTMLButtonElement>(".pfRollDayBtn")!.click();
-    expect(document.querySelector("#pfDayLog")?.textContent).toContain("Roll Day");
+    expect(dialog.querySelector("#pfDowntimePanel")).toBeNull();
+    expect(dialog.querySelector(".pfTake10DayBtn")).toBeNull();
+    expect(dialog.querySelector(".pfRollDayBtn")).toBeNull();
+    expect(dialog.querySelector(".pfCapInput")).toBeNull();
   });
 
   it("supports unlimited buildings at a site and room editing", () => {
@@ -438,11 +416,15 @@ describe("FactionsEditor", () => {
       "repeat(5, minmax(8em, 1fr))"
     );
     expect(document.querySelector<HTMLElement>("#pfTeamsTable")?.style.getPropertyValue("--table-columns")).toContain(
-      "repeat(6, minmax(7.5em, 1fr))"
+      "repeat(4, minmax(7.5em, 1fr))"
     );
     expect(
       document.querySelector<HTMLElement>("#pfBuildingsTable")?.style.getPropertyValue("--table-columns")
-    ).toContain("repeat(5, minmax(8em, 1fr))");
+    ).toContain("repeat(3, minmax(8em, 1fr))");
+    expect(document.querySelector('#pfTeamsTable [data-col="output"]')).toBeNull();
+    expect(document.querySelector('#pfTeamsTable [data-col="bonus"]')).toBeNull();
+    expect(document.querySelector('#pfBuildingsTable [data-col="value"]')).toBeNull();
+    expect(document.querySelector('#pfBuildingsTable [data-col="rooms"]')).toBeNull();
 
     const guardsOption = document.querySelector<HTMLOptionElement>('.pfTeamTypeSelect option[value="guards"]')!;
     expect(guardsOption.textContent).toContain("(5)");
@@ -453,5 +435,8 @@ describe("FactionsEditor", () => {
 
     const staffCell = document.querySelector<HTMLElement>('#pfTeamsTable [data-team-id="t1"] [data-col="size"]')!;
     expect(staffCell.textContent?.trim()).toBe("500");
+
+    const hqRow = document.querySelector<HTMLElement>("#outpostsTable > .states")!;
+    expect(hqRow.children[2]?.textContent?.trim()).toMatch(/^👥 \d+$/);
   });
 });

@@ -29,13 +29,10 @@ import {
 } from "@/data/settings/terms";
 import { Living } from "@/model/physical/living-generator";
 import {
-  buildingCreateCost,
-  CAPITAL_TYPES,
   computeBuildingBreakdown,
   createRoomInstance,
   createTeamInstance,
   nextDowntimeId,
-  resolveDowntimeDay,
   zeroCapitalPool
 } from "@/model/political/downtime-engine";
 import { FACTION_SCALE_WORDS, FACTION_SCALES, normalizeFactionScale } from "@/model/political/faction-scale";
@@ -113,11 +110,6 @@ const CSV_COLUMNS = [
 ];
 
 let filterState: { search: string; category: string; allegiance: string; alignment: string };
-const lastCheckLogs = new Map<number, string>();
-
-function bldBonus(bonus: number, hasBuilding: boolean): number {
-  return hasBuilding ? bonus : Math.floor(bonus / 2);
-}
 
 function siteHeadcount(node: FactionHq | FactionOutpost, scale: DowntimeScale): number {
   let headcount = 0;
@@ -127,25 +119,6 @@ function siteHeadcount(node: FactionHq | FactionOutpost, scale: DowntimeScale): 
     headcount += def.sizePeople * scale * (team.count ?? 1);
   }
   return headcount;
-}
-
-function formatCheckResults(
-  mode: "take10" | "roll",
-  outcome: ReturnType<typeof resolveDowntimeDay>,
-  scale: DowntimeScale,
-  settingId?: string
-): string {
-  const parts = outcome.results.map(res => {
-    const earned =
-      res.capitalType === "gp"
-        ? formatPrice(res.earned)
-        : `${res.earned} ${capitalLabel(res.capitalType, settingId)}${res.earnedCost > 0 ? ` (${formatPrice(res.earnedCost)})` : ""}`;
-    return `${capitalLabel(res.capitalType, settingId)}: ${res.roll}+${res.modifier}=${res.total} → ${earned}`;
-  });
-  const label = mode === "take10" ? t("Take 10 Day") : t("Roll Day");
-  const summary = parts.length ? parts.join(" · ") : t("No earnings checks");
-  const deltaSign = outcome.netGpDelta >= 0 ? "+" : "";
-  return `${label} (${scale}×): ${summary} · Wages ${formatPrice(outcome.managerWageGp)} · Net ${deltaSign}${formatPrice(outcome.netGpDelta)}`;
 }
 
 const columns = organizationOverviewColumns();
@@ -621,52 +594,6 @@ function exportCsv(): void {
   Csv.download("Factions", CSV_COLUMNS, rows);
 }
 
-function renderDowntimeSummaryPanel(faction: Faction, breakdown: FactionYieldBreakdown, settingId?: string): string {
-  const cap = faction.capital ?? zeroCapitalPool();
-  const dt = breakdown.downtime;
-  const scale = breakdown.scale;
-  const log = lastCheckLogs.get(faction.i);
-
-  const earningsHtml = dt.earnings
-    .map(entry => {
-      const hasCheck = entry.modifier > 0;
-      const take10 =
-        entry.capitalType === "gp"
-          ? formatPrice(entry.take10)
-          : entry.take10 > 0
-            ? `${entry.take10} (${formatPrice(entry.earnedCost)})`
-            : "0";
-      return `<div class="boBadge ${hasCheck ? "good" : ""}" style="display:inline-flex; gap:4px; align-items:center;">
-        <strong>${escapeHtml(capitalLabel(entry.capitalType, settingId))}</strong>
-        <span>+${entry.modifier}</span>
-        <span class="muted">· T10: ${take10}</span>
-      </div>`;
-    })
-    .join("");
-
-  return `<div class="boCard" id="pfDowntimePanel" style="margin-bottom: 10px;">
-    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:6px;">
-      <div class="boIncomeTitle" style="margin:0;">${t("Pathfinder 1e Downtime")} (${scale}×)</div>
-      <div style="display:flex; gap:6px; align-items:center;">
-        <button type="button" class="btn pfTake10DayBtn" data-tip="${t("Resolve a Downtime day taking 10 on all earnings checks and paying manager wages")}">▶ ${t("Take 10 Day")}</button>
-        <button type="button" class="btn pfRollDayBtn" data-tip="${t("Roll d20 on all earnings checks for one Downtime day and update capitals")}">🎲 ${t("Roll Day")}</button>
-      </div>
-    </div>
-    <div class="boTreasuryRow" style="margin-bottom: 6px; flex-wrap: wrap;">
-      ${CAPITAL_TYPES.map(
-        tp =>
-          `<label>${escapeHtml(capitalLabel(tp, settingId))} <input type="number" class="pfCapInput" data-cap="${tp}" value="${rn(cap[tp] ?? 0, 2)}" step="${tp === "gp" ? "1" : "1"}" style="width: 5.5em; text-align: right;" /></label>`
-      ).join("")}
-    </div>
-    <div style="display:flex; flex-wrap:wrap; gap:6px; align-items:center; margin-bottom:4px;">
-      ${earningsHtml}
-      <span class="boBadge" style="margin-left:auto;">${t("Wages")}: ${formatPrice(dt.dailyManagerWageGp)}/d</span>
-      <span class="boBadge ${dt.netTake10GpPerDay >= 0 ? "good" : "bad"}">${t("Net Take 10")}: ${formatPrice(dt.netTake10GpPerDay)}/d</span>
-    </div>
-    <div id="pfDayLog" class="muted" style="font-size: 0.85em; min-height: 1.2em;">${log ? escapeHtml(log) : t("Take 10 Day or Roll Day to resolve daily checks into Capitals.")}</div>
-  </div>`;
-}
-
 /** Open the outposts, teams, and buildings dialog for a single organization. */
 export function openOutpostsDialog(
   factionId: number,
@@ -717,7 +644,7 @@ export function openOutpostsDialog(
       <div class="states" style="${isHq ? "background: rgba(255, 255, 255, 0.03);" : ""}">
         <div style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${isHq ? "⭐ " : ""}<b>${nodeBurgNameHtml(node, label)}</b></div>
         <div style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title="${escapeHtml(buildingSummary)}">${escapeHtml(buildingSummary)}</div>
-        <div style="justify-content: center; text-align: center;">👥 ${headcount} (${node.teams?.length ?? 0})</div>
+        <div style="justify-content: center; text-align: center;">👥 ${headcount}</div>
         <div style="justify-content: center; text-align: center;">👔 ${managerCount}</div>
         <div style="justify-content: center; text-align: center;">
           <button type="button" class="boTogglePill broken togglePillagedBtn" data-node="${key}">${node.pillaged ? t("Pillaged") : t("Active")}</button>
@@ -765,14 +692,6 @@ export function openOutpostsDialog(
         const def = getPfTeam(team.teamId);
         if (!def) return "";
         const count = team.count ?? 1;
-        const outOpts = [
-          ...def.earningsTypes.map(
-            type =>
-              `<option value="${type}" ${!team.private && team.targetCapital === type ? "selected" : ""}>${escapeHtml(capitalLabel(type, settingId))}</option>`
-          ),
-          `<option value="internal" ${team.private ? "selected" : ""}>${t("Internal")}</option>`
-        ].join("");
-        const hasBuilding = nodeBuildings(node).length > 0;
         return `<div class="states" data-team-id="${escapeHtml(team.id)}">
           <div data-col="team"><select class="pfTeamTypeSelect" data-node="${key}" data-team-id="${escapeHtml(team.id)}">${pfTeamsList
             .map(
@@ -783,8 +702,6 @@ export function openOutpostsDialog(
           <div data-col="location"><select class="pfTeamNodeSelect" data-node="${key}" data-team-id="${escapeHtml(team.id)}">${nodeOptions(key)}</select></div>
           <div data-col="count"><input type="number" class="pfTeamCountInput" data-node="${key}" data-team-id="${escapeHtml(team.id)}" min="1" step="1" value="${count}" style="text-align: center;" /></div>
           <div data-col="size" style="justify-content: center; text-align: center;">${def.sizePeople * scale * count}</div>
-          <div data-col="output"><select class="pfTeamCapitalSelect" data-node="${key}" data-team-id="${escapeHtml(team.id)}">${outOpts}</select></div>
-          <div data-col="bonus" style="justify-content: center; text-align: center;">+${bldBonus(def.earningsBonus, hasBuilding)}</div>
           <div data-col="actions" style="justify-content: flex-end;"><button type="button" class="icon-trash pfRemoveTeamBtn" data-node="${key}" data-team-id="${escapeHtml(team.id)}"></button></div>
         </div>`;
       })
@@ -794,10 +711,9 @@ export function openOutpostsDialog(
   const buildingRows = pfNodeEntries
     .flatMap(({ node, key }) =>
       nodeBuildings(node).map(bld => {
-        const bldCost = buildingCreateCost(bld, scale);
         return `<div class="states" data-building-node="${key}" data-building-id="${escapeHtml(bld.id)}">
           <div data-col="building">
-            <button type="button" class="pfEditBuildingBtn" data-node="${key}" data-building-id="${escapeHtml(bld.id)}" style="background:none;border:0;padding:0;text-align:left;cursor:pointer;font-weight:600;color:var(--ac-accent, #38bdf8);">${escapeHtml(bld.name)}</button>
+            <button type="button" class="pfEditBuildingBtn" data-node="${key}" data-building-id="${escapeHtml(bld.id)}" data-tip="${t("Edit rooms")}" style="background:none;border:0;padding:0;text-align:left;cursor:pointer;font-weight:600;color:var(--ac-accent, #38bdf8);">${escapeHtml(bld.name)}</button>
           </div>
           <div data-col="location"><select class="pfBuildingNodeSelect" data-node="${key}" data-building-id="${escapeHtml(bld.id)}">${nodeOptions(key)}</select></div>
           <div data-col="type"><select class="pfSwapBuildingSelect" data-node="${key}" data-building-id="${escapeHtml(bld.id)}">
@@ -809,10 +725,6 @@ export function openOutpostsDialog(
               )
               .join("")}
           </select></div>
-          <div data-col="value">${formatPrice(bldCost.gp)}</div>
-          <div data-col="rooms">
-            <button type="button" class="pfEditBuildingBtn" data-node="${key}" data-building-id="${escapeHtml(bld.id)}" data-tip="${t("Edit rooms")}">${bld.rooms.length}</button>
-          </div>
           <div data-col="actions">
             <button type="button" class="icon-trash pfRemoveBuildingBtn" data-node="${key}" data-building-id="${escapeHtml(bld.id)}" data-tip="${t("Remove building")}"></button>
           </div>
@@ -976,8 +888,6 @@ export function openOutpostsDialog(
       </div>
       ${leaderLineHtml}
 
-      ${renderDowntimeSummaryPanel(faction, breakdown, settingId)}
-
       <div class="dialogTabs">
         <button type="button" class="tabBtn ${activeTab === "outposts" ? "active" : ""}" data-tab="outposts">
           🏛️ ${t("HQ & Branches")} (${1 + faction.outposts.length})
@@ -1008,14 +918,12 @@ export function openOutpostsDialog(
       <div class="tabPanel" data-panel="crews" style="display: ${activeTab === "crews" ? "block" : "none"}; width: 0; min-width: 100%; margin-bottom: 12px;">
         <div class="boCard">
           <div class="boIncomeTitle">${t("Teams")}</div>
-          <div id="pfTeamsTable" class="table" style="--table-columns: repeat(6, minmax(7.5em, 1fr)) 2.5em;">
+          <div id="pfTeamsTable" class="table" style="--table-columns: repeat(4, minmax(7.5em, 1fr)) 2.5em;">
             <div class="header">
               <div data-col="team"><span>${t("Team")}</span></div>
               <div data-col="location"><span>${t("Site")}</span></div>
               <div data-col="count" style="justify-content: center;"><span>${t("Count")}</span></div>
               <div data-col="size" style="justify-content: center;"><span>${t("Staff")}</span></div>
-              <div data-col="output"><span>${t("Output")}</span></div>
-              <div data-col="bonus" style="justify-content: center;"><span>${t("Bonus")}</span></div>
               <div data-col="actions"></div>
             </div>
             ${teamRows || `<div class="boEmpty">${t("No teams")}</div>`}
@@ -1029,13 +937,11 @@ export function openOutpostsDialog(
 
         <div class="boCard">
           <div class="boIncomeTitle">${escapeHtml(buildingsWord)}</div>
-          <div id="pfBuildingsTable" class="table" style="--table-columns: repeat(5, minmax(8em, 1fr)) 2.5em;">
+          <div id="pfBuildingsTable" class="table" style="--table-columns: repeat(3, minmax(8em, 1fr)) 2.5em;">
             <div class="header">
               <div data-col="building"><span>${escapeHtml(buildingWord)}</span></div>
               <div data-col="location"><span>${t("Site")}</span></div>
               <div data-col="type"><span>${t("Template")}</span></div>
-              <div data-col="value"><span>${t("Cost")}</span></div>
-              <div data-col="rooms"><span>${t("Rooms")}</span></div>
               <div data-col="actions"></div>
             </div>
             ${buildingRows || `<div class="boEmpty">${t("No buildings")}</div>`}
@@ -1129,17 +1035,6 @@ export function openOutpostsDialog(
       reopenPf();
       return;
     }
-    if (target.classList.contains("pfCapInput")) {
-      const tp = target.dataset.cap as keyof NonNullable<Faction["capital"]> | undefined;
-      const val = (target as HTMLInputElement).valueAsNumber;
-      if (tp && Number.isFinite(val)) {
-        faction.capital ??= zeroCapitalPool();
-        faction.capital[tp] = val;
-        if (tp === "gp") faction.treasury = val;
-        factionsTable.refresh();
-      }
-      return;
-    }
     if (target.classList.contains("pfSwapBuildingSelect")) {
       const select = target as HTMLSelectElement;
       const node = resolvePfNode(select.dataset.node);
@@ -1167,21 +1062,6 @@ export function openOutpostsDialog(
         team.targetCapital = def.earningsTypes.includes(team.targetCapital as never)
           ? team.targetCapital
           : ((def.earningsTypes[0] ?? "gp") as typeof team.targetCapital);
-        reopenPf();
-      }
-      return;
-    }
-    if (target.classList.contains("pfTeamCapitalSelect")) {
-      const select = target as HTMLSelectElement;
-      const node = resolvePfNode(select.dataset.node);
-      const team = node?.teams?.find(item => item.id === select.dataset.teamId);
-      if (team) {
-        if (select.value === "internal") {
-          team.private = true;
-        } else {
-          team.private = false;
-          team.targetCapital = select.value as typeof team.targetCapital;
-        }
         reopenPf();
       }
       return;
@@ -1238,20 +1118,9 @@ export function openOutpostsDialog(
   dlg?.addEventListener("click", event => {
     const target = event.target as HTMLElement;
     const actionBtn = target.closest<HTMLElement>(
-      ".pfTake10DayBtn, .pfRollDayBtn, .togglePillagedBtn, .pfAddTeamBtn, .pfRemoveTeamBtn, .pfAddBuildingBtn, .pfRemoveBuildingBtn, .pfEditBuildingBtn, .pfAddMgrBtn, .pfRemoveMgrBtn, .pfToggleMgrBtn"
+      ".togglePillagedBtn, .pfAddTeamBtn, .pfRemoveTeamBtn, .pfAddBuildingBtn, .pfRemoveBuildingBtn, .pfEditBuildingBtn, .pfAddMgrBtn, .pfRemoveMgrBtn, .pfToggleMgrBtn"
     );
     if (!actionBtn) return;
-
-    if (actionBtn.classList.contains("pfTake10DayBtn") || actionBtn.classList.contains("pfRollDayBtn")) {
-      const mode = actionBtn.classList.contains("pfTake10DayBtn") ? "take10" : "roll";
-      const nextBreakdown = Living.getFactionYieldBreakdown(faction);
-      faction.capital ??= zeroCapitalPool();
-      const outcome = resolveDowntimeDay(nextBreakdown.downtime, faction.capital, mode, nextBreakdown.scale);
-      faction.treasury = faction.capital.gp;
-      lastCheckLogs.set(faction.i, formatCheckResults(mode, outcome, nextBreakdown.scale, settingId));
-      reopenPf();
-      return;
-    }
 
     if (actionBtn.classList.contains("togglePillagedBtn")) {
       const node = resolvePfNode(actionBtn.dataset.node);

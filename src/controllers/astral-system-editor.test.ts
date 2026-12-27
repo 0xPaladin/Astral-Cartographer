@@ -229,6 +229,10 @@ describe("AstralSystemEditor Reason block", () => {
     expect(regime.value).toBe("auto");
     expect(cultureSet.disabled).toBe(true);
     expect(culture.disabled).toBe(false);
+    expect(document.getElementById("systemPlanetsList")).toBeNull();
+    expect(document.getElementById("systemStarsList")).not.toBeNull();
+    expect(document.getElementById("astralSystemHook")).not.toBeNull();
+    expect(document.getElementById("astralSystemTags")).not.toBeNull();
   });
 
   it("enables the culture set and disables culture for an explicit regime", () => {
