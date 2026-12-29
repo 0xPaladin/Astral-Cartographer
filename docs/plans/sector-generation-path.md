@@ -1,6 +1,6 @@
 # Plan — Sector Generation Path
 
-**Created:** 2026-12-27. **Status:** In progress — Phases 0–2 complete (2026-12-29).
+**Created:** 2026-12-27. **Status:** In progress — Phases 0–3 complete (2026-12-29).
 **Working branch:** `sector-generation-path`, branched from `dev-001` at `061e31ca`.
 
 **Related reading:** [Generation Pipeline](../architecture/generation-pipeline.md),
@@ -647,4 +647,58 @@ scenario tests during Phase 5.
 - full unit suite `npx vitest run` — **493 files / 5,811 tests passed** (164s);
 - full scenario suite `npx vitest run --config vitest.scenarios.config.ts` — **15 files / 103 tests
   passed** (65s), including the Phase 0 standard baseline guard and Phase 2 sector scenarios;
+- assistant context regenerated with `npm run generate:assistant-context`.
+
+---
+
+## 14. Phase 3 completion record (done)
+
+**Shipped (2026-12-29):**
+
+- Added `CULTURE_STEP = 10` and culture policy support to
+  `src/model/political/expansion-policy.ts`:
+  - `standardCultureStep()` carries the exact existing FMG culture cost arithmetic (native biome,
+    biome-change, height, river penalty and type cost, divided by expansionism) in the same operation
+    order;
+  - `ExpansionPolicy` now has `cultureStep()`;
+  - sector culture cost is `priority + step / max(expansionism, 0.1)` with `CULTURE_STEP` on land,
+    fixed `SECTOR_VOID_STEP` in void, no terrain/goods/type costs, optional flux-scaled bidirectional
+    `sectorCurrents` discount on river cells only.
+- Updated `Cultures.generate(config)`:
+  - resolves `politicalModel`/`sectorCurrents` via `resolvePoliticalConfig()`;
+  - sector center placement uses a seeded, attribute-independent cell order over populated cells with
+    the existing quadtree spacing and locked-culture preservation;
+  - sector culture expansionism rolls use the same `sizeVariety` range as states, independent of
+    terrain-derived culture type;
+  - standard center placement, habitat sort functions, expansionism rolls and RNG order remain
+    unchanged;
+  - terrain-derived culture `type` metadata remains for rosters/emblems/UI.
+- Updated `Cultures.expand(config)`:
+  - resolves the policy from context or saved map options;
+  - sector cultures seed their center cell, cross void at the fixed cost without owning void, assign
+    only populated land (`cells.h >= 20 && cells.pop > 0`), and apply the same optional current
+    discount;
+  - standard culture expansion arithmetic remains unchanged; locked cultures, wildlands and
+    regenerate/remap behavior stay shared.
+- Docs updated: this plan and `docs/architecture/generation-pipeline.md`.
+
+**Tests added:**
+
+- `expansion-policy.test.ts`: standard culture exact arithmetic; sector culture terrain/goods
+  invariance; fixed void cost independent of currents; flux-scaled bidirectional current discount;
+  expansionism scaling and zero/99 clamps.
+- `cultures-generator.test.ts`: sector center placement independent of per-culture `sort` functions,
+  biome and suitability values; locked culture centers/cells preserved in sector mode.
+- `sector-culture.scenarios.test.ts`: higher expansionism claims more cells; void crossing at fixed cost
+  never assigns void/unpopulated cells; currents on/off changes reach; zero expansionism safe; real
+  map culture cells stay on populated land; `Cultures.recalculate()` honors the saved model.
+
+**Verification:**
+
+- `npx tsc --noEmit` clean;
+- focused unit suites (expansion policy + culture generator) **2 files / 28 tests passed**;
+- sector culture + standard baseline + sector state scenarios **3 files / 12 tests passed**;
+- full unit suite `npx vitest run` — **493 files / 5,818 tests passed** (164s);
+- full scenario suite `npx vitest run --config vitest.scenarios.config.ts` — **16 files / 108 tests
+  passed** (66s), including the Phase 0 standard baseline guard;
 - assistant context regenerated with `npm run generate:assistant-context`.

@@ -1,11 +1,14 @@
 import { afterEach, describe, expect, it } from "vitest";
 import {
+  CULTURE_STEP,
   CURRENT_MIN_FACTOR,
+  type CultureStepInput,
   createExpansionPolicy,
   MIN_EXPANSIONISM,
   SECTOR_STATE_STEP,
   SECTOR_VOID_STEP,
   type StateStepInput,
+  standardCultureStep,
   standardStateStep
 } from "./expansion-policy";
 
@@ -25,6 +28,7 @@ function mockPack(cells: Record<string, unknown>) {
     s: [10],
     biome: [2],
     f: [0],
+    area: [1],
     r: [0],
     fl: [0],
     t: [-1],
@@ -136,5 +140,77 @@ describe("sector state expansion policy", () => {
     expect(cost(-5)).toBeCloseTo(SECTOR_STATE_STEP / MIN_EXPANSIONISM);
     expect(Number.isFinite(cost(99))).toBe(true);
     expect(cost(99)).toBeCloseTo(SECTOR_STATE_STEP / 99);
+  });
+});
+
+describe("culture expansion policy", () => {
+  const culture = { i: 1, type: "Generic", expansionism: 2, center: 0 };
+  const cultureInput = (overrides: Partial<CultureStepInput> = {}): CultureStepInput => ({
+    culture,
+    targetCell: 0,
+    sourceBiome: 2,
+    priority: 7,
+    ...overrides
+  });
+  const culturePack = (overrides: Record<string, unknown> = {}) =>
+    mockPack({
+      i: [0, 1, 2],
+      h: [30, 30, 30],
+      biome: [2, 2, 2],
+      culture: [1, 0, 0],
+      s: [10, 10, 10],
+      f: [0, 0, 0],
+      area: [1, 1, 1],
+      r: [0, 0, 0],
+      fl: [0, 0, 0],
+      t: [-1, -1, -1],
+      ...overrides
+    });
+
+  it("keeps the exact standard FMG culture arithmetic", () => {
+    culturePack();
+    expect(standardCultureStep(cultureInput({ targetCell: 1 }))).toBe(12); // 7 + 10 / 2
+    expect(
+      createExpansionPolicy({ politicalModel: "standard", sectorCurrents: false }).cultureStep(
+        cultureInput({ targetCell: 1 })
+      )
+    ).toBe(12);
+  });
+
+  it("sector culture cost ignores terrain and goods when currents are off", () => {
+    culturePack();
+    const policy = createExpansionPolicy({ politicalModel: "sector", sectorCurrents: false });
+    expect(policy.cultureStep(cultureInput({ targetCell: 1 }))).toBeCloseTo(7 + CULTURE_STEP / 2);
+
+    culturePack({ h: [70, 70, 70], biome: [9, 9, 9], culture: [99, 99, 99], s: [0, 0, 0], t: [4, 4, 4] });
+    expect(policy.cultureStep(cultureInput({ targetCell: 1 }))).toBeCloseTo(7 + CULTURE_STEP / 2);
+  });
+
+  it("charges fixed void cost and never discounts it with currents", () => {
+    culturePack({ h: [30, 10, 30], r: [0, 1, 0], fl: [0, 200, 0] });
+    const policy = createExpansionPolicy({ politicalModel: "sector", sectorCurrents: true });
+    expect(policy.cultureStep(cultureInput({ targetCell: 1 }))).toBeCloseTo(7 + SECTOR_VOID_STEP / 2);
+  });
+
+  it("uses the same flux-scaled bidirectional current discount as states", () => {
+    culturePack({ r: [0, 1, 0], fl: [0, 100, 200] });
+    const policy = createExpansionPolicy({ politicalModel: "sector", sectorCurrents: true });
+    // max flux 200; target flux 100 -> strength .5 -> factor .75
+    expect(policy.cultureStep(cultureInput({ targetCell: 1 }))).toBeCloseTo(
+      7 + (CULTURE_STEP * (1 - (1 - CURRENT_MIN_FACTOR) * 0.5)) / 2
+    );
+    expect(policy.cultureStep(cultureInput({ targetCell: 2 }))).toBeCloseTo(7 + CULTURE_STEP / 2);
+  });
+
+  it("scales culture reach with expansionism and clamps zero safely", () => {
+    culturePack();
+    const policy = createExpansionPolicy({ politicalModel: "sector", sectorCurrents: false });
+    const cost = (expansionism: number) =>
+      policy.cultureStep(cultureInput({ culture: { ...culture, expansionism }, targetCell: 1, priority: 0 }));
+
+    expect(cost(4)).toBeLessThan(cost(1));
+    expect(Number.isFinite(cost(0))).toBe(true);
+    expect(cost(0)).toBeCloseTo(CULTURE_STEP / MIN_EXPANSIONISM);
+    expect(cost(99)).toBeCloseTo(CULTURE_STEP / 99);
   });
 });

@@ -6,7 +6,8 @@ import { getSettingDevelopment } from "@/data/settings";
 import { Goods } from "@/model/economy/goods-generator";
 import { Pack } from "@/model/graph/pack-generator";
 import { Emblems } from "@/model/political/emblems-generator";
-import type { PoliticalModelConfig } from "@/model/political/political-model";
+import { createExpansionPolicy } from "@/model/political/expansion-policy";
+import { type PoliticalModelConfig, resolvePoliticalConfig } from "@/model/political/political-model";
 import type { Emblem } from "@/types/emblems";
 import type { PackedGraph } from "@/types/packed-graph";
 import { Dialog } from "@/ui/dialog/dialog";
@@ -15,7 +16,7 @@ import { FlatQueue } from "@/utils/flat-queue";
 import { t } from "@/utils/i18n";
 import { abbreviate } from "@/utils/language-utils";
 import { log } from "@/utils/logger";
-import { minmax, rn } from "@/utils/number-utils";
+import { rn } from "@/utils/number-utils";
 import { biased, P, ra, rand, rw } from "@/utils/probability-utils";
 import { requireCode, requireName, requireOneOf, requireOrigins } from "@/utils/validation-utils";
 import { NameBases } from "./names/name-bases";
@@ -66,6 +67,17 @@ function getNameDevelopment(name: string): number {
 }
 
 type DevelopmentBand = NonNullable<ReturnType<typeof getSettingDevelopment>>;
+
+/** Seeded attribute-independent score in [0, 1) for sector center placement */
+function sectorCellScore(seed: string, cell: number): number {
+  const text = `${seed}:${cell}`;
+  let hash = 2166136261;
+  for (let i = 0; i < text.length; i++) hash = Math.imul(hash ^ text.charCodeAt(i), 16777619);
+  hash ^= hash >>> 15;
+  hash = Math.imul(hash, 0x85ebca6b);
+  hash ^= hash >>> 13;
+  return (hash >>> 0) / 2 ** 32;
+}
 
 /** A random culture's level inside the setting's band: hashed, so it draws no random numbers */
 function getBandDevelopment(name: string, band: DevelopmentBand): number {
@@ -2303,8 +2315,9 @@ class CulturesGenerator {
     ];
   }
 
-  generate(_config?: Partial<PoliticalModelConfig>) {
+  generate(config?: Partial<PoliticalModelConfig>) {
     options.map.cultures.set = options.generation.cultures.set;
+    const sector = resolvePoliticalConfig(config).politicalModel === "sector";
     this.cells = pack.cells;
     const cultureIds = new Uint16Array(this.cells.i.length); // cell cultures
 
@@ -2402,6 +2415,29 @@ class CulturesGenerator {
       return cellId;
     };
 
+    // sector centers spread by a seeded random cell order, ignoring terrain, goods and per-culture sort functions
+    const sectorOrder = sector
+      ? [...populated].sort(
+          (a, b) => sectorCellScore(options.map.seed, a) - sectorCellScore(options.map.seed, b) || a - b
+        )
+      : [];
+    let sectorCursor = 0;
+    const placeSectorCenter = () => {
+      let spacing = (options.map.graph.width + options.map.graph.height) / 2 / count;
+      const MAX_ATTEMPTS = 100;
+      let cellId = sectorOrder[0] ?? 0;
+      for (let i = 0; i < MAX_ATTEMPTS; i++) {
+        cellId = sectorOrder[(sectorCursor + i) % sectorOrder.length];
+        spacing *= 0.9;
+        if (!cultureIds[cellId] && !centers.find(this.cells.p[cellId][0], this.cells.p[cellId][1], spacing)) {
+          sectorCursor = (sectorCursor + i + 1) % sectorOrder.length;
+          return cellId;
+        }
+      }
+      sectorCursor = (sectorCursor + MAX_ATTEMPTS) % sectorOrder.length;
+      return cellId;
+    };
+
     // set culture type based on culture center position
     const defineCultureType = (i: number) => {
       if (this.cells.h[i] < 70 && [1, 2, 4].includes(this.cells.biome[i])) return "Nomadic"; // high penalty in forest biomes and near coastline
@@ -2420,6 +2456,7 @@ class CulturesGenerator {
     };
 
     const defineCultureExpansionism = (type: CultureType) => {
+      if (sector) return rn(Math.random() * options.generation.cultures.sizeVariety + 1, 1);
       let base = 1; // Generic
       if (type === "Lake") base = 0.8;
       else if (type === "Naval") base = 1.5;
@@ -2445,8 +2482,7 @@ class CulturesGenerator {
         return;
       }
 
-      const sortingFn = c.sort ? c.sort : (i: number) => this.cells.s[i];
-      const center = placeCenter(sortingFn);
+      const center = sector ? placeSectorCenter() : placeCenter(c.sort ? c.sort : (i: number) => this.cells.s[i]);
 
       centers.add(this.cells.p[center]);
       c.center = center;
@@ -2553,8 +2589,11 @@ class CulturesGenerator {
     return i;
   }
 
-  expand(_config?: Partial<PoliticalModelConfig>) {
+  expand(config?: Partial<PoliticalModelConfig>) {
     const { cells, cultures } = pack;
+    const political = resolvePoliticalConfig(config);
+    const sector = political.politicalModel === "sector";
+    const policy = createExpansionPolicy(political);
 
     const queue = new FlatQueue<{ cellId: number; cultureId: number; priority: number }>();
     const cost: number[] = [];
@@ -2588,46 +2627,13 @@ class CulturesGenerator {
         if (count > 1) continue;
       }
       queue.push({ cellId: culture.center as number, cultureId: culture.i, priority: 0 }, 0);
+      if (sector && culture.center !== undefined && !cells.culture[culture.center]) {
+        cells.culture[culture.center] = culture.i;
+      }
     }
-
-    const getBiomeCost = (c: number, biome: number, type: string) => {
-      if (cells.biome[cultures[c].center as number] === biome) return 10; // tiny penalty for native biome
-      if (type === "Hunting") return pack.biomes[biome].cost * 5; // non-native biome penalty for hunters
-      if (type === "Nomadic" && biome > 4 && biome < 10) return pack.biomes[biome].cost * 10; // forest biome penalty for nomads
-      return pack.biomes[biome].cost * 2; // general non-native biome penalty
-    };
-
-    const getHeightCost = (i: number, h: number, type: string) => {
-      const f = pack.features[cells.f[i]],
-        a = cells.area[i];
-      if (type === "Lake" && f.type === "lake") return 10; // no lake crossing penalty for Lake cultures
-      if (type === "Naval" && h < 20) return a * 2; // low sea/lake crossing penalty for Naval cultures
-      if (type === "Nomadic" && h < 20) return a * 50; // giant sea/lake crossing penalty for Nomads
-      if (h < 20) return a * 6; // general sea/lake crossing penalty
-      if (type === "Highland" && h < 44) return 3000; // giant penalty for highlanders on lowlands
-      if (type === "Highland" && h < 62) return 200; // giant penalty for highlanders on lowhills
-      if (type === "Highland") return 0; // no penalty for highlanders on highlands
-      if (h >= 67) return 200; // general mountains crossing penalty
-      if (h >= 44) return 30; // general hills crossing penalty
-      return 0;
-    };
-
-    const getRiverCost = (riverId: number, cellId: number, type: string) => {
-      if (type === "River") return riverId ? 0 : 100; // penalty for river cultures
-      if (!riverId) return 0; // no penalty for others if there is no river
-      return minmax(cells.fl[cellId] / 10, 20, 100); // river penalty from 20 to 100 based on flux
-    };
-
-    const getTypeCost = (t: number, type: string) => {
-      if (t === 1) return type === "Naval" || type === "Lake" ? 0 : type === "Nomadic" ? 60 : 20; // penalty for coastline
-      if (t === 2) return type === "Naval" || type === "Nomadic" ? 30 : 0; // low penalty for land level 2 for Navals and nomads
-      if (t !== -1) return type === "Naval" || type === "Lake" ? 100 : 0; // penalty for mainland for navals
-      return 0;
-    };
 
     while (queue.length) {
       const { cellId, priority, cultureId } = queue.pop();
-      const { type, expansionism } = cultures[cultureId];
       const sourceBiome = cells.biome[cellId];
 
       cells.c[cellId].forEach(neibCellId => {
@@ -2636,19 +2642,17 @@ class CulturesGenerator {
           if (neibCultureId && cultures[neibCultureId].lock) return; // do not overwrite cell of locked culture
         }
 
-        const targetBiome = cells.biome[neibCellId];
-        const biomeCost = getBiomeCost(cultureId, targetBiome, type as string);
-        const biomeChangeCost = sourceBiome === targetBiome ? 0 : 20; // penalty on biome change
-        const heightCost = getHeightCost(neibCellId, cells.h[neibCellId], type as string);
-        const riverCost = getRiverCost(cells.r[neibCellId], neibCellId, type as string);
-        const typeCost = getTypeCost(cells.t[neibCellId], type as string);
-        const cellCost = (biomeCost + biomeChangeCost + heightCost + riverCost + typeCost) / (expansionism as number);
-        const totalCost = priority + cellCost;
+        const totalCost = policy.cultureStep({
+          culture: cultures[cultureId],
+          targetCell: neibCellId,
+          sourceBiome,
+          priority
+        });
 
         if (totalCost > maxExpansionCost) return;
 
         if (!cost[neibCellId] || totalCost < cost[neibCellId]) {
-          if (cells.pop[neibCellId] > 0) cells.culture[neibCellId] = cultureId; // assign culture to populated cell
+          if (cells.h[neibCellId] >= 20 && cells.pop[neibCellId] > 0) cells.culture[neibCellId] = cultureId; // assign culture to populated land
           cost[neibCellId] = totalCost;
           queue.push({ cellId: neibCellId, cultureId, priority: totalCost }, totalCost);
         }
