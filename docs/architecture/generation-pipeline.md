@@ -39,7 +39,11 @@ new Pipeline<Id, TContext>(name, steps).run(context): Promise<void>;
   `cultures`, `culturesExpand` and `states` steps (see `src/model/political/political-model.ts`). They
   come from the persisted map options (`options.map.politicalModel`, default `"standard"`;
   `options.map.sectorCurrents`, default `true`), which sector charts set before the pipeline and
-  planetary worlds reset to standard.
+  planetary worlds reset to standard. State expansion costs live in
+  `src/model/political/expansion-policy.ts`: the standard policy reproduces the FMG terrain,
+  population, culture, river and type costs; the sector policy uses expansionism-driven step costs,
+  optional flux-scaled hyperspace currents, and a fixed void-crossing cost while leaving void cells
+  unclaimed.
 - **Logging and timing belong to the runner.** Each run is a `log.group(name)` with a `log.time` timer
   per step id, and every step is recorded as a `performance.measure` (the DevTools
   Performance panel shows them). Generators no longer time themselves at the top level; the timers

@@ -1,6 +1,6 @@
 # Plan — Sector Generation Path
 
-**Created:** 2026-12-27. **Status:** In progress — Phases 0–1 complete (2026-12-29).
+**Created:** 2026-12-27. **Status:** In progress — Phases 0–2 complete (2026-12-29).
 **Working branch:** `sector-generation-path`, branched from `dev-001` at `061e31ca`.
 
 **Related reading:** [Generation Pipeline](../architecture/generation-pipeline.md),
@@ -603,3 +603,48 @@ scenario tests during Phase 5.
 - full scenario suite `npx vitest run --config vitest.scenarios.config.ts` — **14 files / 97 tests
   passed** (64s), including the Phase 0 baseline guard.
 - Phase 1 adds no sector expansion behavior yet (that starts in Phase 2).
+
+---
+
+## 13. Phase 2 completion record (done)
+
+**Shipped (2026-12-29):**
+
+- Added `src/model/political/expansion-policy.ts` with:
+  - constants `SECTOR_STATE_STEP = 10`, `SECTOR_VOID_STEP = 100`, `MIN_EXPANSIONISM = 0.1`,
+    `CURRENT_MIN_FACTOR = 0.5`;
+  - `standardStateStep()` carrying the exact existing FMG state cost arithmetic (culture,
+    population, biome, height, river penalty, type) in the same operation order;
+  - `createExpansionPolicy(config)` returning the standard policy or the sector state policy;
+  - sector state cost `p + step / max(expansionism, 0.1)`:
+    - land step `10`, fixed void step `100` for every type (void traversable, never claimed);
+    - no terrain, population, culture, type or FMG river-penalty inputs;
+    - optional `sectorCurrents` branch reading only river cells: flux-scaled bidirectional
+      `currentFactor = 1 - (1 - 0.5) * min(1, flux / maxPositiveFlux)`;
+    - `dominantPower` step/growth overrides continue through the sector denominator; standard
+      arithmetic untouched.
+- Wired `States.expandStates(config)` to resolve `politicalModel`/`sectorCurrents` through
+  `resolvePoliticalConfig()` (context override or saved map options) and delegate only the step cost
+  to the policy. All existing premises, locks, free-share quotas, neutral zones, `fillHoles()`,
+  neutral-zone cut, burg assignment, normalization, naming, diplomacy and statistics paths remain
+  shared. `States.regenerate()` and `States.recalculate()` pass the saved map model through.
+- Added tests:
+  - `expansion-policy.test.ts`: standard exact arithmetic and dominant boost; sector invariance to
+    terrain/population/culture/type with currents off; river index/flux not read when off;
+    flux-scaled bidirectional current discount when on; fixed void step for every type; expansionism
+    scaling and zero/negative/99 clamps.
+  - `sector-state.scenarios.test.ts`: higher expansionism gains more cells on a contested line; fixed
+    void crossing leaves void unclaimed; currents on/off changes reach; zero expansionism safe; real
+    sector generation leaves void unclaimed; `States.recalculate()` honors the map's saved model;
+    `oneCulturePerEmpire` + `oneEmpirePerCulture` and `dominantPower` premises pass in sector mode.
+- Updated `docs/architecture/generation-pipeline.md` with the expansion policy note.
+
+**Verification:**
+
+- `npx tsc --noEmit` clean;
+- focused unit suite (expansion policy, states generator, premises) **3 files / 38 tests passed**;
+- sector state + standard baseline scenarios **2 files / 7 tests passed**;
+- full unit suite `npx vitest run` — **493 files / 5,811 tests passed** (164s);
+- full scenario suite `npx vitest run --config vitest.scenarios.config.ts` — **15 files / 103 tests
+  passed** (65s), including the Phase 0 standard baseline guard and Phase 2 sector scenarios;
+- assistant context regenerated with `npm run generate:assistant-context`.
