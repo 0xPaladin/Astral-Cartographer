@@ -932,7 +932,7 @@ describe("AstralShell 3-tab UI & controller", () => {
     const ok = await controller.generateSector("Sector-42");
     expect(ok).toBe(true);
     expect(generateSectorMap).toHaveBeenCalledWith(
-      expect.objectContaining({ seed: "Sector-42", shape: "oldWorld", stylePreset: "astral" })
+      expect.objectContaining({ seed: "Sector-42", shape: "oldWorld", stylePreset: "astral", currents: true })
     );
     expect(controller.getState().viewLevel).toBe("sector");
     expect(controller.getState().hasSector).toBe(true);
@@ -1130,7 +1130,8 @@ describe("AstralShell 3-tab UI & controller", () => {
       sectorShape: "oldWorld",
       sectorMapWidth: screen.width,
       sectorMapHeight: screen.height,
-      sectorPixelDistance: 2
+      sectorPixelDistance: 2,
+      sectorCurrents: true
     });
 
     controller.updateSectorOptions({ shape: "verdant" });
@@ -1468,7 +1469,8 @@ describe("AstralShell 3-tab UI & controller", () => {
       mapWidth: 1024,
       mapHeight: 640,
       pixelDistance: 8.5,
-      stellarDensity: 315
+      stellarDensity: 315,
+      currents: false
     });
     controller.updateCivilizationOptions({
       density: 7,
@@ -1501,6 +1503,9 @@ describe("AstralShell 3-tab UI & controller", () => {
     expect(options.generation.burgs.limit).toBe(320);
     expect(options.map.units.distance.scale).toBe(8.5);
     expect(options.map.climate.precipitation).toBe(315);
+    expect(options.map.politicalModel).toBe("sector");
+    expect(options.map.sectorCurrents).toBe(false);
+    expect(controller.getState().sectorCurrents).toBe(false);
     expect(options.map.geography).toMatchObject({ mapSize: 33, latitude: 50, longitude: 50 });
     expect(options.map.geography.coordinates.latN).toBeCloseTo(29.7, 1);
     expect(options.map.geography.coordinates.latS).toBeCloseTo(-29.7, 1);

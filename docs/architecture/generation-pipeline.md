@@ -35,6 +35,11 @@ new Pipeline<Id, TContext>(name, steps).run(context): Promise<void>;
 - **Per-call parameters arrive through `context`**, not through closure state — see `GenerationContext`
   and `EraseContext`. A step that behaves differently between paths reads a flag off the context
   instead of being conditionally omitted from the list.
+- **Generation model parameters** (`politicalModel`, `sectorCurrents`) ride the context into the
+  `cultures`, `culturesExpand` and `states` steps (see `src/model/political/political-model.ts`). They
+  come from the persisted map options (`options.map.politicalModel`, default `"standard"`;
+  `options.map.sectorCurrents`, default `true`), which sector charts set before the pipeline and
+  planetary worlds reset to standard.
 - **Logging and timing belong to the runner.** Each run is a `log.group(name)` with a `log.time` timer
   per step id, and every step is recorded as a `performance.measure` (the DevTools
   Performance panel shows them). Generators no longer time themselves at the top level; the timers

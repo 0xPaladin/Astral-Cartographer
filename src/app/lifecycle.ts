@@ -11,6 +11,7 @@ import { GenerationPipeline } from "@/model/generation-pipeline";
 import { Icons } from "@/model/icons";
 import { mapHistory, registerMap } from "@/model/map-history";
 import { Options } from "@/model/options/options-model";
+import { resolvePoliticalConfig } from "@/model/political/political-model";
 import { NameBases } from "@/model/society/names/name-bases";
 import { Hatches } from "@/renderers/hatches";
 import { Layers } from "@/renderers/layers";
@@ -96,7 +97,7 @@ export async function generate(config?: GenerationConfig): Promise<void> {
     }
     applyGraphSize(); // TODO: DOM change, not part of generation
 
-    await GenerationPipeline.run({ graph: precreatedGraph });
+    await GenerationPipeline.run({ graph: precreatedGraph, ...resolvePoliticalConfig() });
     Hatches.sync(); // drops the previous map's derived hatchings
     Options.persist();
 

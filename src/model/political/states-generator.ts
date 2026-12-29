@@ -36,6 +36,7 @@ import { requireAdjustments, requireName, requireOneOf } from "@/utils/validatio
 import type { Formation, Theater } from "./astral-forces";
 import { type BurgRealm, Burgs, getBurgRealm, isSurfaceBurg } from "./burgs-generator";
 import type { Regiment } from "./military-generator";
+import type { PoliticalModelConfig } from "./political-model";
 import { neutralZoneCells } from "./premise-zones";
 import { Premises } from "./premises";
 import type { Province } from "./provinces-generator";
@@ -310,7 +311,7 @@ const MILITARY_SPENDING = 25; // the military's base, the largest expense even i
 const ALERT_MILITARY = 20; // what war alert 1 adds, by its root: 31 at the calmest, 45 at alert 1, 70 at the most alert
 
 class StatesModule {
-  regenerate(): { warning?: string; error?: string } {
+  regenerate(config?: Partial<PoliticalModelConfig>): { warning?: string; error?: string } {
     const previous = pack.states.filter(state => state.i && !state.removed && state.lock).map(state => state.i);
     const { warning, error, states } = this.recreate();
     if (error || !states) return { warning, error };
@@ -320,7 +321,7 @@ class StatesModule {
       new Map([[0, 0], ...previous.map((id, index): [number, number] => [id, index + 1])])
     );
     pack.states = states;
-    this.expandStates();
+    this.expandStates(config);
     this.normalize();
     this.nameStates();
     this.getPoles();
@@ -550,10 +551,10 @@ class StatesModule {
     return 0;
   }
 
-  generate() {
+  generate(config?: Partial<PoliticalModelConfig>) {
     Premises.seatEmpires();
     pack.states = this.createStates();
-    this.expandStates();
+    this.expandStates(config);
     this.normalize();
     this.nameStates(String(Math.random()));
     this.getPoles();
@@ -563,7 +564,7 @@ class StatesModule {
     this.generateDiplomacy();
   }
 
-  expandStates() {
+  expandStates(_config?: Partial<PoliticalModelConfig>) {
     log.time("expandStates");
     const { cells, states, cultures, burgs } = pack;
     const homogeneous = Premises.oneCulturePerEmpire();
@@ -1595,8 +1596,8 @@ class StatesModule {
   }
 
   /** Redraw state borders from their capitals, types and expansionism; provinces are regenerated */
-  recalculate(): void {
-    this.expandStates();
+  recalculate(config?: Partial<PoliticalModelConfig>): void {
+    this.expandStates(config);
     Provinces.generate();
     Provinces.getPoles();
     this.getPoles();

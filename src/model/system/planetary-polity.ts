@@ -227,6 +227,7 @@ export function preparePlanetaryGenerationConfig(
   originContext?: SystemOriginContext,
   societyContext?: PlanetarySocietyContext
 ): void {
+  config.map.politicalModel = "standard";
   const { bodySociety, systemSociety } = societyContext ?? {};
   if (bodySociety) {
     if (systemSociety?.settingId) {

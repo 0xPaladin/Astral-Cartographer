@@ -95,6 +95,8 @@ class OptionsModel {
         style: { preset: "default" },
         ruleSystem: "pathfinder",
         astral: false,
+        politicalModel: "standard",
+        sectorCurrents: true,
         astralEconomy: { profiles: {} },
         extents: "whole",
         burgs: { groups: Burgs.getDefaultGroups() },

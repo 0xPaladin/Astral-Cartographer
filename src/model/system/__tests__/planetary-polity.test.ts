@@ -291,6 +291,14 @@ describe("planetary-polity module", () => {
     expect(config.generation.burgs.limit).toBe(0);
   });
 
+  it("resets a sector map's political model to standard for a planetary world", () => {
+    const config = structuredClone(options);
+    config.map.politicalModel = "sector";
+    config.map.sectorCurrents = false;
+    preparePlanetaryGenerationConfig(config, { HI: 1, kind: "planet" } as Planet, mockContext);
+    expect(config.map.politicalModel).toBe("standard");
+  });
+
   it("seeds locked cultures preserving sector culture attributes", () => {
     const testPack = {} as PackedGraph;
     seedPlanetaryCultures(testPack, mockContext);

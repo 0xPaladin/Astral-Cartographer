@@ -6,6 +6,7 @@ import { getSettingDevelopment } from "@/data/settings";
 import { Goods } from "@/model/economy/goods-generator";
 import { Pack } from "@/model/graph/pack-generator";
 import { Emblems } from "@/model/political/emblems-generator";
+import type { PoliticalModelConfig } from "@/model/political/political-model";
 import type { Emblem } from "@/types/emblems";
 import type { PackedGraph } from "@/types/packed-graph";
 import { Dialog } from "@/ui/dialog/dialog";
@@ -2302,7 +2303,7 @@ class CulturesGenerator {
     ];
   }
 
-  generate() {
+  generate(_config?: Partial<PoliticalModelConfig>) {
     options.map.cultures.set = options.generation.cultures.set;
     this.cells = pack.cells;
     const cultureIds = new Uint16Array(this.cells.i.length); // cell cultures
@@ -2552,7 +2553,7 @@ class CulturesGenerator {
     return i;
   }
 
-  expand() {
+  expand(_config?: Partial<PoliticalModelConfig>) {
     const { cells, cultures } = pack;
 
     const queue = new FlatQueue<{ cellId: number; cultureId: number; priority: number }>();
@@ -2722,8 +2723,8 @@ class CulturesGenerator {
   }
 
   /** Redraw culture borders from their centers, types and expansionism; burgs take their cell's culture */
-  recalculate(): void {
-    this.expand();
+  recalculate(config?: Partial<PoliticalModelConfig>): void {
+    this.expand(config);
     for (const burg of pack.burgs) if (burg?.i && !burg.removed) burg.culture = pack.cells.culture[burg.cell];
   }
 
@@ -2821,11 +2822,11 @@ class CulturesGenerator {
     return culture;
   }
 
-  regenerate(): void {
+  regenerate(config?: Partial<PoliticalModelConfig>): void {
     const kept = pack.cultures?.filter(culture => culture.i && culture.lock && !culture.removed) ?? [];
     const previousIds = kept.map(culture => culture.i!);
-    this.generate();
-    this.expand();
+    this.generate(config);
+    this.expand(config);
     Goods.remapEntityMultipliers(
       "culture",
       new Map([[0, 0], ...kept.map((culture, at): [number, number] => [previousIds[at], culture.i!])])

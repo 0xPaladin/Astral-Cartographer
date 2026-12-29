@@ -1,6 +1,6 @@
 # Plan — Sector Generation Path
 
-**Created:** 2026-12-27. **Status:** In progress — Phase 0 complete (2026-12-29).
+**Created:** 2026-12-27. **Status:** In progress — Phases 0–1 complete (2026-12-29).
 **Working branch:** `sector-generation-path`, branched from `dev-001` at `061e31ca`.
 
 **Related reading:** [Generation Pipeline](../architecture/generation-pipeline.md),
@@ -552,3 +552,54 @@ scenario tests during Phase 5.
   - full scenario suite `npx vitest run --config vitest.scenarios.config.ts` — **14 files / 97 tests
     passed** (66s), including the new baseline guard.
 - No generator or runtime code changed in Phase 0.
+
+---
+
+## 12. Phase 1 completion record (done)
+
+**Shipped (2026-12-29):**
+
+- Added `src/model/political/political-model.ts`: `PoliticalModel = "standard" | "sector"`,
+  `PoliticalModelConfig`, defaults (`standard`, currents on), `resolvePoliticalConfig()` with explicit
+  context overrides and map-option fallback, plus `getPoliticalModel()` / `useSectorCurrents()` helpers.
+- Added persisted map fields to `options-schema.ts` and `options-model.ts` defaults:
+  - `options.map.politicalModel` (`"standard"` default);
+  - `options.map.sectorCurrents` (`true` default).
+  Old `.map` files default to standard/currents-on; `.map` round-trip and `Options.randomize()` reset were
+  covered in options tests.
+- Wired shell sector generation:
+  - `AstralShellController` state carries `sectorCurrents` (default `true`), `updateSectorOptions`
+    accepts `currents`, and `SectorGenerationRequest` carries `currents`.
+  - `applySectorOptionsToFmg()` sets `options.map.politicalModel = "sector"` and writes
+    `options.map.sectorCurrents`.
+  - Importing a sector chart restores `sectorCurrents` from the saved map option.
+- Reset planetary/globe generation to standard: `preparePlanetaryGenerationConfig()` and
+  `solar-system.ts` materialization override `map.politicalModel = "standard"`.
+- Passed `politicalModel`/`sectorCurrents` through `GenerationPipeline`, `ErasePipeline`,
+  `OrogenGenerationPipeline` (including `CivilizationRegenPipeline`) context, with explicit context from
+  `generate()` and the heightmap eraser. `Cultures` and `States` generation/expansion methods now accept
+  the resolved config for Phase 2/3 consumption, with no change to standard behavior.
+- Updated `docs/architecture/generation-pipeline.md` with the new context/model resolution note.
+
+**Tests added/updated:**
+
+- `src/model/political/political-model.test.ts`: default resolution, map option reading, context
+  override, legacy-map fallback.
+- `configuration-schema.test.ts`: map defaults and unknown-model repair.
+- `configuration.test.ts`: `.map` round-trip, old-map defaults, `Options.randomize()` reset.
+- `planetary-polity.test.ts`: planetary config resets sector model to standard.
+- `shell-mount.test.ts`: sector request includes currents, Create state default, explicit `currents: false`
+  persisted into map options and `politicalModel = "sector"`.
+
+**Verification:**
+
+- `npx tsc --noEmit` clean;
+- focused unit suites (political model, options, planetary polity, shell mount) **5 files / 131 tests
+  passed**;
+- fixed-seed standard baseline scenario passed on the Phase 0 guard;
+- regenerated `src/services/assistant/provider/context.generated.ts` via
+  `npm run generate:assistant-context` for the new files;
+- full unit suite `npx vitest run` — **492 files / 5,805 tests passed** (169s);
+- full scenario suite `npx vitest run --config vitest.scenarios.config.ts` — **14 files / 97 tests
+  passed** (64s), including the Phase 0 baseline guard.
+- Phase 1 adds no sector expansion behavior yet (that starts in Phase 2).
