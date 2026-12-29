@@ -2,7 +2,7 @@
 
 **Premises** are optional generation rules that shape the political situation of a sector: how many peoples each state holds, which states are at war, which one dominates, and whether an unclaimed buffer separates them. They sit on top of the ordinary counts — **Species / Cultures**, **States**, **Independent Systems**, **Size Variety** — and work with any [setting pack](Setting-Packs.md). The setting decides the peoples and the words; the premise decides what those peoples are doing to each other.
 
-Open **Create → Sector Civilizations → Premise** to pick a preset or toggle the rules yourself. Editing any control turns the preset into **Custom rules**; the chips only fill the controls. The rules ride the generation request (`options.generation.premise`), so browser options, world recipes and `.map` envelopes keep them and a rebuilt world keeps its premise.
+Open **Create → Sector Civilizations → Premise** to pick a preset or toggle the rules yourself. Editing any control turns the preset into **Custom rules**; the chips only fill the controls. The rules ride the generation request (`options.generation.premise`), so browser options, world recipes and `.map` envelopes keep them and a rebuilt world keeps its premise. Premise rules compose with the sector expansion model (expansionism-driven culture and state expansion and the optional **Hyperspace Currents** toggle).
 
 ## Rules
 

@@ -646,6 +646,33 @@ describe("AstralShell 3-tab UI & controller", () => {
     mounted.dispose();
   });
 
+  it("toggles Hyperspace Currents from Create and writes it into sector generation", async () => {
+    const generateSectorMap = vi.fn(async req => {
+      (
+        controller as unknown as {
+          applySectorOptionsToFmg: (r: typeof req) => void;
+        }
+      ).applySectorOptionsToFmg(req);
+    });
+    const controller = new AstralShellController({ generateSectorMap });
+    const mounted = mountAstralShell(controller, { attachWebGL: false });
+
+    const field = mounted.root.querySelector<HTMLElement>('[data-role="sector-currents"]')!;
+    const toggle = mounted.root.querySelector<HTMLInputElement>('[data-bind="sectorCurrents"]')!;
+    expect(field.hidden).toBe(false);
+    expect(toggle.checked).toBe(true);
+    toggle.click();
+    expect(toggle.checked).toBe(false);
+    expect(controller.getState().sectorCurrents).toBe(false);
+
+    await controller.generateSector("Sector-Currents");
+    expect(generateSectorMap).toHaveBeenCalledWith(expect.objectContaining({ currents: false }));
+    expect(options.map.politicalModel).toBe("sector");
+    expect(options.map.sectorCurrents).toBe(false);
+
+    mounted.dispose();
+  });
+
   it("saves a sheet or note edit as authored recipe data without a snapshot", async () => {
     const controller = new AstralShellController({
       generatePlanet: vi.fn(async spec => makeFakeWorld(spec.seed)),
@@ -683,7 +710,10 @@ describe("AstralShell 3-tab UI & controller", () => {
     expect(built!.file.systems).toEqual([]);
     mounted.dispose();
 
-    const loadSectorChunk = vi.fn(async () => {});
+    const loadSectorChunk = vi.fn(async () => {
+      options.map.politicalModel = "sector";
+      options.map.sectorCurrents = false;
+    });
     const restoring = new AstralShellController({ loadSectorChunk, serializeMap: () => "1|chart-map" });
     const restored = mountAstralShell(restoring, { attachWebGL: false });
     await restoring.importSector(new Blob([JSON.stringify(built!.file)]));
@@ -692,8 +722,13 @@ describe("AstralShell 3-tab UI & controller", () => {
     expect(restoring.getState().viewLevel).toBe("sector");
     expect(restoring.getState().hasSector).toBe(true);
     expect(restoring.getState().sectorSeed).toBe("Sector-Chart");
+    expect(restoring.getState().sectorCurrents).toBe(false);
+    expect(options.map.politicalModel).toBe("sector");
+    expect(options.map.sectorCurrents).toBe(false);
 
     restored.dispose();
+    options.map.politicalModel = "standard";
+    options.map.sectorCurrents = true;
   });
 
   it("delivers sector:generated to a pinned script", async () => {
@@ -1438,6 +1473,7 @@ describe("AstralShell 3-tab UI & controller", () => {
     await vi.waitFor(() => expect(controller.getState().viewLevel).toBe("planet"));
     expect(controller.getState().planetType).toBe("terran");
     expect(generatePlanet.mock.calls.length).toBe(callsBeforeFocus + 1);
+    expect(mounted.root.querySelector<HTMLElement>('[data-role="sector-currents"]')!.hidden).toBe(true);
 
     mounted.dispose();
   });

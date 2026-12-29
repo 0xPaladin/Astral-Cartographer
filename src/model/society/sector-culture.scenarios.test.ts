@@ -1,4 +1,5 @@
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
+
 import { Options } from "@/model/options/options-model";
 import { generateMap } from "@/model/real-map.testing";
 import { NameBases } from "@/model/society/names/name-bases";
@@ -147,5 +148,12 @@ describe("sector culture generation on real maps", () => {
     options.map.politicalModel = "sector";
     Cultures.recalculate();
     expect(Array.from(pack.cells.culture)).toEqual(sectorCells);
+
+    Cultures.regenerate();
+    for (const cell of pack.cells.i) {
+      if (!pack.cells.culture[cell]) continue;
+      expect(pack.cells.h[cell]).toBeGreaterThanOrEqual(20);
+      expect(pack.cells.pop[cell]).toBeGreaterThan(0);
+    }
   });
 });

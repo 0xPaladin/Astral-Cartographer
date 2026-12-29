@@ -170,6 +170,11 @@ describe("sector state generation on real maps", () => {
     options.map.politicalModel = "sector";
     States.recalculate();
     expect(Array.from(pack.cells.state)).toEqual(sectorCells);
+
+    const regenerated = States.regenerate();
+    expect(regenerated.error).toBeUndefined();
+    expect(living(pack.states).length).toBeGreaterThan(1);
+    for (const cell of pack.cells.i) if (pack.cells.h[cell] < 20) expect(pack.cells.state[cell]).toBe(0);
   });
 
   it("composes with culture and dominant-power premises in sector mode", { timeout: 120_000 }, async () => {

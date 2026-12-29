@@ -357,6 +357,16 @@ export function createCreateTab(controller: AstralShellController): TabPanelHand
           <input type="range" class="astral-range" data-bind="burgs" min="50" max="5001" step="1" />
           <input type="number" class="astral-number" data-number="burgs" min="50" max="5001" step="1" />
         </div>
+        <div class="astral-field" data-role="sector-currents">
+          <label
+            class="astral-chip"
+            title="Rivers act as hyperspace currents: on speeds culture and state expansion along them; off uses pure expansionism"
+          >
+            <input type="checkbox" class="native" data-bind="sectorCurrents" />
+            <span>Hyperspace Currents</span>
+          </label>
+          <span class="astral-caption">On: currents speed expansion. Off: pure expansionism.</span>
+        </div>
         <div class="astral-section astral-fold" data-role="premise-section">
           <button type="button" class="astral-fold__toggle" aria-expanded="false">
             <span class="astral-caption">Premise</span>
@@ -595,6 +605,8 @@ export function createCreateTab(controller: AstralShellController): TabPanelHand
   const planetPanel = el('[data-scale-panel="planet"]');
   const sectorActions = el('[data-role="sector-actions"]');
   const civSection = el('[data-role="civ-section"]');
+  const sectorCurrentsField = el('[data-role="sector-currents"]');
+  const sectorCurrentsToggle = el<HTMLInputElement>('[data-bind="sectorCurrents"]');
   const civTitle = el('[data-role="civ-title"]');
   const planetRealms = el('[data-role="planet-realms"]');
   const orogenFields = el('[data-role="orogen-fields"]');
@@ -701,6 +713,9 @@ export function createCreateTab(controller: AstralShellController): TabPanelHand
   const settingSelect = el<HTMLSelectElement>('[data-bind="setting"]');
   settingSelect.addEventListener("change", () => {
     controller.updateCivilizationOptions({ setting: settingSelect.value });
+  });
+  sectorCurrentsToggle.addEventListener("change", () => {
+    controller.updateSectorOptions({ currents: sectorCurrentsToggle.checked });
   });
   genBtn.addEventListener("click", () => {
     void controller.generateWorld();
@@ -916,6 +931,9 @@ export function createCreateTab(controller: AstralShellController): TabPanelHand
     planetRealms.hidden = scale !== "planet";
 
     const isSector = scale === "sector";
+    sectorCurrentsField.hidden = !isSector;
+    sectorCurrentsToggle.checked = state.sectorCurrents;
+    sectorCurrentsToggle.disabled = state.generating;
     civTitle.textContent = isSector ? "Sector Civilizations" : "Civilization (FMG)";
     labelBindings.cultures.textContent = isSector ? "Species / Cultures" : "Cultures";
     labelBindings.states.textContent = "States";

@@ -1,6 +1,6 @@
 # Plan — Sector Generation Path
 
-**Created:** 2026-12-27. **Status:** In progress — Phases 0–3 complete (2026-12-29).
+**Created:** 2026-12-27. **Status:** In progress — Phases 0–4 complete (2026-12-29).
 **Working branch:** `sector-generation-path`, branched from `dev-001` at `061e31ca`.
 
 **Related reading:** [Generation Pipeline](../architecture/generation-pipeline.md),
@@ -701,4 +701,55 @@ scenario tests during Phase 5.
 - full unit suite `npx vitest run` — **493 files / 5,818 tests passed** (164s);
 - full scenario suite `npx vitest run --config vitest.scenarios.config.ts` — **16 files / 108 tests
   passed** (66s), including the Phase 0 standard baseline guard;
+- assistant context regenerated with `npm run generate:assistant-context`.
+
+---
+
+## 15. Phase 4 completion record (done)
+
+**Shipped (2026-12-29):**
+
+- Added the **Hyperspace Currents** checkbox to the main menu:
+  - `Create → Sector Civilizations` in `src/shell/tabs/create-tab.ts`, using existing `astral-chip`
+    and `astral-field` shell components.
+  - Visible only at sector scale; hidden in planet view.
+  - Shows the on/off helper caption: on = currents speed expansion, off = pure expansionism.
+  - Disabled while a generation is running; synced from `state.sectorCurrents`.
+- Wired the toggle through `AstralShellController.updateSectorOptions({ currents })` into the
+  existing Phase 1 sector generation path (`SectorGenerationRequest.currents` →
+  `applySectorOptionsToFmg()` → `options.map.politicalModel = "sector"` and
+  `options.map.sectorCurrents`).
+- Persistence verified end-to-end:
+  - chart `.map` settings/user sector files carry `politicalModel` and `sectorCurrents`;
+  - importing a sector chart restores `state.sectorCurrents` from `options.map.sectorCurrents`;
+  - planet/globe generation resets to the standard model;
+  - editor paths (`States.recalculate/regenerate`, `Cultures.recalculate/regenerate`) were covered by
+    Phase 2/3 scenarios; heightmap eraser passes resolved map options into `ErasePipeline`.
+- Deferred the A/B expansion-model selector as accepted; sector charts use the sector model
+  automatically and Hyperspace Currents is the main-menu generation option.
+- Documentation updated:
+  - `docs/wiki/Astral-Cartographer.md`: new **Sector Expansion Model** section covering expansionism,
+    culture placement, void crossing, Hyperspace Currents, persistence and planet-world standard reset;
+  - `docs/wiki/Premises.md`: premise composition note;
+  - `docs/architecture/generation-pipeline.md`: state/culture expansion policy note;
+  - this plan and completion record.
+
+**Tests added/updated:**
+
+- `shell-mount.test.ts`: Create tab renders the Hyperspace Currents control, defaults it on, toggles it
+  into controller state, sends `currents` on the sector request and writes `politicalModel = "sector"` /
+  `sectorCurrents` to map options; control hides in planet view; import restores `sectorCurrents` from
+  map options.
+- `sector-state.scenarios.test.ts` / `sector-culture.scenarios.test.ts`: editor regeneration smoke
+  checks under the saved sector model.
+- Existing options tests cover `.map` field round-trip and old-map defaults.
+
+**Verification:**
+
+- `npx tsc --noEmit` clean;
+- shell-mount suite **1 file / 34 tests passed**;
+- sector state / culture / standard baseline scenarios **3 files / 12 tests passed**;
+- full unit suite `npx vitest run` — **493 files / 5,819 tests passed** (171s);
+- full scenario suite `npx vitest run --config vitest.scenarios.config.ts` — **16 files / 108 tests
+  passed** (66s);
 - assistant context regenerated with `npm run generate:assistant-context`.
