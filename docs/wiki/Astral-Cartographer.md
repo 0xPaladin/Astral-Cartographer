@@ -64,9 +64,10 @@ fantasy-terrain expansion used by base FMG:
   claimed as territory.
 - **Hyperspace Currents** is an option under **Create → Sector Civilizations**, on by default. When on,
   rivers act as natural hyperspace currents: expansion along river cells is discounted in both directions
-  in proportion to river flux (`CURRENT_MIN_FACTOR = 0.5` at maximum flux). When off, expansion is pure
-  expansionism and reads no river data; rivers, currents and hyperlanes still exist for travel and
-  visuals. The option affects political expansion only.
+  in proportion to river flux (normalized to the 90th percentile of positive river flux, with
+  `CURRENT_MIN_FACTOR = 0.5` at or above that reference). When off, expansion is pure expansionism and
+  reads no river data; rivers, currents and hyperlanes still exist for travel and visuals. The option
+  affects political expansion only.
 - Sector premise rules (`oneCulturePerEmpire`, `oneEmpirePerCulture`, `atWar`, `dominantPower`,
   `neutralZone`) compose with this model unchanged.
 

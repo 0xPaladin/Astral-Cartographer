@@ -116,6 +116,27 @@ describe("sector state expansion policy", () => {
     expect(cells.r.length).toBe(4);
   });
 
+  it("normalizes current strength against the 90th percentile river flux", () => {
+    const fluxes = Array.from({ length: 10 }, (_, i) => (i + 1) * 10);
+    mockPack({
+      i: Array.from({ length: 10 }, (_, i) => i),
+      h: Array(10).fill(30),
+      r: Array(10).fill(1),
+      fl: fluxes
+    });
+    const policy = sector(true);
+    // sorted flux p90 is index ceil(10 * .9) - 1 = 8 -> 90
+    expect(
+      policy.stateStep(input({ targetCell: 8, next: { p: 0 }, state: { ...state, expansionism: 1 } }))
+    ).toBeCloseTo(SECTOR_STATE_STEP * CURRENT_MIN_FACTOR);
+    expect(
+      policy.stateStep(input({ targetCell: 9, next: { p: 0 }, state: { ...state, expansionism: 1 } }))
+    ).toBeCloseTo(SECTOR_STATE_STEP * CURRENT_MIN_FACTOR);
+    expect(
+      policy.stateStep(input({ targetCell: 0, next: { p: 0 }, state: { ...state, expansionism: 1 } }))
+    ).toBeCloseTo(SECTOR_STATE_STEP * (1 - (1 - CURRENT_MIN_FACTOR) * (10 / 90)));
+  });
+
   it("charges the fixed void crossing cost for every state type, regardless of currents", () => {
     mockPack({ i: [0, 1], h: [10, 10], r: [1, 1], fl: [100, 200] });
     const policy = sector(true);
@@ -195,9 +216,9 @@ describe("culture expansion policy", () => {
   it("uses the same flux-scaled bidirectional current discount as states", () => {
     culturePack({ r: [0, 1, 0], fl: [0, 100, 200] });
     const policy = createExpansionPolicy({ politicalModel: "sector", sectorCurrents: true });
-    // max flux 200; target flux 100 -> strength .5 -> factor .75
+    // only river cell 1 has positive flux, so it is the reference and gets the full discount
     expect(policy.cultureStep(cultureInput({ targetCell: 1 }))).toBeCloseTo(
-      7 + (CULTURE_STEP * (1 - (1 - CURRENT_MIN_FACTOR) * 0.5)) / 2
+      7 + (CULTURE_STEP * CURRENT_MIN_FACTOR) / 2
     );
     expect(policy.cultureStep(cultureInput({ targetCell: 2 }))).toBeCloseTo(7 + CULTURE_STEP / 2);
   });

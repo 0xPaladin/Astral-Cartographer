@@ -1,6 +1,6 @@
 # Plan — Sector Generation Path
 
-**Created:** 2026-12-27. **Status:** In progress — Phases 0–4 complete (2026-12-29).
+**Created:** 2026-12-27. **Status:** Complete — Phases 0–5 complete (2026-12-29).
 **Working branch:** `sector-generation-path`, branched from `dev-001` at `061e31ca`.
 
 **Related reading:** [Generation Pipeline](../architecture/generation-pipeline.md),
@@ -226,12 +226,14 @@ totalCost = p + step / max(effectiveExpansionism, MIN_EXPANSIONISM)
   before dividing by expansionism, e.g.:
 
   ```
-  currentStrength = min(1, cells.fl[e] / maxPositiveFlux) // 0 when there are no currents
+  currentStrength = min(1, cells.fl[e] / referenceFlux) // referenceFlux = 90th percentile positive river flux
   currentFactor   = 1 - (1 - CURRENT_MIN_FACTOR) * currentStrength
   ```
 
-  Start with `CURRENT_MIN_FACTOR = 0.5` (the strongest currents halve the step cost) and tune the
-  reference flux/floor during calibration. Same cost in both directions along the current. Currents
+  `CURRENT_MIN_FACTOR = 0.5` (currents at or above the 90th percentile halve the step cost);
+  calibration found maximum-flux normalization made typical currents nearly free of effect
+  (median flux ~13 against maxima of 400-1700), so the reference is the 90th percentile of positive
+  river-cell flux. Same cost in both directions along the current. Currents
   only discount river/current cells (land); void uses the fixed `SECTOR_VOID_STEP` regardless of
   currents. When `sectorCurrents` is off, `cells.r`/`cells.fl` are not read by the expansion policy and
   the result is pure expansionism; the generated river map still exists for routes/visuals. The option
@@ -472,7 +474,7 @@ currents values; planet generation from sector uses standard; docs links valid.
 | Currents toggle leaks terrain-like weights back into sector expansion | Currents are a single optional flux-scaled, bidirectional corridor discount on river cells only; off must be mathematically identical to pure expansionism; test both states. |
 | Currents option not saved or reset across reload/editors | Persist in `options.map.sectorCurrents`; test `.map` and `.sector.gz` round-trip plus `recalculate()`/`regenerate()`; reset standard/planet defaults. |
 | UI toggle drifts from generation options or violates shell/generator boundary | Shell owns only control state and writes the map option through `applySectorOptionsToFmg()`; generators read the map option/policy helper. |
-| Current discount makes chokepoint growth too strong | Start with a conservative floor (`CURRENT_MIN_FACTOR = 0.5` at maximum flux), tune with fixed-seed scenarios, and test low-flux cells get little/no discount. |
+| Current discount makes chokepoint growth too strong | Conservative floor (`CURRENT_MIN_FACTOR = 0.5` at the 90th-percentile river flux), fixed-seed scenarios, and low-flux cells get little/no discount. |
 | Large integration branch makes unrelated conflicts | Touch only model/policy, culture/state generators, shell option wiring, tests and docs; no unrelated cleanup. |
 | `dev-001` full suite/scenario drift | Run full verification in Phase 5; keep baseline results recorded. |
 
@@ -620,7 +622,8 @@ scenario tests during Phase 5.
     - land step `10`, fixed void step `100` for every type (void traversable, never claimed);
     - no terrain, population, culture, type or FMG river-penalty inputs;
     - optional `sectorCurrents` branch reading only river cells: flux-scaled bidirectional
-      `currentFactor = 1 - (1 - 0.5) * min(1, flux / maxPositiveFlux)`;
+      `currentFactor = 1 - (1 - 0.5) * min(1, flux / referenceFlux)` (Phase 2 used the map maximum;
+      Phase 5 calibration switched the reference to the 90th percentile of positive river flux);
     - `dominantPower` step/growth overrides continue through the sector denominator; standard
       arithmetic untouched.
 - Wired `States.expandStates(config)` to resolve `politicalModel`/`sectorCurrents` through
@@ -752,4 +755,47 @@ scenario tests during Phase 5.
 - full unit suite `npx vitest run` — **493 files / 5,819 tests passed** (171s);
 - full scenario suite `npx vitest run --config vitest.scenarios.config.ts` — **16 files / 108 tests
   passed** (66s);
+- assistant context regenerated with `npm run generate:assistant-context`.
+
+---
+
+## 16. Phase 5 completion record (done)
+
+**Shipped (2026-12-29):**
+
+- Calibrated Hyperspace Currents flux normalization against fixed seeds across `astralTrek`, `verse`,
+  `grimdark` and `cosmicSupers` and all seven sector shapes:
+  - measured river flux distributions (median ~13, p90 ~125, maximum ~400–1,700) showed
+    maximum-flux normalization gave typical river cells only a ~1–2% discount;
+  - switched the reference flux (`FLUX_REFERENCE_PERCENTILE = 0.9`) to the 90th percentile of
+    positive river-cell flux, so currents at or above p90 get the full `CURRENT_MIN_FACTOR = 0.5`
+    discount while low-flux currents get a proportional partial discount;
+  - confirmed constants `SECTOR_STATE_STEP = 10`, `CULTURE_STEP = 10`, `SECTOR_VOID_STEP = 100`,
+    `MIN_EXPANSIONISM = 0.1`, `CURRENT_MIN_FACTOR = 0.5`, and the dominant-power boost produce
+    non-degenerate sector sizes and counts across sets/shapes.
+- Added `src/model/political/sector-calibration.scenarios.test.ts`:
+  - fixed-seed sweep of 4 culture sets × 7 sector shapes: 8 cultures / 12 states, every state holds
+    cells, >90% land claimed, largest state under 85% of land, every populated land cell cultured, no
+    void culture cells, distinct populated culture centers, and higher-expansionism states average
+    larger shares than lower-expansionism states;
+  - currents off vs on on the same lowIsland seeds per set: counts unchanged, state and culture
+    ownership differ, rivers exist, and void stays unclaimed;
+  - Neutral Zone and Besieged Sector presets compose with the sector model (one empire per culture,
+    no wars / zone unclaimed after recalculation, dominant share in 30–40%, war participant share
+    exact).
+- Added `expansion-policy.test.ts` coverage for the 90th-percentile reference normalization
+  (`FLUX_REFERENCE_PERCENTILE`) and updated culture current expectations.
+- Docs updated:
+  - `docs/plans/sector-generation-path.md` calibration note, Phase 5 record, final status;
+  - `docs/wiki/Astral-Cartographer.md` Hyperspace Currents flux-reference wording.
+
+**Verification:**
+
+- `npx tsc --noEmit` clean;
+- expansion policy unit suite **1 file / 12 tests passed**;
+- sector calibration scenarios **1 file / 3 tests passed**;
+- full unit suite `npx vitest run` — **493 files / 5,820 tests passed** (173s);
+- full scenario suite `npx vitest run --config vitest.scenarios.config.ts` — **17 files / 111 tests
+  passed** (66s);
+- Phase 0 standard baseline guard passed unchanged;
 - assistant context regenerated with `npm run generate:assistant-context`.

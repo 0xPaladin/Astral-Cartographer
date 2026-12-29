@@ -7,6 +7,7 @@ export const CULTURE_STEP = 10;
 export const SECTOR_VOID_STEP = SECTOR_STATE_STEP * 10;
 export const MIN_EXPANSIONISM = 0.1;
 export const CURRENT_MIN_FACTOR = 0.5;
+export const FLUX_REFERENCE_PERCENTILE = 0.9;
 
 export interface ExpansionState {
   i: number;
@@ -125,23 +126,29 @@ export function standardCultureStep({ culture, targetCell, sourceBiome, priority
 export function createExpansionPolicy(config: PoliticalModelConfig): ExpansionPolicy {
   if (config.politicalModel !== "sector") return { stateStep: standardStateStep, cultureStep: standardCultureStep };
 
-  let maxPositiveFlux: number | null = null;
-  const getMaxPositiveFlux = (): number => {
-    if (maxPositiveFlux !== null) return maxPositiveFlux;
-    let max = 0;
+  let referenceFlux: number | null = null;
+  const getReferenceFlux = (): number => {
+    if (referenceFlux !== null) return referenceFlux;
+    const positive: number[] = [];
     for (const i of pack.cells.i) {
+      if (!pack.cells.r?.[i]) continue;
       const flux = pack.cells.fl?.[i] ?? 0;
-      if (flux > max) max = flux;
+      if (flux > 0) positive.push(flux);
     }
-    maxPositiveFlux = max;
-    return max;
+    if (!positive.length) {
+      referenceFlux = 0;
+      return 0;
+    }
+    positive.sort((a, b) => a - b);
+    referenceFlux = positive[Math.max(0, Math.ceil(positive.length * FLUX_REFERENCE_PERCENTILE) - 1)];
+    return referenceFlux;
   };
 
   const currentFactor = (cell: number): number => {
     if (!config.sectorCurrents || !pack.cells.r?.[cell]) return 1;
-    const max = getMaxPositiveFlux();
-    if (!max) return 1;
-    const strength = Math.min(1, Math.max(0, (pack.cells.fl?.[cell] ?? 0) / max));
+    const reference = getReferenceFlux();
+    if (!reference) return 1;
+    const strength = Math.min(1, Math.max(0, (pack.cells.fl?.[cell] ?? 0) / reference));
     return 1 - (1 - CURRENT_MIN_FACTOR) * strength;
   };
 
