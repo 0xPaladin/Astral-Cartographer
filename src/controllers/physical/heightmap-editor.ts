@@ -24,6 +24,7 @@ import { Grid } from "@/model/graph/grid-generator";
 import { MapRestoration } from "@/model/map-restoration";
 import { Options } from "@/model/options/options-model";
 import { HeightmapGenerator } from "@/model/physical/heightmap-generator";
+import { resolvePoliticalConfig } from "@/model/political/political-model";
 import { getHeightUnitRatio, heightToMeters } from "@/model/units";
 import { HeightmapColorSchemes } from "@/renderers/heightmap/heightmap-color-schemes";
 import { Layers } from "@/renderers/layers";
@@ -539,7 +540,7 @@ async function regenerateErasedData(): Promise<void> {
   pack.relief = [];
 
   const erosionAllowed = options.app.heightmapEditor.allowErosion;
-  await ErasePipeline.run({ erosion: erosionAllowed });
+  await ErasePipeline.run({ erosion: erosionAllowed, ...resolvePoliticalConfig() });
 }
 
 function restoreKeptData(): void {

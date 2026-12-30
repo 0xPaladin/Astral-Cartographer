@@ -23,6 +23,7 @@ import { Pipeline, type PipelineStep } from "@/model/pipeline";
 import { Burgs } from "@/model/political/burgs-generator";
 import { Factions } from "@/model/political/factions-generator";
 import { Military } from "@/model/political/military-generator";
+import { type PoliticalModel, resolvePoliticalConfig } from "@/model/political/political-model";
 import { Provinces } from "@/model/political/provinces-generator";
 import { States } from "@/model/political/states-generator";
 import { Zones } from "@/model/political/zones-generator";
@@ -57,11 +58,11 @@ const generationPipelineSteps = [
   { id: "ice", run: () => Ice.generate() },
   { id: "goods", run: () => Goods.generate() },
   { id: "rankCells", run: () => Population.rankCells() },
-  { id: "cultures", run: () => Cultures.generate() },
-  { id: "culturesExpand", run: () => Cultures.expand() },
+  { id: "cultures", run: context => Cultures.generate(resolvePoliticalConfig(context)) },
+  { id: "culturesExpand", run: context => Cultures.expand(resolvePoliticalConfig(context)) },
   { id: "burgs", run: () => Burgs.generate() },
   { id: "realmHubs", run: () => Burgs.assignRealmHubs() },
-  { id: "states", run: () => States.generate() },
+  { id: "states", run: context => States.generate(resolvePoliticalConfig(context)) },
   { id: "routes", run: () => Routes.generate() },
   { id: "development", run: () => Development.generate() },
   { id: "religions", run: () => Religions.generate() },
@@ -90,6 +91,8 @@ type GenerationPipelineStepId = (typeof generationPipelineSteps)[number]["id"];
 
 type GenerationContext = {
   graph?: GridGraph; // pre-created grid to use instead of generating one
+  politicalModel?: PoliticalModel;
+  sectorCurrents?: boolean;
 };
 export const GenerationPipeline = new Pipeline<GenerationPipelineStepId, GenerationContext>(
   "Generation Pipeline",
@@ -111,11 +114,11 @@ const erasePipelineSteps = [
   { id: "ice", run: () => Ice.generate() },
   { id: "goods", run: () => Goods.generate() },
   { id: "rankCells", run: () => Population.rankCells() },
-  { id: "cultures", run: () => Cultures.generate() },
-  { id: "culturesExpand", run: () => Cultures.expand() },
+  { id: "cultures", run: context => Cultures.generate(resolvePoliticalConfig(context)) },
+  { id: "culturesExpand", run: context => Cultures.expand(resolvePoliticalConfig(context)) },
   { id: "burgs", run: () => Burgs.generate() },
   { id: "realmHubs", run: () => Burgs.assignRealmHubs() },
-  { id: "states", run: () => States.generate() },
+  { id: "states", run: context => States.generate(resolvePoliticalConfig(context)) },
   { id: "routes", run: () => Routes.generate() },
   { id: "development", run: () => Development.generate() },
   { id: "religions", run: () => Religions.generate() },
@@ -137,7 +140,7 @@ const erasePipelineSteps = [
   { id: "schemes", run: () => Schemes.generate() }
 ] as const satisfies PipelineStep<GenerationPipelineStepId, EraseContext>[];
 
-type EraseContext = { erosion: boolean };
+type EraseContext = { erosion: boolean; politicalModel?: PoliticalModel; sectorCurrents?: boolean };
 export const ErasePipeline = new Pipeline<GenerationPipelineStepId, EraseContext>(
   "Erase Heightmap",
   erasePipelineSteps

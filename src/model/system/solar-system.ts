@@ -311,6 +311,7 @@ class SolarSystemModule {
     config.map.geography.longitude = 50;
     config.map.extents = "whole";
     config.map.astral = false;
+    config.map.politicalModel = "standard";
     config.generation.template = ARCHETYPE_HEIGHTMAP_TEMPLATES[archetype];
 
     preparePlanetaryGenerationConfig(config, body.astro, this.originContext);

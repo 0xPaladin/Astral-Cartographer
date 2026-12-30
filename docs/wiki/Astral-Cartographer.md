@@ -50,6 +50,34 @@ goods renames, kingdom commodity overrides, population scaling, and development 
 with custom era ladders. Cosmic Supers reads the galaxy as a superhero sci-fi comic: hero leagues,
 peacekeeper corps, doomsday cults and kaiju incursions over a scum-and-villainy Rim. See [Setting packs](Setting-Packs.md) for the complete specification.
 
+### Sector Expansion Model
+
+Sector charts generate their peoples and empires with a sector-specific political model instead of the
+fantasy-terrain expansion used by base FMG:
+
+- **Cultures** spread by expansionism over populated cells; their centers are placed by a seeded
+  attribute-independent spread with the usual spacing rule, and habitat sort functions, goods bonuses,
+  biome and terrain costs do not steer them. Culture `type` remains as metadata for rosters, emblems and
+  UI, but does not affect expansion.
+- **Empires** expand by expansionism-driven step cost with no biome, river-penalty, type, culture or
+  population costs. Deep void can be crossed at a fixed cost for every type, but void cells are never
+  claimed as territory.
+- **Hyperspace Currents** is an option under **Create → Sector Civilizations**, on by default. When on,
+  rivers act as natural hyperspace currents: expansion along river cells is discounted in both directions
+  in proportion to river flux (normalized to the 90th percentile of positive river flux, with
+  `CURRENT_MIN_FACTOR = 0.5` at or above that reference). When off, expansion is pure expansionism and
+  reads no river data; rivers, currents and hyperlanes still exist for travel and visuals. The option
+  affects political expansion only.
+- Sector premise rules (`oneCulturePerEmpire`, `oneEmpirePerCulture`, `atWar`, `dominantPower`,
+  `neutralZone`) compose with this model unchanged.
+
+The model is saved on the map as `options.map.politicalModel` (`"sector"` or `"standard"`) and the
+currents choice as `options.map.sectorCurrents`, so Save/Load Sector, `.map` reloads,
+`States.regenerate()` and `Cultures.recalculate()` keep the same rules. Planet worlds opened from a
+sector are reset to standard base FMG generation for their own surface civilizations. See
+[`docs/plans/sector-generation-path.md`](../plans/sector-generation-path.md) for the implementation
+plan and tests.
+
 ### Sector Premises
 
 The **Premise** fold under **Create → Sector Civilizations** layers a political situation on top of the counts: one culture per empire, one empire per culture, a share of empires at war, a dominant land share, or an unclaimed neutral zone between the largest powers. Presets (**Neutral Zone**, **Besieged Sector**) fill the controls and can be edited into a custom mix. Premises are setting-agnostic — the pack still supplies the peoples and vocabulary — and the ruleset travels in recipes and `.map` envelopes. See [Premises](Premises.md) for every rule and how it blends with the counts.

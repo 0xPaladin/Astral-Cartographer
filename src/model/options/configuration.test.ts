@@ -55,6 +55,36 @@ it.each(["ancient", "fmgStyle_custom"])("keeps the %s style preset across genera
   }
 });
 
+it("round-trips the sector political model and currents option, defaulting old maps to standard", () => {
+  load(
+    savedFile(map => {
+      map.politicalModel = "sector";
+      map.sectorCurrents = false;
+    })
+  );
+  expect(options.map.politicalModel).toBe("sector");
+  expect(options.map.sectorCurrents).toBe(false);
+
+  const old = JSON.parse(savedFile(() => {}));
+  delete old.politicalModel;
+  delete old.sectorCurrents;
+  load(JSON.stringify(old));
+  expect(options.map.politicalModel).toBe("standard");
+  expect(options.map.sectorCurrents).toBe(true);
+});
+
+it("starts a new map on the standard model with sector currents on", () => {
+  load(
+    savedFile(map => {
+      map.politicalModel = "sector";
+      map.sectorCurrents = false;
+    })
+  );
+  Options.randomize();
+  expect(options.map.politicalModel).toBe("standard");
+  expect(options.map.sectorCurrents).toBe(true);
+});
+
 it("never carries a loaded file's view-only flag into the next session", () => {
   load(savedFile(file => (file.viewOnly = true)));
   Options.persist();

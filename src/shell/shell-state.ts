@@ -628,6 +628,8 @@ export interface ShellState {
   sectorMapHeight: number;
   sectorPixelDistance: number;
   sectorStellarDensity: number;
+  /** let sector culture/state expansion use rivers as hyperspace currents */
+  sectorCurrents: boolean;
   sectorPreset: string;
   sectorStylePreset: SectorStylePresetId;
   hasSector: boolean;
@@ -677,6 +679,7 @@ export interface SectorGenerationRequest {
   shape: SectorShapeId;
   pixelDistance: number;
   stellarDensity: number;
+  currents: boolean;
   preset: string;
   stylePreset: SectorStylePresetId;
 }
@@ -927,6 +930,7 @@ export class AstralShellController {
       sectorMapHeight: initialSectorDefaults.sectorMapHeight,
       sectorPixelDistance: initialSectorDefaults.sectorPixelDistance,
       sectorStellarDensity: 100,
+      sectorCurrents: true,
       sectorPreset: ASTRAL_DEFAULT_PRESET,
       sectorStylePreset: "astral",
       hasSector: false,
@@ -1941,6 +1945,7 @@ export class AstralShellController {
     mapHeight?: number;
     pixelDistance?: number;
     stellarDensity?: number;
+    currents?: boolean;
   }): void {
     const shapeDefaults = patch.shape !== undefined ? sectorShapeDefaults(patch.shape) : undefined;
     const mapWidth = patch.mapWidth ?? shapeDefaults?.sectorMapWidth;
@@ -1954,7 +1959,8 @@ export class AstralShellController {
       ...(pixelDistance !== undefined ? { sectorPixelDistance: Math.max(0.01, Math.min(200, pixelDistance)) } : {}),
       ...(patch.stellarDensity !== undefined
         ? { sectorStellarDensity: Math.max(0, Math.min(500, Math.round(patch.stellarDensity))) }
-        : {})
+        : {}),
+      ...(patch.currents !== undefined ? { sectorCurrents: patch.currents } : {})
     });
     if (pixelDistance !== undefined && typeof options !== "undefined" && options?.map?.units?.distance) {
       options.map.units.distance.scale = Math.max(0.01, Math.min(200, pixelDistance));
@@ -2022,6 +2028,7 @@ export class AstralShellController {
       shape: this.state.sectorShape,
       pixelDistance: this.state.sectorPixelDistance,
       stellarDensity: this.state.sectorStellarDensity,
+      currents: this.state.sectorCurrents,
       preset: this.state.sectorPreset,
       stylePreset: this.state.sectorStylePreset
     };
@@ -4056,6 +4063,7 @@ export class AstralShellController {
         if (this.sectorVessels.length) this.syncVesselsLayer(true);
         this.update({
           sectorSeed: sector.chart.seed,
+          sectorCurrents: options.map.sectorCurrents ?? true,
           hasSector: true,
           viewLevel: "sector",
           mode: "map2d",
@@ -4697,10 +4705,12 @@ export class AstralShellController {
   }
 
   private applySectorOptionsToFmg(
-    req?: Pick<SectorGenerationRequest, "shape" | "width" | "height" | "pixelDistance" | "stellarDensity">
+    req?: Pick<SectorGenerationRequest, "shape" | "width" | "height" | "pixelDistance" | "stellarDensity" | "currents">
   ): void {
     if (typeof options === "undefined" || !options?.generation) return;
     this.applyCivOptionsToFmg();
+    options.map.politicalModel = "sector";
+    options.map.sectorCurrents = req?.currents ?? this.state.sectorCurrents;
     if (getSettingPack(this.state.civSetting).sciFi && !Goods.isAstralCatalogue()) {
       Goods.switchToAstralGoods();
     }

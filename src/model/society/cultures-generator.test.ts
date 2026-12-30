@@ -95,7 +95,15 @@ const LIMIT = 4;
 const CELLS = 200;
 
 /** a flat world of CELLS populated cells far enough apart for one center each */
-function stubWorld({ limit = LIMIT, seed = SEED } = {}) {
+function stubWorld({
+  limit = LIMIT,
+  seed = SEED,
+  sort
+}: {
+  limit?: number;
+  seed?: string;
+  sort?: (cell: number) => number;
+} = {}) {
   options = Options.getDefaultOptions();
   options.map.seed = seed;
   options.generation.cultures = { ...options.generation.cultures, limit };
@@ -127,7 +135,12 @@ function stubWorld({ limit = LIMIT, seed = SEED } = {}) {
     },
     getCulture: () => "Newfolk"
   });
-  const defaults = Array.from({ length: limit }, (_, i) => ({ name: `Folk ${i}`, base: "ENGLI", shield: "round" }));
+  const defaults = Array.from({ length: limit }, (_, i) => ({
+    name: `Folk ${i}`,
+    base: "ENGLI",
+    shield: "round",
+    ...(sort ? { sort } : {})
+  }));
   vi.spyOn(Cultures, "getDefault").mockImplementation(() => defaults as any);
 
   return cells;
@@ -231,6 +244,56 @@ describe("culture traits", () => {
 
     const founded = Cultures.add(0, 0);
     expect(pack.cultures[founded].alignment).toBe(rollAlignment(traitsRng(SEED, "culture", founded)));
+  });
+});
+
+describe("sector culture placement", () => {
+  const centersOf = () =>
+    pack.cultures
+      .filter(culture => culture.i)
+      .map(culture => culture.center)
+      .sort((a, b) => a! - b!);
+
+  it("spreads centers from the seed independently of sort functions, biome and suitability values", () => {
+    const cells = stubWorld({ sort: cell => -cell }); // biased to low cells
+    options.map.seed = "sector-centers";
+    cells.s = Array(CELLS).fill(1);
+    cells.biome = Array(CELLS).fill(2);
+    Cultures.generate({ politicalModel: "sector", sectorCurrents: false });
+    const first = centersOf();
+    expect(new Set(first).size).toBe(LIMIT);
+
+    const other = stubWorld({ sort: cell => cell }); // opposite preference
+    options.map.seed = "sector-centers";
+    other.s = Array(CELLS).fill(7); // different suitability/goods value, same populated set
+    other.biome = Array(CELLS).fill(8);
+    Cultures.generate({ politicalModel: "sector", sectorCurrents: false });
+    expect(centersOf()).toEqual(first);
+  });
+
+  it("keeps a locked culture's center and cells in sector mode", () => {
+    const cells = stubWorld({ limit: 2 });
+    cells.culture[0] = 1;
+    pack.cultures = [
+      {
+        i: 1,
+        name: "Old Faithful",
+        base: "ENGLI",
+        shield: "round",
+        code: "Ol",
+        center: 0,
+        type: "Generic",
+        lock: true,
+        alignment: "evil",
+        values: ["power"]
+      }
+    ];
+
+    Cultures.generate({ politicalModel: "sector", sectorCurrents: false });
+
+    expect(pack.cultures[1]).toMatchObject({ center: 0, lock: true });
+    expect(pack.cultures.filter(culture => culture.i)).toHaveLength(2);
+    expect(pack.cells.culture[0]).toBe(1);
   });
 });
 

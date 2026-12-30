@@ -22,6 +22,11 @@ describe("options schema", () => {
     expect(mapSchema.parse(structuredClone(defaults()))).toEqual(defaults());
   });
 
+  it("starts on the standard political model with sector currents on", () => {
+    expect(defaults().politicalModel).toBe("standard");
+    expect(defaults().sectorCurrents).toBe(true);
+  });
+
   it("holds the requests generation consumes", () => {
     const { generation } = Options.getDefaultOptions();
     expect(generation.states.limit).toBeTypeOf("number");
@@ -93,6 +98,11 @@ describe("the schema describes the value, not merely its type", () => {
     const parsed = repair("generation", generation);
 
     expect(parsed.generation.graph).toEqual(Options.getDefaultOptions().generation.graph);
+  });
+
+  it("repairs an unknown political model to the standard model", () => {
+    const map = { ...Options.getDefaultOptions().map, politicalModel: "unknown" };
+    expect(repair("map", map).map.politicalModel).toBe("standard");
   });
 
   it("repairs a value outside a closed vocabulary", () => {

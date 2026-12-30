@@ -22,6 +22,7 @@ import { Pipeline, type PipelineStep } from "@/model/pipeline";
 import { Burgs } from "@/model/political/burgs-generator";
 import { Factions } from "@/model/political/factions-generator";
 import { Military } from "@/model/political/military-generator";
+import { type PoliticalModel, resolvePoliticalConfig } from "@/model/political/political-model";
 import { scaleBurgsToPeople } from "@/model/political/population-summary";
 import { Provinces } from "@/model/political/provinces-generator";
 import { States } from "@/model/political/states-generator";
@@ -69,6 +70,8 @@ export interface OrogenGenerationContext {
   bodySociety?: BodySociety;
   bodyAstro?: Planet | Moon;
   bodyName?: string;
+  politicalModel?: PoliticalModel;
+  sectorCurrents?: boolean;
 }
 
 /** Auto worlds are top-down: the surface neither seeds nor writes back the region economy. */
@@ -116,11 +119,11 @@ const civilizationSteps = [
       seedRegionCultureCenters(globalThis.pack, bodySociety.regionMap, bodySociety.cultures);
     }
   },
-  { id: "cultures", run: () => Cultures.generate() },
-  { id: "culturesExpand", run: () => Cultures.expand() },
+  { id: "cultures", run: context => Cultures.generate(resolvePoliticalConfig(context)) },
+  { id: "culturesExpand", run: context => Cultures.expand(resolvePoliticalConfig(context)) },
   { id: "burgs", run: () => Burgs.generate() },
   { id: "realmHubs", run: () => Burgs.assignRealmHubs() },
-  { id: "states", run: () => States.generate() },
+  { id: "states", run: context => States.generate(resolvePoliticalConfig(context)) },
   {
     id: "seedRegionCapitals",
     run: ({ bodySociety }) => {

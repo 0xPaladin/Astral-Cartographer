@@ -8,6 +8,7 @@ import { LANGUAGE_CODES } from "@/data/languages";
 import { MAX_JITTER, SAMPLINGS } from "@/model/graph/lattice";
 import { Icons } from "@/model/icons";
 import { premiseRulesSchema } from "@/model/options/premise-schema";
+import { POLITICAL_MODELS } from "@/model/political/political-model";
 import type { LayerId } from "@/renderers/layers";
 import type { Good } from "@/types/economy";
 import type { HeraldicEmblem } from "@/types/emblems";
@@ -383,6 +384,10 @@ export const mapSchema = z.strictObject({
   style: z.strictObject({ preset: z.string().min(1) }),
   ruleSystem: z.enum(["pathfinder", "fate"]).default("pathfinder"),
   astral: z.boolean().default(false),
+  /** political expansion model: base FMG or the sector expansionism model */
+  politicalModel: z.enum(POLITICAL_MODELS).default("standard"),
+  /** let sector expansion read rivers as hyperspace currents */
+  sectorCurrents: z.boolean().default(true),
   /** Editable governance profiles for the Astral non-market economy; absent entries use defaults. */
   astralEconomy: z.strictObject({ profiles: z.record(z.string(), polityEconomyProfile) }).default({ profiles: {} }),
   /** Whole world / Northern / Tropical / Southern map placement, or Astral star chart */
